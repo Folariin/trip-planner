@@ -51,8 +51,6 @@ jobs:
     env:
       TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
       DRY_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && 'true' || 'false' }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,11 +66,28 @@ jobs:
           echo "Supabase CLI $installed"
           case "$installed" in *"$SUPABASE_CLI_VERSION"*) ;; *) echo "::error::Expected CLI $SUPABASE_CLI_VERSION, got $installed"; exit 1 ;; esac
 
+      # One load step per target, each referencing only its own target's names, so a
+      # development job never evaluates (and so can't inherit) a production secret.
+      - name: Load production settings
+        if: env.TARGET_ENV == 'production'
+        env:
+          LOAD_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+          LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: bash .github/scripts/load-target-settings.sh
+
+      - name: Load development settings
+        if: env.TARGET_ENV == 'development'
+        env:
+          LOAD_PROJECT_REF: ${{ vars.SUPABASE_DEV_PROJECT_REF }}
+          LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_DEV_ACCESS_TOKEN }}
+          LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
+        run: bash .github/scripts/load-target-settings.sh
+
       - name: Resolve target database
         env:
-          VAR_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           VAR_TARGET: ${{ vars.SUPABASE_TARGET }}
-          SECRET_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          PRODUCTION_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
         run: bash .github/scripts/supabase-target.sh
 
       - name: Link project
@@ -88,6 +103,8 @@ jobs:
           bash .github/scripts/check-management-access.sh pooler
           exit 1
 
+      # Fails on unexpected history (migrations only in the database, or out of order),
+      # so neither the dry run nor the apply below runs.
       - name: Migration status before
         id: before
         run: bash .github/scripts/migration-status.sh

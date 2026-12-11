@@ -34,9 +34,10 @@ Needed before migrations can reach production:
 
 To do by hand:
 - [ ] **S** Turn on anonymous sign-ins in the production project (checked by *Verify infrastructure*)
-- [ ] **S** Set `SUPABASE_TARGET=production` on the `production` GitHub environment
+- [x] Set `SUPABASE_TARGET=production` on the `production` GitHub environment
+- [ ] **S** Set the repository variable `SUPABASE_PRODUCTION_PROJECT_REF` to the production project ref
 - [ ] **S** Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel (Production)
-- [ ] **S** Create the development Supabase project, add the `development` GitHub environment (see [ARCHITECTURE.md](ARCHITECTURE.md#environments)) and point Vercel Preview at it
+- [ ] **S** Create the development Supabase project, add the `development` GitHub environment with `SUPABASE_TARGET`, `SUPABASE_DEV_PROJECT_REF`, `SUPABASE_DEV_DB_PASSWORD` and `SUPABASE_DEV_ACCESS_TOKEN` (see [ARCHITECTURE.md](ARCHITECTURE.md#environments)), and point Vercel Preview at it
 - [ ] **S** Protect `main`: require PRs and the CI checks to pass
 
 **Done when:** a merge to `main` deploys the app to Vercel and the schema to Supabase, with all checks green.

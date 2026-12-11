@@ -31,21 +31,30 @@ There are two Supabase projects, so previews and testing never touch real trips:
 | Development / preview | Vercel preview URL per PR | **development** project | Manual run of *Deploy database migrations* → `development` |
 | Production | Vercel production URL | **production** project | Automatically on merge to `main` |
 
-GitHub keeps each project's settings in a matching **GitHub environment** (Settings → Environments), so a job can only use the settings of the environment it runs in:
+GitHub keeps each project's settings in a matching **GitHub environment** (Settings → Environments). **Development settings have their own names**, so a development job never refers to a production secret at all:
 
-| Name | Kind | `production` environment | `development` environment |
+| Where | Name | Kind | Value |
 | --- | --- | --- | --- |
-| `SUPABASE_TARGET` | variable | `production` (recommended) | `development` (**required**) |
-| `SUPABASE_PROJECT_REF` | variable | project ref (or the existing secret) | development project ref (**required**) |
-| `SUPABASE_DB_PASSWORD` | secret | production database password | development database password |
-| `SUPABASE_ACCESS_TOKEN` | secret | personal access token | same token, or its own |
+| Repository | `SUPABASE_PRODUCTION_PROJECT_REF` | variable | the production project ref (not a secret: it's in the project URL) |
+| `production` environment | `SUPABASE_TARGET` | variable | `production` |
+| `production` environment (or repository) | `SUPABASE_PROJECT_REF` | variable or secret | production project ref |
+| `production` environment (or repository) | `SUPABASE_DB_PASSWORD` | secret | production database password |
+| `production` environment (or repository) | `SUPABASE_ACCESS_TOKEN` | secret | access token for production |
+| `development` environment | `SUPABASE_TARGET` | variable | `development` |
+| `development` environment | `SUPABASE_DEV_PROJECT_REF` | variable | development project ref |
+| `development` environment | `SUPABASE_DEV_DB_PASSWORD` | secret | development database password |
+| `development` environment | `SUPABASE_DEV_ACCESS_TOKEN` | secret | access token for development (can be the same token) |
 
-Guard rails (`.github/scripts/supabase-target.sh`):
-- A development job refuses to run unless the `development` environment itself sets `SUPABASE_TARGET=development` and its own `SUPABASE_PROJECT_REF`. It can never fall back to repository-level settings, which point at production.
-- A production job accepts the existing repository-level `SUPABASE_PROJECT_REF` secret, and warns until `SUPABASE_TARGET=production` is set on the `production` environment.
-- A job fails if `SUPABASE_TARGET` names a different environment than the one it's running in.
+The access token needs permission to read the project, its database pooling config (`database_pooling_config_read`) and its auth config (`auth_config_read`).
 
-The project ref isn't a secret (it's in the project URL), which is why it can be a variable.
+Guard rails:
+- **No inheritance.** Each workflow has one "Load … settings" step per target, guarded by `if:` (`.github/scripts/load-target-settings.sh`), and each references only its own target's names. GitHub fills in a missing environment secret from the repository, so referencing `secrets.SUPABASE_DB_PASSWORD` in a development job could quietly hand it the production password. With the split, a missing development setting is just empty, and the job fails.
+- **Never production from development.** `.github/scripts/supabase-target.sh` refuses a development job unless:
+  - the `development` environment sets `SUPABASE_TARGET=development` and its own `SUPABASE_DEV_PROJECT_REF`, access token and password
+  - `SUPABASE_PRODUCTION_PROJECT_REF` is set, and the development ref is **not** the production ref
+- **Production matches itself.** A production job fails if its ref differs from `SUPABASE_PRODUCTION_PROJECT_REF`. It warns while that variable or `SUPABASE_TARGET` is unset.
+- **Mix-ups fail.** A job fails if `SUPABASE_TARGET` names a different environment than the one it runs in.
+- **CI keeps it that way.** `.github/scripts/tests/test-workflow-isolation.sh` fails CI if any job-level `env:` references a secret, or if a step uses one target's names without that target's guard.
 
 ### Migration strategy
 
@@ -54,6 +63,7 @@ The project ref isn't a secret (it's in the project URL), which is why it can be
 3. To try it on real infrastructure first, run *Deploy database migrations* manually on the branch: environment `development`, dry run off.
 4. Merging to `main` applies it to **production**, then checks nothing is left pending.
 5. If a deploy fails (paused project, wrong password), fix the cause and re-run the workflow manually: environment `production`, dry run off. No schema change is needed; `db push` only applies what's missing.
+6. **Unexpected history stops everything.** If the database has migrations the repo doesn't, or a pending migration is older than one already applied, "Migration status before" fails, and neither the dry run nor the apply runs. The job summary lists every version. Resolve it by hand (add the missing files, or repair the database's history), then re-run.
 
 ## Data model
 

@@ -32,8 +32,6 @@ jobs:
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
     env:
       TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,12 +41,29 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
+      # One load step per target, each referencing only its own target's names, so a
+      # development job never evaluates (and so can't inherit) a production secret.
+      - name: Load production settings
+        if: env.TARGET_ENV == 'production'
+        env:
+          LOAD_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+          LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: bash .github/scripts/load-target-settings.sh
+
+      - name: Load development settings
+        if: env.TARGET_ENV == 'development'
+        env:
+          LOAD_PROJECT_REF: ${{ vars.SUPABASE_DEV_PROJECT_REF }}
+          LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_DEV_ACCESS_TOKEN }}
+          LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
+        run: bash .github/scripts/load-target-settings.sh
+
       - name: Required settings are present
         id: settings
         env:
-          VAR_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           VAR_TARGET: ${{ vars.SUPABASE_TARGET }}
-          SECRET_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          PRODUCTION_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
         run: bash .github/scripts/supabase-target.sh
 
       # Management API responses are written to files and only named, non-secret fields are
