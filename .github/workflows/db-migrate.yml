@@ -78,6 +78,16 @@ jobs:
       - name: Link project
         run: supabase link --project-ref "$PROJECT_REF"
 
+      # GitHub runners have no IPv6, and a project's direct database host is IPv6-only, so every
+      # command must go through the IPv4 pooler that `link` records. `link` ignores a failure to
+      # fetch it, so check here and explain, instead of failing later with "IPv6 is not supported".
+      - name: IPv4 connection pooler is configured
+        run: |
+          if [ -s supabase/.temp/pooler-url ]; then echo "✓ Pooler recorded by supabase link"; exit 0; fi
+          echo "::error title=No IPv4 pooler::supabase link didn't record the connection pooler."
+          bash .github/scripts/check-management-access.sh pooler
+          exit 1
+
       - name: Migration status before
         id: before
         run: bash .github/scripts/migration-status.sh

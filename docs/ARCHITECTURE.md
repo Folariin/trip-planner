@@ -190,12 +190,15 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 | Pull request changing migrations or this workflow | production | **Dry run only**, changes nothing |
 | Manual run | development or production (you choose) | Dry run (default) or apply |
 
+**GitHub runners have no IPv6**, and a project's direct database address is IPv6-only, so the CLI has to connect through the IPv4 connection pooler. `supabase link` looks up the pooler address with the access token, and silently skips it if the token isn't allowed to read it. The workflow checks right after `link`, and fails with an explanation if no pooler address was recorded.
+
 Every run links the project, writes a table of applied and pending migrations to the job summary, and runs `supabase db push --remote` (`--dry-run`, or `--yes` to apply). With CLI 3.x both flags matter: without `--remote` the CLI targets a local database, and without `--yes` it refuses to change a hosted database from CI. That combination is what broke the first deploys.
 
 ### `verify-infra.yml`: checks a project's setup (read-only)
 
 Run it manually for either environment (it also runs on PRs that change it). It checks:
 - the settings above are present and point at the right environment
+- the access token can read the project, its connection pooler config and its auth config. Supabase reports each one it can't read, with its error message
 - the project is running (free projects pause after a week of inactivity)
 - anonymous sign-ins are on and sign-ups aren't disabled; it also reports whether CAPTCHA is on
 - every migration in the repo has been applied

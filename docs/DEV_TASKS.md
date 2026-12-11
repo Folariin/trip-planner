@@ -29,6 +29,9 @@ Done:
 - [x] Commit `package-lock.json`
 - [x] Fix the migration workflow for CLI 3.x, pin the CLI, add *Verify infrastructure*
 
+Needed before migrations can reach production:
+- [ ] **S** Give the Supabase access token permission to read the project's database (pooler) and auth configuration, then run *Verify infrastructure* (see [ARCHITECTURE.md](ARCHITECTURE.md#verify-inframyml-checks-a-projects-setup-read-only))
+
 To do by hand:
 - [ ] **S** Turn on anonymous sign-ins in the production project (checked by *Verify infrastructure*)
 - [ ] **S** Set `SUPABASE_TARGET=production` on the `production` GitHub environment
