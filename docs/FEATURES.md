@@ -1,55 +1,92 @@
 # Features
 
-Features are grouped by release. **MVP** is what's needed to plan one real trip with friends. Everything else waits until the MVP has been used on a trip.
+Trip Planner is a **trip planner first and an expense tracker second.** It should be useful through the whole trip:
+
+- **Before:** plan activities, sort out where to stay, invite friends, and see what the trip will cost.
+- **During:** check the plan, change it, and record what people pay.
+- **After:** settle up and keep the trip's history.
+
+Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is everything up to Milestone 5: enough to plan and run one real trip with friends.
 
 ## MVP
 
-### Trips
+### App shell (M1)
+- Mobile-first layout: most people open the app from an invite link on their phone
+- Navigation between a trip's Plan, Money and People
+- Shared components, plus loading, empty and error states
+
+### Trips (M1)
 - Create a trip: name, destination, start and end date, currency
-- Edit or delete a trip (organizer only for delete)
+- Edit trip details as plans change (any member)
+- Delete a trip, with confirmation (organizer only)
 - See a list of all my trips
 
-### Joining
+### Joining (M1)
 - Every trip has an invite link
 - Opening the link asks only for a display name, then you're in (anonymous account behind the scenes)
+- Link an email later so you don't lose your trips
 - Organizer can reset the invite link if it leaks
 - Members list showing who has joined and when
 
-### Itinerary
-- Add items of type **stay**, **activity**, **transport**, **food** or **other**
+### Itinerary (M2)
+- Items of type **stay**, **activity**, **transport**, **food** or **other**
 - Each item has a title, day and optional time, location, link and notes
+- Each item has a status: **proposed** (an idea), **planned** (we're doing it) or **booked** (paid or reserved)
 - Items are grouped by day, with undated items in an "Unscheduled" section
 - Anyone in the trip can add, edit or delete items
-- Each item shows who added it
 
-### Costs
-- Any item can have a cost, a payer and a list of people it applies to
-- Expenses that aren't itinerary items (groceries, gas) can be added on their own
-- Split equally (default) or by custom amounts
-- All amounts stored in cents in the trip's currency
+### Participation (M2)
+- Say which activities you're taking part in ("I'm in" / "I'm out")
+- An item with nobody listed is for everyone
+- Who takes part is separate from who pays: a free hike can have three participants and no cost
 
-### Balances and settling up
-- Per-person view: total paid, total share, net balance
-- "Settle up" list: the fewest payments needed to square everyone (e.g. *Sam pays Alex $42.50*)
-- Mark a payment as done
+### Budget and estimates (M2)
+- Any item can have an **estimated cost** before anyone has paid
+- Trip overview: estimated total, already spent, my estimated share, what I owe now
+- Proposed items are shown separately and don't count until they're planned
+- When an item gets a real expense, its actual cost replaces the estimate
 
-### Late joiners
-- When someone joins after costs exist, they see a "Catch up" screen
-- The organizer (or the new member) picks which existing items now include them
-- Shares and balances update right away for everyone
-- A "What applies to me" filter on the itinerary
-
-### Live updates
+### Live updates (M2)
 - Changes by other members show up without refreshing
-- Activity feed: *"Sam added Dinner at Luigi's · 2 min ago"*
+
+### Expenses (M3)
+- Record what someone actually paid: amount, payer and who it's split between
+- Link an expense to an item, or log it on its own (groceries, gas)
+- Split equally (default) or by custom amounts
+- The expense and its split are saved together, and shares always add up to the total
+- The payer, whoever added it, or the organizer can correct or delete an expense
+- Deleting an itinerary item never deletes money that was paid: the expense stays, unlinked
+
+### Balances and settling up (M3)
+- Per-person view: total paid, total share, net balance
+- "Settle up" list: the fewest payments needed to square everyone
+- The person paying records a payment; the person receiving it confirms it
+- Unconfirmed payments are shown as pending and can be cancelled
+
+### Late joiners (M4)
+- After joining a trip that already has plans, a "Catch up" screen shows what's booked, planned and proposed
+- The late joiner picks which existing costs they're part of and sees their share before confirming
+- Adding yourself to a cost only lowers everyone else's share, so no approval is needed
+- The payer is told and can undo it; only the payer or organizer can take someone out of a cost
+- Costs with a custom split can't be self-joined; the payer adjusts them
+- "What applies to me" view of the itinerary and my costs
+
+### Leaving a trip (M4)
+- A member can leave; they're marked as left, not deleted
+- Their payments and shares stay, so balances still add up and they can still settle up
+- They're taken off items they were taking part in
+- The only organizer must hand over the role before leaving
+
+### Activity feed (M4)
+- *"Sam added Dinner at Luigi's · 2 min ago"*, *"Kim joined Alfama apartment"*
+- Covers joins, leaves, item changes, expense changes and payments
 
 ## Later (after the first real trip)
 
-- **Ideas and voting:** anyone drops a link or idea; the group votes; winners move into the itinerary
+- **Ideas and voting:** vote on proposed items
 - **Claimable tasks:** "Book the car", "Find a place to stay", each with an owner
-- **Paste a link:** pull title, image and price from an Airbnb or booking link
+- **Paste a link:** pull title, image and price from a booking link
 - **Capacity limits:** warn when the group is bigger than a booking allows
-- **Leaving a trip:** handle someone dropping out, including what they already paid
 - **Multiple currencies** with exchange rates
 - **Map view** of itinerary items
 - **Installable app (PWA)** with offline viewing
@@ -58,6 +95,11 @@ Features are grouped by release. **MVP** is what's needed to plan one real trip 
 
 ## Not planned
 
-- Booking flights or hotels in the app
-- Built-in group chat (your existing chat already does this)
-- Public trip guides or social features
+| Feature | Why not |
+| --- | --- |
+| Booking flights or hotels | A different product |
+| In-app payments | Adds financial and legal complexity; people already use e-transfer or similar |
+| Built-in group chat | The group chat you already have does this |
+| AI-generated itineraries | Not needed for the core problem |
+| Native mobile app | A responsive web app is enough |
+| Public trip guides or social features | Not the problem we're solving |

@@ -51,7 +51,7 @@ jobs:
         run: npm run build
 
   database:
-    name: Validate migrations
+    name: "Database: migrations and permission tests"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +65,9 @@ jobs:
 
       - name: Lint database (functions and policies)
         run: supabase db lint --local --level warning --fail-on error
+
+      - name: Permission and money-rule tests (pgTAP)
+        run: supabase test db
 
       - name: Stop
         if: always()

@@ -34,38 +34,88 @@ When the app has real users, create a second Supabase project for previews so te
 ## Data model
 
 ```
-profiles        one per user (id = auth user id), display_name
-trips           name, destination, dates, currency, invite_code, created_by
-trip_members    trip_id + user_id, role (organizer | member), joined_at
-items           itinerary items: type, title, day, time, location, url, notes
-expenses        a cost: amount_cents, paid_by, optional item_id, split_type
-expense_shares  who an expense is split between and each person's share_cents
-settlements     payments between members ("Sam paid Alex $20")
-activity        feed of what happened in the trip
+profiles           one per user (id = auth user id), display_name
+trips              name, destination, dates, currency, invite_code, created_by
+trip_members       trip_id + user_id, role (organizer | member), status (active | left)
+items              itinerary: type, status (proposed | planned | booked), title, day, time,
+                   location, url, notes, estimated_cost_cents
+item_participants  who is taking part in an item (none listed = everyone)
+expenses           money actually paid: amount_cents, paid_by, split_type, optional item_id
+expense_shares     who an expense is split between and each person's share_cents
+settlements        payments between members; confirmed_at is set by the receiver
+activity           feed of what happened in the trip
 ```
 
-Key rules:
-- **Money is integer cents.** `expense_shares.share_cents` must add up to `expenses.amount_cents`; the app checks this before saving.
-- **Late joiners** are handled by adding rows to `expense_shares` for existing expenses and recalculating equal splits.
-- The full schema is in [`supabase/migrations/`](../supabase/migrations/).
+The full schema is in [`supabase/migrations/`](../supabase/migrations/).
+
+### Three kinds of money
+
+| | Where it lives | Example |
+| --- | --- | --- |
+| **Estimated cost** | `items.estimated_cost_cents` | "The aquarium will be about $240" |
+| **Actual expense** | `expenses` + `expense_shares` | "Alex paid $1,200 for the Airbnb, split 4 ways" |
+| **Outstanding balance** | worked out from expenses and confirmed settlements | "Kim owes Alex $300" |
+
+An item's estimate counts in the budget until someone records an expense for it; then the actual cost replaces it. Proposed items are kept out of the estimate.
+
+### Participation vs. paying
+
+`item_participants` says who is doing something. `expense_shares` says who is paying for it. They're separate on purpose: a free hike has participants and no expense, and a gift can be paid for by people who aren't at the dinner. When recording a cost, the split defaults to the item's participants.
+
+### Lifecycle rules
+
+- **Deleting an item keeps its expenses.** `expenses.item_id` is `on delete set null`, so money that was paid is never lost by editing the plan.
+- **Leaving keeps your money.** Leaving sets `trip_members.status = 'left'`. Shares, payments and settlements stay, so balances still add up and the person can still settle up. Nobody is ever deleted from a trip.
+- **Deleting a trip deletes everything in it.** Only the organizer can do it.
+
+## Writing money: database functions only
+
+The app never writes to `expenses`, `expense_shares`, `settlements` or `trip_members` directly; those tables are read-only to users. Every change goes through a Postgres function, which runs in a single transaction: either everything is saved or nothing is.
+
+| Function | Who can call it | What it does |
+| --- | --- | --- |
+| `create_expense(trip, title, amount, payer, shares, split_type, item)` | Active members | Saves an expense and its split together |
+| `update_expense(expense, title, amount, payer, shares, split_type)` | Payer, creator or organizer | Corrects an expense and re-saves its split |
+| `delete_expense(expense)` | Payer, creator or organizer | Deletes an expense |
+| `join_expense(expense)` | Active members | Adds you to an equal split and recalculates it |
+| `remove_from_expense(expense, user)` | Payer or organizer | Takes someone out of an equal split |
+| `record_settlement(trip, to_user, amount)` | Members | "I paid X", pending until confirmed |
+| `confirm_settlement(settlement)` | The receiver | Confirms a payment |
+| `cancel_settlement(settlement)` | Either person | Cancels an unconfirmed payment |
+| `join_trip(code, name)` / `leave_trip(trip)` | Signed-in users | Join with an invite code; leave (soft) |
+| `set_member_role(trip, user, role)` | Organizer | Hand over or share the organizer role |
+| `reset_invite_code(trip)` | Organizer | Makes old invite links stop working |
+
+As a safety net, a constraint trigger checks at commit that every expense's shares add up to its amount, whoever wrote them.
+
+### Late joiners
+
+Adding yourself to a cost only lowers everyone else's share, and the payer is still owed the same total, so `join_expense()` needs no approval. The payer is told through the activity feed and can undo it with `remove_from_expense()`. Removing someone raises everyone else's share, so only the payer or organizer can do that. Costs with a custom split can't be self-joined.
 
 ## Security
 
 - Every table has RLS turned on.
-- A user can only read or write rows for trips they're a member of (checked by the `is_trip_member()` function).
-- Only the organizer can delete a trip or reset its invite code.
-- Joining goes through the `join_trip(code, display_name)` function, which checks the invite code. Nobody can insert themselves into `trip_members` directly.
+- `is_trip_member()`: is or was in the trip. Can read it and settle up.
+- `is_active_member()`: still in the trip. Can plan, and can be added to new costs.
+- Only the organizer can delete a trip, reset its invite code or change roles; a trip always keeps at least one organizer.
+- Members can add or remove themselves from an item; the item's creator and the organizer can manage anyone.
 - The browser only ever has the **anon key**. The service role key is never used in the app.
+
+These rules are tested in [`supabase/tests/database/permissions.test.sql`](../supabase/tests/database/permissions.test.sql) (36 checks), which runs in CI on every PR. Add tests there with every new table, policy or function.
 
 ## Business logic
 
-The money math lives in [`src/lib/balances.ts`](../src/lib/balances.ts) as plain functions with unit tests:
+Money math lives in plain TypeScript functions with unit tests:
 
-- `splitEvenly(totalCents, memberIds)`: equal split; leftover cents go to the first people so shares always add up
-- `computeBalances(expenses, settlements)`: paid, share and net per member
-- `settleUp(balances)`: a short list of payments that brings everyone to zero (greedy: biggest debtor pays biggest creditor)
+[`src/lib/balances.ts`](../src/lib/balances.ts)
+- `splitEvenly(totalCents, memberIds)`: equal split; leftover cents go to the first people so shares always add up (matches `equal_shares()` in the database)
+- `computeBalances(members, expenses, settlements)`: paid, share and net per member
+- `settleUp(balances)`: a short list of payments that brings everyone to zero
 
-Keeping this out of the UI and the database makes it easy to test.
+[`src/lib/budget.ts`](../src/lib/budget.ts)
+- `computeBudget(me, members, items, expenses)`: estimated trip cost, spent so far, proposed extras, and my estimated share
+
+Pass only **confirmed** settlements to `computeBalances()`; show pending ones separately.
 
 ## CI/CD
 
@@ -75,7 +125,7 @@ Keeping this out of the UI and the database makes it easy to test.
 3. Typecheck (`tsc --noEmit`)
 4. Unit tests (Vitest)
 5. Production build (`next build`)
-6. Validate migrations: start a throwaway Postgres in Docker via the Supabase CLI and apply every migration, so broken SQL fails the PR
+6. Database: start a throwaway Postgres via the Supabase CLI, apply every migration, lint the functions, and run the permission tests (`supabase test db`)
 
 ### `db-migrate.yml`: runs on push to `main` when `supabase/migrations/**` changes
 1. Link to the production Supabase project

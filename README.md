@@ -6,13 +6,15 @@ The main idea: **when someone joins late, they shouldn't need a recap.** They op
 
 ## Features (first version)
 
-- Create a trip with a name, destination and dates
-- Invite friends with a link: no account needed to join
-- Shared itinerary that anyone in the trip can edit
-- Costs on any item, with who paid and who it applies to
-- Balances: what each person owes and the fewest payments to settle up
-- Late joiners: choose which existing items now include them, and everyone's shares update
-- Live updates when someone else changes something
+- Create a trip and invite friends with a link: no account needed to join
+- Shared day-by-day plan; each item is **proposed**, **planned** or **booked**
+- Say which activities you're in, separately from who pays
+- Estimated costs before anyone pays, and a trip budget: estimated total, spent so far, your share
+- Record what people actually paid, split equally or by custom amounts
+- Balances and the fewest payments to settle up, confirmed by whoever receives the money
+- Late joiners: catch up, pick which existing costs you're part of, and everyone's shares update
+- Leave a trip without your payments disappearing
+- Live updates and an activity feed
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned later.
 
@@ -72,6 +74,7 @@ Open http://localhost:3000.
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Run unit tests |
+| `npm run db:test` | Run database permission tests (needs `npx supabase start`) |
 
 ## Project structure
 
@@ -93,11 +96,14 @@ Open http://localhost:3000.
 │   └── lib/
 │       ├── balances.ts         # cost splitting and settle-up logic
 │       ├── balances.test.ts
+│       ├── budget.ts           # estimated trip cost and my share
+│       ├── budget.test.ts
 │       ├── money.ts            # cents helpers
 │       └── supabase/           # Supabase clients
 ├── supabase/
 │   ├── config.toml
-│   └── migrations/             # database schema, one file per change
+│   ├── migrations/             # database schema, one file per change
+│   └── tests/database/         # permission and money-rule tests (pgTAP)
 └── .env.example
 ```
 
@@ -111,5 +117,7 @@ Open http://localhost:3000.
 ## Conventions
 
 - **Money is stored in cents** as integers (`$45.50` → `4550`). Never use floats for money.
+- **Money is written through database functions** (`create_expense()` and friends), never by inserting rows directly. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#writing-money-database-functions-only).
+- **New tables, policies or functions come with permission tests** in `supabase/tests/database/`.
 - **Branches:** `feat/...`, `fix/...`, `chore/...`. Open a PR into `main`; CI must pass before merging.
 - **Database changes** always go in a new file in `supabase/migrations/`. Never edit a migration that has already run.
