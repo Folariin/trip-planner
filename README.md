@@ -1,0 +1,115 @@
+# Trip Planner
+
+A shared space for group trips. One person creates a trip, shares a link, and everyone who joins can see and edit the plan: where you're staying, what you're doing, what it costs, and who owes whom.
+
+The main idea: **when someone joins late, they shouldn't need a recap.** They open the link, see everything, and the costs update automatically to include them in the things they're part of.
+
+## Features (first version)
+
+- Create a trip with a name, destination and dates
+- Invite friends with a link: no account needed to join
+- Shared itinerary that anyone in the trip can edit
+- Costs on any item, with who paid and who it applies to
+- Balances: what each person owes and the fewest payments to settle up
+- Late joiners: choose which existing items now include them, and everyone's shares update
+- Live updates when someone else changes something
+
+See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned later.
+
+## Tech stack
+
+| Part | Choice |
+| --- | --- |
+| App | Next.js (App Router) + TypeScript |
+| Styling | Tailwind CSS (+ shadcn/ui components) |
+| Database, auth, realtime | Supabase (Postgres, anonymous sign-in, Realtime, Row Level Security) |
+| Hosting | Vercel |
+| Tests | Vitest |
+| CI/CD | GitHub Actions |
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
+
+## Getting started
+
+### Requirements
+
+- Node.js 22+
+- A free [Supabase](https://supabase.com) project
+- (Optional) [Supabase CLI](https://supabase.com/docs/guides/cli) to run the database locally
+
+### Setup
+
+```bash
+git clone <your-repo-url>
+cd trip-planner
+npm install
+cp .env.example .env.local   # then fill in your Supabase URL and anon key
+```
+
+Apply the database schema to your Supabase project:
+
+```bash
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push
+```
+
+In the Supabase dashboard, turn on **Authentication → Sign In / Providers → Anonymous sign-ins** so friends can join without an account.
+
+Run the app:
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000.
+
+### Useful scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript check |
+| `npm test` | Run unit tests |
+
+## Project structure
+
+```
+.
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml              # lint, typecheck, test, build on every PR
+│   │   └── db-migrate.yml      # applies database migrations on merge to main
+│   ├── ISSUE_TEMPLATE/
+│   └── pull_request_template.md
+├── docs/
+│   ├── FEATURES.md
+│   ├── USER_STORIES.md
+│   ├── DEV_TASKS.md
+│   └── ARCHITECTURE.md
+├── src/
+│   ├── app/                    # Next.js pages
+│   └── lib/
+│       ├── balances.ts         # cost splitting and settle-up logic
+│       ├── balances.test.ts
+│       ├── money.ts            # cents helpers
+│       └── supabase/           # Supabase clients
+├── supabase/
+│   ├── config.toml
+│   └── migrations/             # database schema, one file per change
+└── .env.example
+```
+
+## Docs
+
+- [Features](docs/FEATURES.md): what the app does, now and later
+- [User stories](docs/USER_STORIES.md): what each kind of user needs, with acceptance criteria
+- [Dev tasks](docs/DEV_TASKS.md): the build plan, broken into milestones
+- [Architecture](docs/ARCHITECTURE.md): infrastructure, data model, security and CI/CD
+
+## Conventions
+
+- **Money is stored in cents** as integers (`$45.50` → `4550`). Never use floats for money.
+- **Branches:** `feat/...`, `fix/...`, `chore/...`. Open a PR into `main`; CI must pass before merging.
+- **Database changes** always go in a new file in `supabase/migrations/`. Never edit a migration that has already run.

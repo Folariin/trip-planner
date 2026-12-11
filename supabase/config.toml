@@ -1,0 +1,22 @@
+# Supabase CLI config for local development and CI.
+# Run `npx supabase start` for a full local stack, or `npx supabase db start` for just Postgres.
+
+project_id = "trip-planner"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+port = 54323
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000"]
+enable_anonymous_sign_ins = true
