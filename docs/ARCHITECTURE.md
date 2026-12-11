@@ -23,13 +23,47 @@ There is no separate backend server. The app talks to Supabase directly, and **R
 
 ## Environments
 
-| Environment | App | Database | Triggered by |
-| --- | --- | --- | --- |
-| Local | `npm run dev` | Your Supabase project, or local via `npx supabase start` | You |
-| Preview | Vercel preview URL per PR | Same Supabase project (fine for a side project) | Opening or updating a PR |
-| Production | Vercel production URL | Supabase project | Merge to `main` |
+There are two Supabase projects, so previews and testing never touch real trips:
 
-When the app has real users, create a second Supabase project for previews so tests don't touch real data.
+| Environment | App | Supabase project | Schema changes applied by |
+| --- | --- | --- | --- |
+| Local | `npm run dev` | Local stack (`npm run db:start`), or the development project | `npx supabase db reset` (local) |
+| Development / preview | Vercel preview URL per PR | **development** project | Manual run of *Deploy database migrations* → `development` |
+| Production | Vercel production URL | **production** project | Automatically on merge to `main` |
+
+GitHub keeps each project's settings in a matching **GitHub environment** (Settings → Environments). **Development settings have their own names**, so a development job never refers to a production secret at all:
+
+| Where | Name | Kind | Value |
+| --- | --- | --- | --- |
+| Repository | `SUPABASE_PRODUCTION_PROJECT_REF` | variable | the production project ref (not a secret: it's in the project URL) |
+| `production` environment | `SUPABASE_TARGET` | variable | `production` |
+| `production` environment (or repository) | `SUPABASE_PROJECT_REF` | variable or secret | production project ref |
+| `production` environment (or repository) | `SUPABASE_DB_PASSWORD` | secret | production database password |
+| `production` environment (or repository) | `SUPABASE_ACCESS_TOKEN` | secret | access token for production |
+| `development` environment | `SUPABASE_TARGET` | variable | `development` |
+| `development` environment | `SUPABASE_DEV_PROJECT_REF` | variable | development project ref |
+| `development` environment | `SUPABASE_DEV_DB_PASSWORD` | secret | development database password |
+| `development` environment | `SUPABASE_DEV_ACCESS_TOKEN` | secret | access token for development (can be the same token) |
+
+The access token needs permission to read the project, its database pooling config (`database_pooling_config_read`) and its auth config (`auth_config_read`).
+
+Guard rails:
+- **No inheritance.** Each workflow has one "Load … settings" step per target, guarded by `if:` (`.github/scripts/load-target-settings.sh`), and each references only its own target's names. GitHub fills in a missing environment secret from the repository, so referencing `secrets.SUPABASE_DB_PASSWORD` in a development job could quietly hand it the production password. With the split, a missing development setting is just empty, and the job fails.
+- **Never production from development.** `.github/scripts/supabase-target.sh` refuses a development job unless:
+  - the `development` environment sets `SUPABASE_TARGET=development` and its own `SUPABASE_DEV_PROJECT_REF`, access token and password
+  - `SUPABASE_PRODUCTION_PROJECT_REF` is set, and the development ref is **not** the production ref
+- **Production matches itself.** A production job fails if its ref differs from `SUPABASE_PRODUCTION_PROJECT_REF`. It warns while that variable or `SUPABASE_TARGET` is unset.
+- **Mix-ups fail.** A job fails if `SUPABASE_TARGET` names a different environment than the one it runs in.
+- **CI keeps it that way.** `.github/scripts/tests/test-workflow-isolation.sh` fails CI if any job-level `env:` references a secret, or if a step uses one target's names without that target's guard.
+
+### Migration strategy
+
+1. Write a new file in `supabase/migrations/`. CI applies every migration to a throwaway database and runs the permission tests.
+2. The PR also runs a **dry run against production**, showing exactly what merging would apply.
+3. To try it on real infrastructure first, run *Deploy database migrations* manually on the branch: environment `development`, dry run off.
+4. Merging to `main` applies it to **production**, then checks nothing is left pending.
+5. If a deploy fails (paused project, wrong password), fix the cause and re-run the workflow manually: environment `production`, dry run off. No schema change is needed; `db push` only applies what's missing.
+6. **Unexpected history stops everything.** If the database has migrations the repo doesn't, or a pending migration is older than one already applied, "Migration status before" fails, and neither the dry run nor the apply runs. The job summary lists every version. Resolve it by hand (add the missing files, or repair the database's history), then re-run.
 
 ## Data model
 
@@ -153,36 +187,64 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 ## CI/CD
 
 ### `ci.yml`: runs on every PR and push to `main`
-1. Install dependencies
-2. Lint (ESLint)
-3. Typecheck (`tsc --noEmit`)
-4. Unit tests (Vitest)
-5. Production build (`next build`)
-6. Database: start a throwaway Postgres via the Supabase CLI, apply every migration, lint the functions, and run the permission tests (`supabase test db`)
+1. Install dependencies (`npm ci`) and check the Supabase CLI is pinned consistently (`npm run check:cli`)
+2. Lint (ESLint), typecheck (`tsc --noEmit`), unit tests (Vitest), production build (`next build`)
+3. Workflows and scripts: `shellcheck` and the script tests in `.github/scripts/tests/`, plus `actionlint` on the workflow files
+4. Database: start a throwaway Postgres with the pinned CLI, apply every migration, lint the functions, and run the permission tests (`supabase test db`)
 
-### `db-migrate.yml`: runs on push to `main` when `supabase/migrations/**` changes
-1. Link to the production Supabase project
-2. `supabase db push` to apply new migrations
+### `db-migrate.yml`: applies migrations
+
+| Trigger | Target | Does |
+| --- | --- | --- |
+| Push to `main` changing migrations or this workflow | production | Applies migrations, then fails if any are still pending |
+| Pull request changing migrations or this workflow | production | **Dry run only**, changes nothing |
+| Manual run | development or production (you choose) | Dry run (default) or apply |
+
+**GitHub runners have no IPv6**, and a project's direct database address is IPv6-only, so the CLI has to connect through the IPv4 connection pooler. `supabase link` looks up the pooler address with the access token, and silently skips it if the token isn't allowed to read it. The workflow checks right after `link`, and fails with an explanation if no pooler address was recorded.
+
+Migration status is read with `supabase migration list --remote --output-format json`. In CLI 3.x, `-o json` is a different, legacy flag and still prints a text table. The script refuses anything but the expected JSON shape and never prints the raw output, which identifies the project. Its behaviour on each CLI 3.5.0 output format is tested in `.github/scripts/tests/` (run in CI).
+
+Every run links the project, writes a table of applied and pending migrations to the job summary, and runs `supabase db push --remote` (`--dry-run`, or `--yes` to apply). With CLI 3.x both flags matter: without `--remote` the CLI targets a local database, and without `--yes` it refuses to change a hosted database from CI. That combination is what broke the first deploys.
+
+### `verify-infra.yml`: checks a project's setup (read-only)
+
+Run it manually for either environment (it also runs on PRs that change it). It checks:
+- the settings above are present and point at the right environment
+- the access token can read the project, its connection pooler config and its auth config. Supabase reports each one it can't read, with its error message
+- the project is running (free projects pause after a week of inactivity)
+- anonymous sign-ins are on and sign-ups aren't disabled; it also reports whether CAPTCHA is on
+- every migration in the repo has been applied
+
+It reads the Management API with the access token and prints only named, non-secret fields. The auth config contains provider and SMTP secrets, so it's never printed whole. It can't check Vercel's settings; see below.
+
+### Supabase CLI version
+
+The CLI is pinned to one exact version (currently **3.5.0**) in `package.json`, `package-lock.json` and every workflow's `SUPABASE_CLI_VERSION`. `npm run check:cli` fails CI if they disagree. Dependabot is told not to bump it, because upgrades need checking by hand. To upgrade:
+1. Read the CLI's release notes for changes to `link`, `migration list`, `db push`, `db start`, `db lint`, `test db` and `gen types`. 3.0 changed the default target to local, renamed `--linked` to `--remote`, and started requiring `--yes` for hosted changes.
+2. Update `package.json` and the lockfile (`npm install -D -E supabase@X.Y.Z`) and every `SUPABASE_CLI_VERSION`.
+3. On the PR, check that the database job and the production dry run pass, then run *Verify infrastructure*.
 
 ### Vercel: app deploys
-Vercel's GitHub integration builds every PR as a preview and deploys `main` to production. No workflow file is needed. Turn on **"Require CI to pass"** by making `CI` a required status check on `main` in GitHub branch protection, so nothing broken gets merged.
+Vercel's GitHub integration builds every PR as a preview and deploys `main` to production. No workflow file is needed. Make the CI checks required on `main` in GitHub branch protection, so nothing broken gets merged.
 
-### Secrets
+### Secrets and settings
 
-Add these in **GitHub → Settings → Secrets and variables → Actions**:
+GitHub (Settings → Environments → `production` / `development`): see [Environments](#environments).
 
-| Secret | Where to find it |
+| Setting | Where to find it |
 | --- | --- |
 | `SUPABASE_ACCESS_TOKEN` | Supabase dashboard → Account → Access tokens |
 | `SUPABASE_PROJECT_REF` | Project settings → General → Project ID |
 | `SUPABASE_DB_PASSWORD` | The database password you set when creating the project |
 
-Add these in **Vercel → Project → Settings → Environment variables**:
+Vercel (Project → Settings → Environment variables). Use different values per Vercel environment:
 
-| Variable | Where to find it |
-| --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project settings → API |
+| Variable | Production | Preview and Development |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | production project URL | development project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | production anon (publishable) key | development anon (publishable) key |
+
+Both values are public by design; Row Level Security protects the data. Never put a service role or secret key in Vercel or in the app.
 
 ## Cost
 
