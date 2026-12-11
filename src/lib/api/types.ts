@@ -1,0 +1,148 @@
+/**
+ * The app's data contract. Every screen talks to data through these types and
+ * the functions in ./index.ts, never to Supabase directly. Field names follow
+ * the database (snake_case columns become camelCase here).
+ */
+import type { MemberId } from "../balances";
+import type { BudgetExpense, ItemStatus } from "../budget";
+
+export type { MemberId, ItemStatus };
+
+export type MemberRole = "organizer" | "member";
+export type MemberStatus = "active" | "left";
+export type ItemType = "stay" | "activity" | "transport" | "food" | "other";
+export type SplitType = "equal" | "custom";
+
+export interface CurrentUser {
+  id: MemberId;
+  displayName: string;
+  /** False until they link an email (US-06). */
+  hasEmail: boolean;
+}
+
+export interface Member {
+  id: MemberId;
+  displayName: string;
+  role: MemberRole;
+  status: MemberStatus;
+  /** ISO timestamp */
+  joinedAt: string;
+}
+
+export interface Trip {
+  id: string;
+  name: string;
+  destination: string | null;
+  /** YYYY-MM-DD */
+  startDate: string | null;
+  /** YYYY-MM-DD */
+  endDate: string | null;
+  /** ISO 4217, e.g. "USD" */
+  currency: string;
+  inviteCode: string;
+  members: Member[];
+}
+
+export interface TripSummary {
+  id: string;
+  name: string;
+  destination: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  currency: string;
+  memberCount: number;
+  /** My net balance in cents: positive = I'm owed, negative = I owe. */
+  myNetCents: number;
+  myStatus: MemberStatus;
+}
+
+export interface TripPreview {
+  tripId: string;
+  name: string;
+  destination: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  memberNames: string[];
+}
+
+export interface Item {
+  id: string;
+  tripId: string;
+  type: ItemType;
+  status: ItemStatus;
+  title: string;
+  /** YYYY-MM-DD, or null for unscheduled */
+  day: string | null;
+  /** HH:MM, 24-hour */
+  startTime: string | null;
+  location: string | null;
+  url: string | null;
+  notes: string | null;
+  /** Expected total cost. 0 = free; null = nobody has estimated it yet. */
+  estimatedCents: number | null;
+  /** Empty means everyone in the trip. */
+  participantIds: MemberId[];
+  createdBy: MemberId;
+}
+
+export interface TripExpense extends BudgetExpense {
+  tripId: string;
+  title: string;
+  splitType: SplitType;
+  createdBy: MemberId;
+  /** ISO timestamp */
+  createdAt: string;
+}
+
+export interface TripSettlement {
+  id: string;
+  tripId: string;
+  from: MemberId;
+  to: MemberId;
+  amountCents: number;
+  /** ISO timestamp, or null while waiting for the receiver to confirm */
+  confirmedAt: string | null;
+}
+
+// ---------------------------------------------------------------- inputs
+
+export interface NewTrip {
+  name: string;
+  destination?: string;
+  startDate?: string;
+  endDate?: string;
+  currency: string;
+}
+
+export interface ItemInput {
+  type: ItemType;
+  status: ItemStatus;
+  title: string;
+  day?: string | null;
+  startTime?: string | null;
+  location?: string | null;
+  url?: string | null;
+  notes?: string | null;
+  estimatedCents?: number | null;
+}
+
+export interface ExpenseInput {
+  title: string;
+  amountCents: number;
+  paidBy: MemberId;
+  shares: { memberId: MemberId; shareCents: number }[];
+  splitType: SplitType;
+  itemId?: string | null;
+}
+
+// ---------------------------------------------------------------- results
+
+export type ApiErrorCode = "not_implemented" | "not_found" | "forbidden" | "invalid";
+
+export interface ApiError {
+  code: ApiErrorCode;
+  message: string;
+}
+
+/** Every write returns a Result instead of throwing, so screens can show the message. */
+export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError };

@@ -3,6 +3,8 @@ import {
   addMemberToEqualSplit,
   computeBalances,
   settleUp,
+  settleUpWithPending,
+  shareOf,
   splitEvenly,
   type Expense,
 } from "./balances";
@@ -126,3 +128,120 @@ describe("parseToCents", () => {
     expect(parseToCents("-5")).toBeNull();
   });
 });
+
+describe("settleUpWithPending", () => {
+  const members = ["alex", "sam", "kim"];
+  // Alex paid $300 for all three: Sam and Kim each owe $100.
+  const balances = computeBalances(members, [equalExpense("cabin", 30000, "alex", members)]);
+
+  it("doesn't suggest a payment that's already been sent", () => {
+    const pending = [{ from: "sam", to: "alex", amountCents: 10000 }];
+    expect(settleUp(balances)).toContainEqual({ from: "sam", to: "alex", amountCents: 10000 });
+    const suggestions = settleUpWithPending(balances, pending);
+    expect(suggestions).toEqual([{ from: "kim", to: "alex", amountCents: 10000 }]);
+  });
+
+  it("only suggests what's left after a partial payment", () => {
+    const suggestions = settleUpWithPending(balances, [{ from: "kim", to: "alex", amountCents: 4000 }]);
+    expect(suggestions).toContainEqual({ from: "kim", to: "alex", amountCents: 6000 });
+    expect(suggestions).toContainEqual({ from: "sam", to: "alex", amountCents: 10000 });
+  });
+
+  it("never asks the receiver to pay back an unconfirmed overpayment", () => {
+    const suggestions = settleUpWithPending(balances, [
+      { from: "kim", to: "alex", amountCents: 12000 },
+      { from: "sam", to: "alex", amountCents: 10000 },
+    ]);
+    expect(suggestions).toEqual([]);
+  });
+
+  it("never creates a suggestion for the receiver of a pending payment", () => {
+    // Kim (who owes nothing) sends Alex money by mistake: nobody is told to do anything new.
+    const even = computeBalances(members, []);
+    expect(settleUpWithPending(even, [{ from: "kim", to: "alex", amountCents: 5000 }])).toEqual([]);
+  });
+
+  it("leaves everyone else's suggestions exactly as they were", () => {
+    // Alex is owed $200 and Jo $100; Sam, Kim and Dev owe $100 each.
+    const four = ["alex", "jo", "sam", "kim", "dev"];
+    const b = computeBalances(four, [
+      { id: "a", amountCents: 30000, paidBy: "alex", shares: splitEvenly(30000, ["alex", "sam", "kim"]) },
+      { id: "j", amountCents: 20000, paidBy: "jo", shares: splitEvenly(20000, ["jo", "dev"]) },
+    ]);
+    const before = settleUp(b);
+    const after = settleUpWithPending(b, [{ from: "kim", to: "jo", amountCents: 10000 }]);
+    // Only Kim's own suggestion changes; she isn't told to pay again.
+    expect(after.filter((s) => s.from !== "kim")).toEqual(before.filter((s) => s.from !== "kim"));
+    expect(after.filter((s) => s.from === "kim")).toEqual([]);
+  });
+
+  it("counts a payment sent to a different person than suggested, up to what the sender owes", () => {
+    const b = computeBalances(["alex", "jo", "kim"], [
+      { id: "a", amountCents: 20000, paidBy: "alex", shares: splitEvenly(20000, ["alex", "kim"]) },
+      { id: "j", amountCents: 10000, paidBy: "jo", shares: splitEvenly(10000, ["jo", "kim"]) },
+    ]);
+    // Kim owes $150: suggested $100 to Alex and $50 to Jo. She sends Jo $100 (pending).
+    expect(settleUp(b)).toEqual([
+      { from: "kim", to: "alex", amountCents: 10000 },
+      { from: "kim", to: "jo", amountCents: 5000 },
+    ]);
+    expect(settleUpWithPending(b, [{ from: "kim", to: "jo", amountCents: 10000 }])).toEqual([
+      { from: "kim", to: "alex", amountCents: 5000 },
+    ]);
+  });
+
+  it("doesn't change the balances it was given", () => {
+    const before = JSON.stringify(balances);
+    settleUpWithPending(balances, [{ from: "sam", to: "alex", amountCents: 10000 }]);
+    expect(JSON.stringify(balances)).toBe(before);
+  });
+
+  it("refuses pending payments with unknown people or bad amounts", () => {
+    expect(() => settleUpWithPending(balances, [{ from: "zed", to: "alex", amountCents: 100 }])).toThrow();
+    expect(() => settleUpWithPending(balances, [{ from: "sam", to: "alex", amountCents: 10.5 }])).toThrow();
+    expect(() => settleUpWithPending(balances, [{ from: "sam", to: "alex", amountCents: 0 }])).toThrow();
+  });
+});
+
+describe("shareOf", () => {
+  const e = { id: "x", amountCents: 1, paidBy: "a", shares: splitEvenly(1, ["a", "b"]) };
+  it("tells a zero-cent share apart from not being in the split", () => {
+    expect(shareOf(e, "a")).toBe(1);
+    expect(shareOf(e, "b")).toBe(0);
+    expect(shareOf(e, "c")).toBeNull();
+  });
+});
+
+describe("money edge cases", () => {
+  it("splits a single cent without losing it", () => {
+    const shares = splitEvenly(1, ["a", "b", "c"]);
+    expect(shares.map((s) => s.shareCents)).toEqual([1, 0, 0]);
+  });
+
+  it("stays exact with very large amounts", () => {
+    const total = 999_999_999_99; // just under $1 billion, in cents
+    const shares = splitEvenly(total, ["a", "b", "c", "d", "e", "f", "g"]);
+    expect(shares.reduce((t, s) => t + s.shareCents, 0)).toBe(total);
+    expect(Number.isSafeInteger(total * 7)).toBe(true);
+  });
+
+  it("keeps someone who left in the balances", () => {
+    // Dev left the trip but was in the groceries: he still owes his share.
+    const balances = computeBalances(["alex", "sam"], [equalExpense("groceries", 9000, "alex", ["alex", "sam", "dev"])]);
+    expect(balances.find((b) => b.memberId === "dev")?.netCents).toBe(-3000);
+    expect(balances.reduce((t, b) => t + b.netCents, 0)).toBe(0);
+  });
+
+  it("settles a group where every net is a 1-cent remainder", () => {
+    const members = ["a", "b", "c"];
+    const balances = computeBalances(members, [equalExpense("x", 100, "a", members)]);
+    const payments = settleUp(balances);
+    const net = new Map(balances.map((b) => [b.memberId, b.netCents]));
+    for (const p of payments) {
+      net.set(p.from, net.get(p.from)! + p.amountCents);
+      net.set(p.to, net.get(p.to)! - p.amountCents);
+    }
+    expect([...net.values()]).toEqual([0, 0, 0]);
+  });
+});
+

@@ -1,1 +1,51 @@
 @import "tailwindcss";
+
+/* Design tokens: Version A's look (see the design canvas) */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --color-ground: #f3f4f1;
+  --color-surface: #ffffff;
+  --color-ink: #15171a;
+  --color-ink-soft: #3a3f46;
+  --color-muted: #5b616b;
+  --color-line: #e3e5e0;
+  --color-line-soft: #eef0ec;
+
+  --color-brand: #0f6b5e;
+  --color-brand-soft: #e2f1ee;
+  --color-brand-ink: #0b4f45;
+  --color-brand-tint: #cdebe5;
+
+  --color-owe: #b45309;
+  --color-owe-soft: #fdecd8;
+}
+
+html {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-rise {
+    animation: rise 180ms ease-out;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

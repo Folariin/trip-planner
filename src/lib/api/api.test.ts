@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { assertValidExpense, computeBalances, settleUp, settleUpWithPending } from "../balances";
+import { computeBudget } from "../budget";
+import { catchUpTotals, planCatchUp } from "../catchUp";
+import * as api from "./index";
+
+const lisbon = async () => {
+  const trip = (await api.getTrip("lisbon"))!;
+  return {
+    trip,
+    ids: trip.members.map((m) => m.id),
+    items: await api.listItems("lisbon"),
+    expenses: await api.listExpenses("lisbon"),
+    settlements: await api.listSettlements("lisbon"),
+  };
+};
+
+describe("sample data", () => {
+  it("has a full trip behind every trip in the list", async () => {
+    const trips = await api.listMyTrips();
+    expect(trips.map((t) => t.id).sort()).toEqual(["banff", "lisbon"]);
+    for (const t of trips) {
+      const trip = await api.getTrip(t.id);
+      expect(trip?.name).toBe(t.name);
+      for (const e of await api.listExpenses(t.id)) assertValidExpense(e);
+    }
+  });
+
+  it("derives each trip's balance from its own data", async () => {
+    const trips = await api.listMyTrips();
+    expect(trips.find((t) => t.id === "lisbon")?.myNetCents).toBe(-20000);
+    expect(trips.find((t) => t.id === "banff")?.myNetCents).toBe(0);
+  });
+
+  it("only uses trip members in items, expenses and settlements", async () => {
+    for (const t of await api.listMyTrips()) {
+      const ids = new Set((await api.getTrip(t.id))!.members.map((m) => m.id));
+      for (const i of await api.listItems(t.id)) i.participantIds.forEach((p) => expect(ids.has(p)).toBe(true));
+      for (const e of await api.listExpenses(t.id)) {
+        expect(ids.has(e.paidBy)).toBe(true);
+        e.shares.forEach((s) => expect(ids.has(s.memberId)).toBe(true));
+      }
+      for (const s of await api.listSettlements(t.id)) expect(ids.has(s.from) && ids.has(s.to)).toBe(true);
+    }
+  });
+
+  it("has a free item and an unestimated item, and they're different", async () => {
+    const { items } = await lisbon();
+    expect(items.find((i) => i.id === "walk")?.estimatedCents).toBe(0);
+    expect(items.find((i) => i.id === "market")?.estimatedCents).toBeNull();
+  });
+
+  it("gives Kim an existing share, joinable costs and a custom split to ask about", async () => {
+    const { expenses } = await lisbon();
+    const plan = planCatchUp(expenses, "kim");
+    expect(plan.filter((e) => e.kind === "existing").map((e) => e.expenseId)).toEqual(["e-airbnb"]);
+    expect(plan.filter((e) => e.kind === "joinable").map((e) => e.expenseId)).toEqual(["e-taxi", "e-sintra", "e-groceries"]);
+    expect(plan.filter((e) => e.kind === "custom").map((e) => e.expenseId)).toEqual(["e-cooking"]);
+    const all = catchUpTotals(plan, new Set(["e-taxi", "e-sintra", "e-groceries"]));
+    expect(all.totalCents).toBe(20000 + 1200 + 4500 + 1700);
+  });
+
+  it("doesn't tell Sam to pay again what he already sent", async () => {
+    const { ids, expenses, settlements } = await lisbon();
+    const balances = computeBalances(ids, expenses, settlements.filter((s) => s.confirmedAt));
+    const pending = settlements.filter((s) => !s.confirmedAt);
+    const sam = (payments: { from: string; amountCents: number }[]) =>
+      payments.filter((p) => p.from === "sam").reduce((t, p) => t + p.amountCents, 0);
+    expect(sam(settleUp(balances))).toBe(32250);
+    expect(sam(settleUpWithPending(balances, pending))).toBe(22250);
+  });
+
+  it("gives Kim a budget", async () => {
+    const { ids, items, expenses } = await lisbon();
+    const budget = computeBudget("kim", ids, items, expenses);
+    expect(budget.estimatedTotalCents).toBe(179000);
+    expect(budget.spentCents).toBe(161000);
+    expect(budget.proposedCents).toBe(50000);
+    expect(budget.myEstimateCents).toBe(23600);
+    expect(budget.unestimatedCount).toBe(1);
+  });
+
+  it("returns copies, so screens can't change the sample data", async () => {
+    const a = (await api.getTrip("lisbon"))!;
+    a.name = "Changed";
+    expect((await api.getTrip("lisbon"))!.name).toBe("Lisbon long weekend");
+  });
+
+  it("finds invite links for sample trips and nothing for unknown ones", async () => {
+    expect((await api.getTripPreview("lisbon-demo"))?.tripId).toBe("lisbon");
+    expect(await api.getTrip("nope")).toBeNull();
+    expect(await api.getTripPreview("nope")).toBeNull();
+  });
+});
+
+describe("writes", () => {
+  it("all return not_implemented for now", async () => {
+    const results = await Promise.all([
+      api.createTrip({ name: "x", currency: "USD" }),
+      api.joinTrip("lisbon-demo", "Kim"),
+      api.createExpense("lisbon", { title: "x", amountCents: 1, paidBy: "kim", shares: [], splitType: "equal" }),
+      api.joinExpenses(["e-taxi"]),
+      api.recordSettlement("lisbon", "alex", 100),
+      api.confirmSettlement("s-sam-alex"),
+      api.setParticipation("walk", "kim", true),
+      api.leaveTrip("lisbon"),
+    ]);
+    for (const r of results) {
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.code).toBe("not_implemented");
+    }
+  });
+});

@@ -1,0 +1,48 @@
+/**
+ * What happens after each write succeeds: the message to show, where to go
+ * next, and whether to reload the current screen's data.
+ *
+ * Writes are stubbed today, so these only run once the API is connected, but
+ * they're defined now so every screen behaves the same way when it is.
+ * Screens use them through useMutation() in src/components/useMutation.ts.
+ */
+
+export interface SuccessEffect {
+  message: string;
+  /** Route to open next. Omitted = stay on this screen. */
+  navigate?: string;
+  /** Re-fetch server data (router.refresh()). Always true: every write changes something shown. */
+  refresh: true;
+}
+
+const stay = (message: string): SuccessEffect => ({ message, refresh: true });
+const go = (message: string, navigate: string): SuccessEffect => ({ message, navigate, refresh: true });
+
+export const onSuccess = {
+  // Trips and members
+  createTrip: ({ id }: { id: string }) => go("Trip created. Now invite your friends.", `/trips/${id}/people`),
+  updateTrip: () => stay("Trip updated"),
+  deleteTrip: () => go("Trip deleted", "/"),
+  joinTrip: ({ tripId }: { tripId: string }) => go("You’re in!", `/trips/${tripId}/catch-up`),
+  leaveTrip: () => go("You left the trip. What you paid and owe still counts.", "/"),
+  resetInviteCode: () => stay("New invite link made. The old one no longer works."),
+  setMemberRole: () => stay("Roles updated"),
+  linkEmail: () => stay("Email linked. Your trips are safe."),
+
+  // Planning
+  createItem: (tripId: string) => go("Added to the plan", `/trips/${tripId}/plan`),
+  updateItem: () => stay("Plan updated"),
+  setItemStatus: () => stay("Status changed"),
+  deleteItem: () => stay("Removed from the plan. Any costs were kept."),
+  setParticipation: (takingPart: boolean) => stay(takingPart ? "You’re in" : "You’re out"),
+
+  // Money
+  createExpense: (tripId: string) => go("Cost saved", `/trips/${tripId}/money`),
+  updateExpense: () => stay("Cost updated"),
+  deleteExpense: () => stay("Cost deleted"),
+  joinExpenses: (tripId: string) => go("You’re in. Everyone’s shares are updated.", `/trips/${tripId}/plan`),
+  removeFromExpense: () => stay("Removed from the cost. Shares are updated."),
+  recordSettlement: (toName: string) => stay(`Sent to ${toName} to confirm`),
+  confirmSettlement: () => stay("Payment confirmed"),
+  cancelSettlement: () => stay("Payment cancelled"),
+} satisfies Record<string, (...args: never[]) => SuccessEffect>;
