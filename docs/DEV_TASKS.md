@@ -1,88 +1,116 @@
 # Dev tasks
 
-The build plan, in order. Each milestone ends with something usable. Story IDs refer to [USER_STORIES.md](USER_STORIES.md).
-
-Tip: turn each task into a GitHub issue and use a GitHub Project board with columns **To do → In progress → Done**.
+The build plan, in order. Each milestone ends with something usable. Story IDs refer to [USER_STORIES.md](USER_STORIES.md). Every task is also a GitHub issue under its milestone.
 
 Sizes: **S** = an evening, **M** = a weekend, **L** = more than a weekend.
 
+## Rules for every milestone
+
+These aren't saved for the end:
+
+- **Mobile first.** Build and check every screen at phone width first. Most people arrive from a link in a group chat.
+- **Tests with the feature.** Logic gets unit tests (`npm test`). Every new table, policy or database function gets permission tests in `supabase/tests/` (`npm run db:test`), in the same PR.
+- **Money goes through database functions.** Never write to `expenses`, `expense_shares` or `settlements` directly; use `create_expense()`, `update_expense()`, `join_expense()` and friends, so an expense and its split are saved together.
+- **One source of truth for money math.** `src/lib/balances.ts` and `src/lib/budget.ts`; screens don't do their own arithmetic.
+
 ---
 
-## Milestone 0: Setup ✅ (done in the initial commit)
+## Milestone 0: Setup
 
-- [x] Repo, README and docs
-- [x] Next.js + TypeScript + Tailwind skeleton
-- [x] Database schema and Row Level Security (`supabase/migrations/`)
-- [x] Balance and settle-up logic with unit tests
-- [x] CI pipeline (lint, typecheck, test, build)
-- [x] Migration pipeline (applies schema on merge to `main`)
+Done in the initial commits:
+- [x] Repo, docs, Next.js + Tailwind skeleton
+- [x] Database schema with Row Level Security, money rules and permission tests
+- [x] Balance, settle-up and budget logic with unit tests
+- [x] CI (lint, typecheck, unit tests, build, migrations, permission tests) and migration deploy
 
-### Things you need to do by hand
+To do by hand:
 - [ ] **S** Create a Supabase project; copy URL and anon key into `.env.local`
 - [ ] **S** Turn on anonymous sign-ins in Supabase
 - [ ] **S** Import the repo into Vercel; add the same env vars there
 - [ ] **S** Add GitHub secrets for the migration workflow (see [ARCHITECTURE.md](ARCHITECTURE.md#secrets))
 - [ ] **S** Run `npm install` and commit `package-lock.json`
-- [ ] **S** Protect `main`: require PRs and the CI check to pass
+- [ ] **S** Protect `main`: require PRs and the CI checks to pass
+
+**Done when:** a merge to `main` deploys the app to Vercel and the schema to Supabase, with all checks green.
 
 ---
 
-## Milestone 1: Trips and joining
+## Milestone 1: App shell, trips and joining
 
-Goal: create a trip and get friends into it.
+Goal: a friend opens a link on their phone and lands in a shared trip.
 
-- [ ] **S** Add a Next.js proxy (middleware) that refreshes the Supabase session on each request (see Supabase's Next.js SSR guide)
-- [ ] **M** Anonymous sign-in flow and a "who are you?" name prompt (US-04)
-- [ ] **S** Generate Supabase TypeScript types (`npm run db:types`) and use them in queries
+- [ ] **M** App shell: mobile-first layout, trip navigation (Plan / Money / People) and base components (button, input, card, sheet, avatar)
+- [ ] **S** Loading, empty and error state components
+- [ ] **S** Next.js proxy that refreshes the Supabase session on each request
+- [ ] **S** Generate Supabase TypeScript types (`npm run db:types`)
+- [ ] **M** Anonymous sign-in and name prompt (US-04)
 - [ ] **M** Create trip form with validation (US-01)
 - [ ] **S** My trips page (US-02)
-- [ ] **M** Invite link page: preview trip, enter name, join via `join_trip` function (US-03, US-04)
+- [ ] **S** Edit trip details (US-26)
+- [ ] **S** Delete trip with confirmation (US-27)
+- [ ] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
 - [ ] **S** Reset invite link (US-05)
-- [ ] **S** Members list on the trip page
+- [ ] **S** Members list, with organizer handover (`set_member_role()`)
+- [ ] **S** Link an email to an anonymous account (US-06)
 
-**Done when:** you can create a trip on your laptop and join it from your phone.
-
----
-
-## Milestone 2: Itinerary
-
-- [ ] **M** Add/edit item form with all types (US-07, US-09)
-- [ ] **M** Day-by-day view with Unscheduled section (US-08)
-- [ ] **S** Delete with confirmation (US-09)
-- [ ] **M** Realtime: subscribe to `items` changes and update the view (US-07)
-
-**Done when:** two people can build a plan together and see each other's changes live.
+**Done when:** you create a trip on your laptop, join it from your phone, and both see the same members.
 
 ---
 
-## Milestone 3: Costs and balances
+## Milestone 2: Trip planning
 
-- [ ] **M** Cost form on items: amount, payer, participants, equal split (US-10)
+Goal: the app is useful before anyone has paid for anything.
+
+- [ ] **M** Add/edit item form with type, status, day, time, link and estimated cost (US-07, US-09)
+- [ ] **M** Day-by-day itinerary with Unscheduled section and status badges (US-08, US-20)
+- [ ] **S** Delete item; confirmation says any expense is kept (US-09)
+- [ ] **S** Change an item's status; filter out proposed items (US-20)
+- [ ] **M** "I'm in / I'm out" on items, participant avatars, "Everyone" when empty (US-21)
+- [ ] **M** Trip overview with estimated budget using `computeBudget()` (US-19, US-28)
+- [ ] **M** Realtime: subscribe to item and participant changes (US-07)
+
+**Done when:** a group can plan a trip together, see what's decided vs. just an idea, and see what it will cost each of them.
+
+---
+
+## Milestone 3: Money
+
+Goal: record real spending and settle up correctly.
+
+- [ ] **M** Record-a-cost form: amount, payer, split between (defaults to participants), equal split, saved with `create_expense()` (US-10)
 - [ ] **S** Custom split mode with sum check (US-11)
 - [ ] **S** Standalone expenses (US-12)
-- [ ] **M** Balances page using `src/lib/balances.ts` (US-13)
-- [ ] **M** Settle up list and "mark as paid" (US-14)
+- [ ] **M** Edit and delete an expense with `update_expense()` / `delete_expense()` (US-24)
+- [ ] **S** Show estimate vs. actual on items and in the overview (US-25, US-28)
+- [ ] **M** Balances page using `computeBalances()` (US-13)
+- [ ] **M** Settle up: "I paid", pending payments, receiver confirms, cancel (US-14)
 
-**Done when:** after logging a few costs, the settle-up list matches what you'd work out by hand.
+**Done when:** after logging real costs, the settle-up list matches what you'd work out by hand, and nobody can change a cost that isn't theirs.
 
 ---
 
-## Milestone 4: Late joiners
+## Milestone 4: Late joiners and leaving
 
-- [ ] **M** Catch up screen after joining (US-15)
-- [ ] **M** "Include in existing costs" checklist with recalculated shares (US-16)
+Goal: the feature this app exists for.
+
+- [ ] **M** Catch up screen: booked / planned / proposed and estimated cost per person (US-15)
+- [ ] **M** Join existing costs: preview new shares, confirm with `join_expense()`, custom splits say "ask the payer" (US-16)
+- [ ] **S** Payer notice and undo with `remove_from_expense()` (US-22)
 - [ ] **S** "What applies to me" filter (US-17)
+- [ ] **M** Leave a trip with `leave_trip()`; left members shown in balances (US-23)
+- [ ] **M** Activity feed from the `activity` table (US-18)
 
-**Done when:** a 5th friend joins a 4-person trip and balances update correctly.
+**Done when:** a 5th friend joins a 4-person trip, picks their costs, everyone's balances update, and the payer can see and undo it.
 
 ---
 
-## Milestone 5: Polish for the first real trip
+## Milestone 5: Beta with real trips
 
-- [ ] **M** Activity feed from the `activity` table (US-18)
-- [ ] **S** Link an email to an anonymous account (US-06)
-- [ ] **S** Empty states, loading states and error messages
-- [ ] **S** Mobile layout pass (most people will use it on a phone)
-- [ ] **S** Basic page tests with Playwright for create → join → add cost
+- [ ] **M** End-to-end tests (Playwright): create trip → join → plan → add cost → late joiner → settle up
+- [ ] **S** Accessibility pass: keyboard, screen reader labels, contrast
+- [ ] **S** Performance pass on a mid-range phone over mobile data
+- [ ] **S** Check every screen on real phones (iOS Safari, Android Chrome)
+- [ ] **S** Money edge cases: 1-cent splits, very large amounts, someone leaving mid-trip
+- [ ] **M** Plan a real trip with it; collect what was confusing or missing
 
-**Then:** use it to plan a real trip, write down everything annoying, and pick the next features from [FEATURES.md](FEATURES.md#later-after-the-first-real-trip).
+**Then:** pick the next features from [FEATURES.md](FEATURES.md#later-after-the-first-real-trip) based on what real groups needed.

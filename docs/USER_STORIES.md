@@ -1,17 +1,22 @@
 # User stories
 
-Each story has an ID used in [DEV_TASKS.md](DEV_TASKS.md) and in GitHub issues.
+Each story has an ID used in [DEV_TASKS.md](DEV_TASKS.md) and in GitHub issues, and a milestone. Every feature in [FEATURES.md](FEATURES.md) is covered by at least one story, and every story by dev tasks and tests:
+
+**FEATURES.md** (what the app does) → **User story** (who needs it and why) → **Acceptance criteria** (what must work) → **Dev tasks / issues** (how we build it) → **Tests** (how we know it works)
 
 **People**
 - **Organizer:** the person who creates the trip
 - **Member:** anyone who has joined the trip
 - **Late joiner:** someone who joins after plans and costs already exist
+- **Payer:** the member who paid for a given expense
 
 ---
 
 ## Trips
 
 ### US-01 Create a trip
+*Milestone 1*
+
 As an **organizer**, I want to create a trip with a name, destination and dates, so that my friends have one place to plan it.
 
 - [ ] I can enter name (required), destination, start date, end date and currency (default from my locale)
@@ -20,133 +25,268 @@ As an **organizer**, I want to create a trip with a name, destination and dates,
 - [ ] The trip appears in my trips list
 
 ### US-02 See my trips
+*Milestone 1*
+
 As a **member**, I want to see all trips I'm part of, so that I can jump into the one I need.
 
 - [ ] Trips are sorted with upcoming first, then past
 - [ ] Each shows name, dates and number of members
+- [ ] Trips I've left appear under "Past" with a "You left" label
+
+### US-26 Edit trip details
+*Milestone 1*
+
+As a **member**, I want to change the trip's name, destination or dates, so that the trip stays accurate as plans change.
+
+- [ ] Any active member can edit name, destination, dates and currency
+- [ ] Changing dates never deletes items; items outside the new dates move to "Unscheduled"
+- [ ] Currency can only change while the trip has no expenses
+- [ ] The change appears in the activity feed
+
+### US-27 Delete a trip
+*Milestone 1*
+
+As an **organizer**, I want to delete a trip with clear confirmation, so that it isn't removed by accident.
+
+- [ ] Only the organizer sees "Delete trip"
+- [ ] The confirmation says how many items, expenses and members will be removed
+- [ ] If the trip has expenses, I must type the trip's name to confirm
 
 ---
 
 ## Joining
 
 ### US-03 Invite friends with a link
+*Milestone 1*
+
 As an **organizer**, I want to copy an invite link, so that I can paste it in our group chat.
 
 - [ ] The trip page has a "Copy invite link" button
 - [ ] The link contains a random code, not the trip ID
 
 ### US-04 Join without signing up
+*Milestone 1*
+
 As a **friend** who got the link, I want to join by entering just my name, so that I don't have to create an account.
 
 - [ ] Opening the link shows the trip name and who has already joined
 - [ ] I enter a display name and tap Join
 - [ ] I'm signed in anonymously and added as a member
-- [ ] If I'm already a member, the link just opens the trip
+- [ ] If I'm already a member, the link just opens the trip; if I left, it lets me rejoin
 
 ### US-05 Reset the invite link
+*Milestone 1*
+
 As an **organizer**, I want to reset the invite link, so that people I didn't invite can't join.
 
 - [ ] Resetting makes the old link stop working
 - [ ] Existing members aren't affected
 
 ### US-06 Keep my account
+*Milestone 1*
+
 As a **member** who joined anonymously, I want to add an email later, so that I don't lose my trips if I switch phones.
 
 - [ ] I can link an email from my profile
 - [ ] My memberships stay the same after linking
+- [ ] I'm reminded to link an email once I've added a cost or joined a second trip
 
 ---
 
-## Itinerary
+## Planning
 
 ### US-07 Add an itinerary item
+*Milestone 2*
+
 As a **member**, I want to add a stay, activity, transport or food item, so that everyone can see the plan.
 
-- [ ] Title and type are required; day, time, location, link and notes are optional
+- [ ] Title and type are required; day, time, location, link, notes and estimated cost are optional
+- [ ] New items start as **proposed** unless I pick planned or booked
 - [ ] The item shows who added it
 - [ ] Other members see it appear without refreshing
 
 ### US-08 See the plan by day
+*Milestone 2*
+
 As a **member**, I want to see items grouped by day, so that I know what's happening when.
 
 - [ ] Days run from trip start to end, sorted by time within each day
 - [ ] Items with no day appear under "Unscheduled"
+- [ ] Each item shows its status, so proposed ideas look different from booked plans
 
 ### US-09 Edit or delete an item
+*Milestone 2*
+
 As a **member**, I want to fix or remove items, so that the plan stays correct.
 
-- [ ] Any member can edit or delete any item
-- [ ] Deleting an item that has a cost asks for confirmation and removes the cost too
+- [ ] Any active member can edit or delete any item
+- [ ] Deleting an item with a recorded expense keeps the expense as a standalone cost, and the confirmation says so
+- [ ] Deleting an item removes its participant list
 - [ ] The change appears in the activity feed
+
+### US-20 Mark an item proposed, planned or booked
+*Milestone 2*
+
+As a **member**, I want to mark an item as proposed, planned or booked, so that everyone, especially late joiners, can tell ideas from decisions.
+
+- [ ] Every item shows one of: Proposed, Planned, Booked
+- [ ] Any active member can change the status
+- [ ] I can filter the plan to hide proposed items
+- [ ] Status changes appear in the activity feed
+
+### US-21 Say which activities I'm doing
+*Milestone 2*
+
+As a **member**, I want to mark myself in or out of an activity, so that the group knows who's going, even when it's free.
+
+- [ ] Each item has "I'm in" / "I'm out"
+- [ ] An item with nobody listed shows "Everyone"
+- [ ] The item's creator and the organizer can add or remove anyone; others can only change themselves
+- [ ] Who takes part is separate from who pays
+
+### US-17 What applies to me
+*Milestone 4*
+
+As a **member**, I want to filter the itinerary to the things I'm part of, so that I can see my own plan.
+
+- [ ] Shows items I'm listed on, items with nobody listed (everyone), and items with an expense I'm in
+- [ ] Shows my estimated share next to each item
 
 ---
 
-## Costs
+## Budget
 
-### US-10 Add a cost
-As a **member**, I want to add a cost to an item, saying who paid and who it's for, so that we can split it fairly.
+### US-19 See what the trip will cost me
+*Milestone 2*
+
+As a **member**, I want to see my estimated total for the trip before anything is paid, so that I know if I can afford it.
+
+- [ ] Items can have an estimated total cost
+- [ ] My estimate is each planned or booked item's estimate split between its participants (or everyone)
+- [ ] Proposed items show separately as "if we do these too: +$X"
+- [ ] The numbers match `computeBudget()` in `src/lib/budget.ts`
+
+### US-25 Tell estimates from actual payments
+*Milestone 3*
+
+As a **member**, I want to see which costs are estimates and which have actually been paid, so that I'm not confused about what's real.
+
+- [ ] Estimates and actual costs look different everywhere they appear
+- [ ] Recording an expense for an item replaces its estimate in totals
+- [ ] The item still shows the original estimate for comparison ("estimated $240, paid $262")
+
+### US-28 Trip overview and budget
+*Milestone 2 (estimates), Milestone 3 (actual costs)*
+
+As a **member**, I want one screen that shows the whole trip and its budget, so that I can see where things stand at a glance.
+
+- [ ] Shows dates, members, next 3 items and counts of proposed, planned and booked items
+- [ ] Shows estimated trip cost, already spent (with % of estimate), my estimated total and what I owe now
+- [ ] Each number links to the screen with the details
+
+---
+
+## Money
+
+### US-10 Record a cost
+*Milestone 3*
+
+As a **member**, I want to record what someone paid, who paid it and who it's for, so that we can split it fairly.
 
 - [ ] Amount is entered in the trip currency and stored in cents
-- [ ] Payer defaults to me
-- [ ] "Split between" defaults to everyone currently in the trip
-- [ ] Split is equal by default; remainders of a cent are spread so shares always add up to the total
+- [ ] Payer defaults to me; "split between" defaults to the item's participants, or everyone
+- [ ] Split is equal by default; leftover cents are spread so shares always add up to the total
+- [ ] The expense and its split are saved together with `create_expense()`; if anything fails, nothing is saved
 
 ### US-11 Custom split
+*Milestone 3*
+
 As a **member**, I want to set exact amounts per person, so that uneven costs are handled.
 
 - [ ] I can switch to "custom amounts"
 - [ ] I can't save unless the amounts add up to the total
 
 ### US-12 Standalone expense
+*Milestone 3*
+
 As a **member**, I want to log a cost that isn't on the itinerary (groceries, gas), so that it's included in balances.
 
-- [ ] Expenses have a title, amount, payer and participants, with no day needed
+- [ ] Expenses have a title, amount, payer and who it's split between, with no item needed
 
----
+### US-24 Correct an expense
+*Milestone 3*
 
-## Balances
+As the **payer, the person who added it, or the organizer**, I want to fix or delete a wrong expense, so that balances are right.
+
+- [ ] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
+- [ ] Other members can see the expense but not change it
+- [ ] Corrections and deletions appear in the activity feed with who made them
 
 ### US-13 See balances
+*Milestone 3*
+
 As a **member**, I want to see what each person has paid and owes, so that I know where I stand.
 
 - [ ] Each member shows: paid, share, and net (positive = is owed, negative = owes)
 - [ ] All nets add up to zero
+- [ ] Members who left still appear, marked "left"
 
 ### US-14 Settle up
-As a **member**, I want a short list of who should pay whom, so that we can settle with as few payments as possible.
+*Milestone 3*
+
+As a **member**, I want a short list of who should pay whom, and a way to record payments, so that we can settle with as few payments as possible.
 
 - [ ] The list uses the fewest payments the app can find
-- [ ] I can mark a payment as done, and balances update
+- [ ] The person paying taps "I paid"; it shows as pending
+- [ ] The person receiving confirms it; only confirmed payments change balances
+- [ ] Either person can cancel a pending payment
 
 ---
 
-## Late joiners
+## Late joiners and leaving
 
 ### US-15 Catch up after joining
+*Milestone 4*
+
 As a **late joiner**, I want a summary of what's been planned and what applies to me, so that I don't need anyone to explain it.
 
 - [ ] After joining a trip that already has items, I see a "Catch up" screen
-- [ ] It shows the number of items, upcoming days and the total I currently owe
+- [ ] It shows what's booked, planned and proposed, and the estimated cost per person
 
-### US-16 Include a late joiner in existing costs
-As an **organizer or the late joiner**, I want to choose which existing costs now include the new person, so that shares are recalculated fairly.
+### US-16 Join existing costs
+*Milestone 4*
 
-- [ ] I see a checklist of existing costs, each showing the current split
-- [ ] Ticking an item adds the person to it; equal splits recalculate automatically
-- [ ] Items with custom splits are flagged for manual editing instead
-- [ ] Everyone's balances update
+As a **late joiner**, I want to pick which existing costs I'm part of and see my share before confirming, so that the split is fair.
 
-### US-17 What applies to me
-As a **member**, I want to filter the itinerary to the things I'm part of, so that I can see my own plan.
+- [ ] I see a list of existing equal-split costs, each showing my share and everyone's new share
+- [ ] Confirming adds me with `join_expense()`; shares are recalculated and still add up
+- [ ] Costs with a custom split say "Ask [payer] to add you" instead
+- [ ] I can't add anyone else, and I can't remove anyone
 
-- [ ] A toggle shows only items where I'm a participant, plus items with no cost
+### US-22 Review a late joiner's changes
+*Milestone 4*
 
----
+As a **payer or organizer**, I want to be told when someone joins a cost and be able to undo it, so that nobody's split changes without my knowledge.
 
-## Activity
+- [ ] The payer sees "Kim joined Alfama apartment: your share is now $200 (was $250)" in the activity feed
+- [ ] The payer or organizer can remove someone from an equal split with `remove_from_expense()`
+- [ ] Nobody else can remove people from a cost
+
+### US-23 Leave a trip
+*Milestone 4*
+
+As a **member**, I want to leave a trip without my payments disappearing, so that the group's balances stay correct.
+
+- [ ] Leaving marks me as left; my payments, shares and settlements stay
+- [ ] I can still see the trip and settle up, but can't plan or be added to new costs
+- [ ] I'm taken off items I was taking part in
+- [ ] If I'm the only organizer, I must make someone else organizer first
+- [ ] The payer of any cost I was in is told, and can re-split it with `update_expense()`
 
 ### US-18 Activity feed
+*Milestone 4*
+
 As a **member**, I want to see recent changes, so that I know what changed since I last looked.
 
 - [ ] Feed shows who did what and when, newest first
-- [ ] Covers joins, item add/edit/delete, cost changes and payments
+- [ ] Covers joins, leaves, item changes, status changes, expense changes and payments
