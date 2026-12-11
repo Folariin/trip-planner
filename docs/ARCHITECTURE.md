@@ -103,6 +103,27 @@ Adding yourself to a cost only lowers everyone else's share, and the payer is st
 
 These rules are tested in [`supabase/tests/database/permissions.test.sql`](../supabase/tests/database/permissions.test.sql) (36 checks), which runs in CI on every PR. Add tests there with every new table, policy or function.
 
+## Frontend and the data API
+
+Screens never call Supabase directly. Everything goes through [`src/lib/api/`](../src/lib/api/), which is the app's contract with the database:
+
+- `types.ts`: the shapes screens use (`Trip`, `Item`, `TripExpense`, `Result<T>`, …)
+- `index.ts`: one function per read or write. Each write names the database function it maps to, e.g. `createExpense()` → `create_expense()`
+- Writes never throw; they return `Result<T>`, and screens show `result.error.message` with `useToast().showResult()`
+
+**Current status: preview.** Reads return the sample Lisbon trip from `sample-data.ts`; every write returns `{ ok: false, error: { code: "not_implemented" } }`, and a banner says so (`IS_PREVIEW`). Connecting Supabase means replacing one function body at a time, then setting `IS_PREVIEW = false`. Screens don't change.
+
+| Route | Screen |
+| --- | --- |
+| `/` | My trips, with a countdown to the next one |
+| `/trips/new` | Create a trip |
+| `/join/[code]` | Invite link (try `/join/lisbon-demo`) |
+| `/trips/[id]/plan` | Day picker and timeline: statuses, participants, estimates |
+| `/trips/[id]/money` | What I owe, budget, everyone's balance, pending payments, costs |
+| `/trips/[id]/people` | Invite link, members, link an email, leave |
+| `/trips/[id]/catch-up` | Late joiner: one cost at a time |
+| `/trips/[id]/add-cost` | Record a cost with a keypad (`?item=` links it to an item) |
+
 ## Business logic
 
 Money math lives in plain TypeScript functions with unit tests:

@@ -1,0 +1,166 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Avatar } from "@/components/ui/Avatar";
+import { Icon } from "@/components/ui/Icon";
+import { getCurrentUser, getTrip, listExpenses, listItems, listSettlements } from "@/lib/api";
+import { computeBalances, settleUp } from "@/lib/balances";
+import { computeBudget } from "@/lib/budget";
+import { formatMoney } from "@/lib/format";
+import { PendingPayment, SettleCard } from "./SettleActions";
+
+export default async function MoneyPage({ params }: { params: Promise<{ tripId: string }> }) {
+  const { tripId } = await params;
+  const [trip, items, expenses, settlements, me] = await Promise.all([
+    getTrip(tripId), listItems(tripId), listExpenses(tripId), listSettlements(tripId), getCurrentUser(),
+  ]);
+  if (!trip) notFound();
+
+  const cur = trip.currency;
+  const name = (id: string) => (id === me.id ? "You" : trip.members.find((m) => m.id === id)?.displayName ?? "Someone");
+  const activeIds = trip.members.filter((m) => m.status === "active").map((m) => m.id);
+  const budget = computeBudget(me.id, activeIds, items, expenses);
+  const confirmed = settlements.filter((s) => s.confirmedAt);
+  const pending = settlements.filter((s) => !s.confirmedAt);
+  const balances = computeBalances(trip.members.map((m) => m.id), expenses, confirmed);
+  const payments = settleUp(balances);
+  const myPayments = payments.filter((p) => p.from === me.id);
+  const owedToMe = payments.filter((p) => p.to === me.id);
+  const max = Math.max(1, ...balances.map((b) => Math.abs(b.netCents)));
+
+  return (
+    <>
+      {/* What I owe, or am owed */}
+      {myPayments.length > 0 ? (
+        myPayments.map((p) => (
+          <SettleCard
+            key={p.to}
+            tripId={trip.id}
+            toId={p.to}
+            toName={name(p.to)}
+            amountCents={p.amountCents}
+            amountLabel={formatMoney(p.amountCents, cur)}
+          />
+        ))
+      ) : (
+        <section className="rounded-3xl bg-brand p-5 text-white">
+          <p className="text-sm font-semibold text-brand-tint">{owedToMe.length ? "You’re owed" : "You’re all square"}</p>
+          <p className="font-display text-5xl font-bold tracking-tight">
+            {formatMoney(owedToMe.reduce((s, p) => s + p.amountCents, 0), cur)}
+          </p>
+        </section>
+      )}
+
+      {/* Budget: estimates vs. actual spending (US-19, US-25, US-28) */}
+      <section aria-labelledby="budget-heading" className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
+        <h2 id="budget-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Trip budget</h2>
+        <div className="grid grid-cols-2 gap-4">
+          <Figure label="Estimated trip cost" value={formatMoney(budget.estimatedTotalCents, cur)} />
+          <Figure label="Your estimated total" value={formatMoney(budget.myEstimateCents, cur)} />
+        </div>
+        <div>
+          <div className="flex justify-between text-sm">
+            <span className="font-semibold">{formatMoney(budget.spentCents, cur)} spent</span>
+            <span className="text-muted">{budget.percentSpent}% of estimate</span>
+          </div>
+          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-line" role="img" aria-label={`${budget.percentSpent}% of the estimate has been spent`}>
+            <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, budget.percentSpent)}%` }} />
+          </div>
+        </div>
+        {budget.proposedCents > 0 && (
+          <p className="text-sm text-muted">
+            Ideas not yet planned would add about <span className="font-semibold text-ink">{formatMoney(budget.proposedCents, cur)}</span>.
+          </p>
+        )}
+      </section>
+
+      {/* Everyone's balance */}
+      <section aria-labelledby="balances-heading" className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
+        <div className="flex items-center justify-between">
+          <h2 id="balances-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Where everyone stands</h2>
+          <span className="flex gap-3 text-xs font-semibold">
+            <span className="text-owe">owes</span>
+            <span className="text-brand">gets back</span>
+          </span>
+        </div>
+        <ul className="flex flex-col gap-2.5">
+          {balances.map((b) => {
+            const member = trip.members.find((m) => m.id === b.memberId);
+            const pct = `${Math.round((Math.abs(b.netCents) / max) * 100)}%`;
+            return (
+              <li key={b.memberId} className="flex items-center gap-2.5">
+                <Avatar id={b.memberId} name={member?.displayName ?? "?"} size="sm" dimmed={member?.status === "left"} />
+                <span className="w-12 truncate text-sm font-semibold">
+                  {name(b.memberId)}
+                  {member?.status === "left" && <span className="sr-only"> (left)</span>}
+                </span>
+                <div className="grid h-5 flex-1 grid-cols-2" aria-hidden="true">
+                  <div className="flex justify-end border-r-2 border-line">
+                    {b.netCents < 0 && <span className="rounded-l-md bg-owe" style={{ width: pct }} />}
+                  </div>
+                  <div className="flex">{b.netCents > 0 && <span className="rounded-r-md bg-brand" style={{ width: pct }} />}</div>
+                </div>
+                <span className={`w-20 text-right text-sm font-bold ${b.netCents < 0 ? "text-owe" : b.netCents > 0 ? "text-brand" : "text-muted"}`}>
+                  {b.netCents === 0 ? "settled" : `${b.netCents > 0 ? "+" : "−"}${formatMoney(Math.abs(b.netCents), cur)}`}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="text-sm text-muted">
+          {payments.length === 0
+            ? "Everyone is square."
+            : `${payments.length} ${payments.length === 1 ? "payment settles" : "payments settle"} the whole trip.`}
+        </p>
+      </section>
+
+      {pending.length > 0 && (
+        <section aria-labelledby="pending-heading" className="flex flex-col gap-2">
+          <h2 id="pending-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Waiting for confirmation</h2>
+          {pending.map((s) => (
+            <PendingPayment
+              key={s.id}
+              settlementId={s.id}
+              label={`${name(s.from)} paid ${name(s.to)} ${formatMoney(s.amountCents, cur)}`}
+              canConfirm={s.to === me.id}
+              canCancel={s.from === me.id || s.to === me.id}
+            />
+          ))}
+        </section>
+      )}
+
+      <section aria-labelledby="costs-heading" className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <h2 id="costs-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Costs ({expenses.length})</h2>
+          <Link href={`/trips/${trip.id}/add-cost`} className="flex h-10 items-center gap-1 text-sm font-semibold text-brand">
+            <Icon name="plus" size={16} /> Add a cost
+          </Link>
+        </div>
+        <ul className="divide-y divide-line-soft rounded-2xl border border-line bg-surface px-4">
+          {expenses.map((e) => {
+            const mine = e.shares.find((s) => s.memberId === me.id)?.shareCents ?? 0;
+            return (
+              <li key={e.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{e.title}</p>
+                  <p className="text-sm text-muted">
+                    {formatMoney(e.amountCents, cur)} · paid by {name(e.paidBy)} · {e.shares.length} people
+                  </p>
+                </div>
+                <span className={`shrink-0 text-sm font-bold ${mine ? "" : "text-muted"}`}>{mine ? formatMoney(mine, cur) : "Not in"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-sm text-muted">{label}</p>
+      <p className="font-display text-2xl font-bold">{value}</p>
+    </div>
+  );
+}

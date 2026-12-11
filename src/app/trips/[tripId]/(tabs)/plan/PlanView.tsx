@@ -1,0 +1,205 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { AvatarStack } from "@/components/ui/Avatar";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { useToast } from "@/components/ui/Toast";
+import { setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
+import { splitEvenly } from "@/lib/balances";
+import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
+
+const IDEAS = "ideas";
+
+export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: Item[]; expenses: TripExpense[]; meId: string }) {
+  const { showResult } = useToast();
+  const days = useMemo(() => daysBetween(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
+  const [selected, setSelected] = useState<string>(days[0] ?? IDEAS);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [hideIdeas, setHideIdeas] = useState(false);
+
+  const active = trip.members.filter((m) => m.status === "active");
+  const names = new Map(trip.members.map((m) => [m.id, m.displayName]));
+  const expensesByItem = useMemo(() => {
+    const map = new Map<string, TripExpense[]>();
+    for (const e of expenses) if (e.itemId) map.set(e.itemId, [...(map.get(e.itemId) ?? []), e]);
+    return map;
+  }, [expenses]);
+
+  const appliesToMe = (item: Item) =>
+    item.participantIds.length === 0 ||
+    item.participantIds.includes(meId) ||
+    (expensesByItem.get(item.id) ?? []).some((e) => e.shares.some((s) => s.memberId === meId));
+
+  const visible = items
+    .filter((i) => (selected === IDEAS ? !i.day || !days.includes(i.day) : i.day === selected))
+    .filter((i) => !mineOnly || appliesToMe(i))
+    .filter((i) => !hideIdeas || i.status !== "proposed")
+    .sort((a, b) => (a.startTime ?? "99").localeCompare(b.startTime ?? "99"));
+
+  const countFor = (day: string) => items.filter((i) => (day === IDEAS ? !i.day || !days.includes(i.day) : i.day === day)).length;
+
+  async function toggleIn(item: Item, takingPart: boolean) {
+    showResult(await setParticipation(item.id, meId, takingPart), takingPart ? "You’re in" : "You’re out");
+  }
+
+  return (
+    <>
+      <div className="-mx-4 overflow-x-auto px-4">
+        <div role="tablist" aria-label="Days" className="flex gap-2">
+          {[...days, IDEAS].map((d) => {
+            const isSel = d === selected;
+            const parts = d === IDEAS ? { dow: "No date", num: "Ideas" } : dayParts(d);
+            return (
+              <button
+                key={d}
+                type="button"
+                role="tab"
+                aria-selected={isSel}
+                onClick={() => setSelected(d)}
+                className={`flex h-16 min-w-16 shrink-0 flex-col items-center justify-center rounded-2xl px-3 transition-colors ${
+                  isSel ? "bg-ink text-white" : "border border-line bg-surface"
+                }`}
+              >
+                <span className={`text-xs font-semibold ${isSel ? "text-white/80" : "text-muted"}`}>{parts.dow}</span>
+                <span className={d === IDEAS ? "text-base font-bold" : "text-xl font-bold"}>{parts.num}</span>
+                {countFor(d) > 0 && <span className="sr-only">{countFor(d)} items</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <FilterChip on={mineOnly} onClick={() => setMineOnly(!mineOnly)}>What applies to me</FilterChip>
+        <FilterChip on={hideIdeas} onClick={() => setHideIdeas(!hideIdeas)}>Hide ideas</FilterChip>
+      </div>
+
+      <h2 className="sr-only">{selected === IDEAS ? "Ideas with no date" : formatDay(selected)}</h2>
+
+      {visible.length === 0 ? (
+        <EmptyState title={selected === IDEAS ? "No undated ideas" : "Nothing planned yet"}>
+          {mineOnly || hideIdeas ? "Try turning off the filters." : "Add something below, or leave it free."}
+        </EmptyState>
+      ) : (
+        <ol className="flex flex-col">
+          {visible.map((item, i) => {
+            const linked = expensesByItem.get(item.id) ?? [];
+            const people = item.participantIds.length ? item.participantIds : active.map((m) => m.id);
+            const amIn = people.includes(meId);
+            const myShare = linked.reduce((sum, e) => sum + (e.shares.find((s) => s.memberId === meId)?.shareCents ?? 0), 0);
+            const est =
+              item.estimatedCents && amIn ? splitEvenly(item.estimatedCents, people).find((s) => s.memberId === meId)!.shareCents : null;
+            const style = ITEM_TYPE_STYLE[item.type];
+
+            return (
+              <li key={item.id} className="flex gap-3">
+                <div className="w-14 shrink-0 pt-4 text-right text-xs font-semibold text-muted">{formatTime(item.startTime) || "Any time"}</div>
+                <div className="flex w-3.5 shrink-0 flex-col items-center" aria-hidden="true">
+                  <span className={`h-4 w-0.5 ${i === 0 ? "bg-transparent" : "bg-line"}`} />
+                  <span className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: style.fg }} />
+                  <span className={`w-0.5 flex-1 ${i === visible.length - 1 ? "bg-transparent" : "bg-line"}`} />
+                </div>
+                <article
+                  className={`mb-3 flex min-w-0 flex-1 flex-col gap-2 rounded-2xl p-3.5 ${
+                    item.status === "proposed" ? "border-2 border-dashed border-line bg-surface/60" : "border border-line bg-surface"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: style.bg, color: style.fg }}>
+                        <Icon name={item.type} size={18} />
+                      </span>
+                      <h3 className="text-[15px] leading-snug font-semibold">{item.title}</h3>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </div>
+
+                  {(item.notes || item.location) && (
+                    <p className="text-sm text-muted">{[item.location, item.notes].filter(Boolean).join(" · ")}</p>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 border-t border-line-soft pt-2">
+                    <div className="flex items-center gap-2 text-sm text-muted">
+                      {item.participantIds.length === 0 ? (
+                        <span>Everyone</span>
+                      ) : (
+                        <AvatarStack people={item.participantIds.map((id) => ({ id, name: names.get(id) ?? "?" }))} max={4} />
+                      )}
+                    </div>
+                    <CostLabel linked={linked.length > 0} myShare={myShare} est={est} amIn={amIn} currency={trip.currency} />
+                  </div>
+
+                  <div className="flex gap-2">
+                    {item.participantIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleIn(item, !amIn)}
+                        className={`h-10 rounded-xl px-3.5 text-sm font-semibold ${amIn ? "bg-brand-soft text-brand-ink" : "bg-ink text-white"}`}
+                      >
+                        {amIn ? "You’re in · Leave" : "I’m in"}
+                      </button>
+                    )}
+                    {linked.length === 0 && (
+                      <Link
+                        href={`/trips/${trip.id}/add-cost?item=${item.id}`}
+                        className="flex h-10 items-center rounded-xl border border-line px-3.5 text-sm font-semibold"
+                      >
+                        Record what was paid
+                      </Link>
+                    )}
+                  </div>
+                </article>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <Link
+        href={`/trips/${trip.id}/add-cost`}
+        className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand"
+      >
+        <Icon name="plus" size={18} /> Add a cost
+      </Link>
+    </>
+  );
+}
+
+function CostLabel({ linked, myShare, est, amIn, currency }: { linked: boolean; myShare: number; est: number | null; amIn: boolean; currency: string }) {
+  if (linked) {
+    return myShare > 0 ? (
+      <span className="text-right">
+        <span className="block text-sm font-bold">{formatMoney(myShare, currency)}</span>
+        <span className="block text-[11px] text-muted">your share, paid</span>
+      </span>
+    ) : (
+      <span className="text-sm text-muted">Not in this cost</span>
+    );
+  }
+  if (est !== null) {
+    return (
+      <span className="text-right">
+        <span className="block text-sm font-bold">~{formatMoney(est, currency)}</span>
+        <span className="block text-[11px] text-muted">your estimate</span>
+      </span>
+    );
+  }
+  return <span className="text-sm text-muted">{amIn ? "No cost" : ""}</span>;
+}
+
+function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold ${on ? "bg-brand text-white" : "border border-line bg-surface"}`}
+    >
+      {on && <Icon name="check" size={16} />}
+      {children}
+    </button>
+  );
+}

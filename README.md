@@ -18,6 +18,10 @@ The main idea: **when someone joins late, they shouldn't need a recap.** They op
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned later.
 
+## Status
+
+**Frontend preview.** All screens are built and run on sample data; saving isn't connected to Supabase yet (every save shows "not connected yet"). See [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend-and-the-data-api).
+
 ## Tech stack
 
 | Part | Choice |
