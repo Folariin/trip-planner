@@ -23,12 +23,17 @@ Done in the initial commits:
 - [x] Balance, settle-up and budget logic with unit tests
 - [x] CI (lint, typecheck, unit tests, build, migrations, permission tests) and migration deploy
 
+Done:
+- [x] Create a Supabase project (production)
+- [x] Add GitHub secrets for the migration workflow
+- [x] Commit `package-lock.json`
+- [x] Fix the migration workflow for CLI 3.x, pin the CLI, add *Verify infrastructure*
+
 To do by hand:
-- [ ] **S** Create a Supabase project; copy URL and anon key into `.env.local`
-- [ ] **S** Turn on anonymous sign-ins in Supabase
-- [ ] **S** Import the repo into Vercel; add the same env vars there
-- [ ] **S** Add GitHub secrets for the migration workflow (see [ARCHITECTURE.md](ARCHITECTURE.md#secrets))
-- [ ] **S** Run `npm install` and commit `package-lock.json`
+- [ ] **S** Turn on anonymous sign-ins in the production project (checked by *Verify infrastructure*)
+- [ ] **S** Set `SUPABASE_TARGET=production` on the `production` GitHub environment
+- [ ] **S** Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel (Production)
+- [ ] **S** Create the development Supabase project, add the `development` GitHub environment (see [ARCHITECTURE.md](ARCHITECTURE.md#environments)) and point Vercel Preview at it
 - [ ] **S** Protect `main`: require PRs and the CI checks to pass
 
 **Done when:** a merge to `main` deploys the app to Vercel and the schema to Supabase, with all checks green.

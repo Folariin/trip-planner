@@ -1,0 +1,122 @@
+name: Verify infrastructure
+
+# Read-only checks of a Supabase project's setup. Changes nothing.
+# Run it from Actions → Verify infrastructure → Run workflow, after changing settings
+# or before starting work that depends on them. It also runs on PRs that change it.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which project to check
+        type: choice
+        options: [production, development]
+        default: production
+        required: true
+  pull_request:
+    paths:
+      - ".github/workflows/verify-infra.yml"
+      - ".github/scripts/**"
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: "3.5.0"
+
+jobs:
+  verify:
+    name: Verify ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+    env:
+      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Required settings are present
+        env:
+          VAR_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          VAR_TARGET: ${{ vars.SUPABASE_TARGET }}
+          SECRET_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: bash .github/scripts/supabase-target.sh
+
+      # Management API responses are written to files and only named, non-secret fields are
+      # printed. The auth config contains provider and SMTP secrets, so it's never printed whole.
+      - name: Project is reachable and running
+        run: |
+          code=$(curl -sS -o project.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF")
+          [ "$code" = "200" ] || { echo "::error::Management API returned HTTP $code for the project. Check the access token and project ref."; exit 1; }
+          status=$(jq -r '.status' project.json)
+          region=$(jq -r '.region' project.json)
+          rm -f project.json
+          echo "Project status: $status ($region)"
+          echo "| Project status | \`$status\` ($region) |" >> checks.md
+          if [ "$status" != "ACTIVE_HEALTHY" ]; then
+            echo "::error::Project status is $status. A free project pauses after a week without activity: restore it in the Supabase dashboard."
+            exit 1
+          fi
+
+      - name: Anonymous sign-ins are enabled
+        run: |
+          code=$(curl -sS -o auth.json -w '%{http_code}' \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth")
+          [ "$code" = "200" ] || { echo "::error::Management API returned HTTP $code for the auth config."; exit 1; }
+          anon=$(jq -r '.external_anonymous_users_enabled' auth.json)
+          signup_disabled=$(jq -r '.disable_signup' auth.json)
+          captcha=$(jq -r '.security_captcha_enabled' auth.json)
+          rm -f auth.json
+          echo "Anonymous sign-ins: $anon | sign-ups disabled: $signup_disabled | CAPTCHA: $captcha"
+          {
+            echo "| Anonymous sign-ins | \`$anon\` |"
+            echo "| Sign-ups disabled | \`$signup_disabled\` |"
+            echo "| CAPTCHA | \`$captcha\` |"
+          } >> checks.md
+          [ "$anon" = "true" ] || { echo "::error::Anonymous sign-ins are off. Turn on Authentication → Sign In / Providers → Anonymous sign-ins."; exit 1; }
+          [ "$signup_disabled" != "true" ] || { echo "::error::New sign-ups are disabled, which also blocks anonymous sign-ins."; exit 1; }
+
+      - name: Link project
+        run: supabase link --project-ref "$PROJECT_REF"
+
+      - name: Database schema is up to date
+        id: migrations
+        run: bash .github/scripts/migration-status.sh
+
+      - name: Summary
+        if: always()
+        env:
+          PENDING: ${{ steps.migrations.outputs.pending }}
+          APPLIED: ${{ steps.migrations.outputs.applied }}
+        run: |
+          {
+            echo "### Infrastructure: $TARGET_ENV"
+            echo
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Supabase CLI | \`$(supabase --version)\` |"
+            [ -f checks.md ] && cat checks.md
+            echo "| Migrations applied / pending | ${APPLIED:-?} / ${PENDING:-?} |"
+            echo
+            echo "Not checked here (no Vercel access): \`NEXT_PUBLIC_SUPABASE_URL\` and \`NEXT_PUBLIC_SUPABASE_ANON_KEY\` in Vercel for Production and Preview."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if migrations are pending
+        env:
+          PENDING: ${{ steps.migrations.outputs.pending }}
+        run: |
+          if [ "$PENDING" != "0" ]; then
+            echo "::error::$PENDING migration(s) haven't been applied to $TARGET_ENV. Run 'Deploy database migrations' for this environment."
+            exit 1
+          fi

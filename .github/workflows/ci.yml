@@ -30,13 +30,10 @@ jobs:
           cache-dependency-path: package*.json
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            echo "::warning::No package-lock.json. Run npm install locally and commit it."
-            npm install
-          fi
+        run: npm ci
+
+      - name: Supabase CLI is pinned consistently
+        run: npm run check:cli
 
       - name: Lint
         run: npm run lint
@@ -50,21 +47,45 @@ jobs:
       - name: Build
         run: npm run build
 
+  workflows:
+    name: Workflows and scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Shell scripts (shellcheck)
+        run: shellcheck .github/scripts/*.sh
+
+      - name: Workflow files (actionlint)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+
   database:
     name: "Database: migrations and permission tests"
     runs-on: ubuntu-latest
+    env:
+      # Keep in step with package.json; `npm run check:cli` enforces it.
+      SUPABASE_CLI_VERSION: "3.5.0"
     steps:
       - uses: actions/checkout@v7
 
       - uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: ${{ env.SUPABASE_CLI_VERSION }}
 
+      - name: Check CLI version
+        run: |
+          installed="$(supabase --version)"
+          echo "Supabase CLI $installed"
+          case "$installed" in *"$SUPABASE_CLI_VERSION"*) ;; *) echo "::error::Expected CLI $SUPABASE_CLI_VERSION, got $installed"; exit 1 ;; esac
+
+      # CLI 3.x targets the local stack by default, so no --local flags are needed here.
       - name: Start Postgres and apply all migrations
         run: supabase db start
 
       - name: Lint database (functions and policies)
-        run: supabase db lint --local --level warning --fail-on error
+        run: supabase db lint --level warning --fail-on error
 
       - name: Permission and money-rule tests (pgTAP)
         run: supabase test db

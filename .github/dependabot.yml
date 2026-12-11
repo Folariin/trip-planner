@@ -7,6 +7,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # The Supabase CLI is pinned in package.json and every workflow together, and each
+      # upgrade has to be checked by hand (see docs/ARCHITECTURE.md#supabase-cli-version).
+      - dependency-name: supabase
   - package-ecosystem: github-actions
     directory: /
     schedule:
