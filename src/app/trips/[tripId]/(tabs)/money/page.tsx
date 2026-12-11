@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { getCurrentUser, getTrip, listExpenses, listItems, listSettlements } from "@/lib/api";
-import { computeBalances, settleUpWithPending } from "@/lib/balances";
+import { computeBalances, settleUpWithPending, shareOf } from "@/lib/balances";
 import { computeBudget } from "@/lib/budget";
 import { formatMoney } from "@/lib/format";
 import { PendingPayment, SettleCard, WaitingCard } from "./SettleActions";
@@ -153,7 +153,8 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
         </div>
         <ul className="divide-y divide-line-soft rounded-2xl border border-line bg-surface px-4">
           {expenses.map((e) => {
-            const mine = e.shares.find((s) => s.memberId === me.id)?.shareCents ?? 0;
+            // null = not in this cost; 0 = in it, with a share that rounded to nothing
+            const mine = shareOf(e, me.id);
             return (
               <li key={e.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
@@ -162,7 +163,14 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
                     {formatMoney(e.amountCents, cur)} · paid by {name(e.paidBy)} · {e.shares.length} people
                   </p>
                 </div>
-                <span className={`shrink-0 text-sm font-bold ${mine ? "" : "text-muted"}`}>{mine ? formatMoney(mine, cur) : "Not in"}</span>
+                {mine === null ? (
+                  <span className="shrink-0 text-sm text-muted">Not in</span>
+                ) : (
+                  <span className="shrink-0 text-right">
+                    <span className="block text-sm font-bold">{formatMoney(mine, cur)}</span>
+                    {mine === 0 && <span className="block text-[11px] text-muted">you’re in, $0 share</span>}
+                  </span>
+                )}
               </li>
             );
           })}

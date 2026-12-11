@@ -9,10 +9,11 @@ The app currently runs on sample data (`src/lib/api/sample-data.ts`) and saves n
 Every write in `src/lib/api/index.ts` returns `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
-2. on failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
-3. on success, shows the message, navigates and refreshes data as defined in `src/lib/api/effects.ts`
+2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
+3. if the request itself fails (network, timeout), the outcome is unknown, so it says "We couldn't tell if that went through" and refreshes the screen
+4. on success, shows the message, navigates and refreshes data as defined in `src/lib/api/effects.ts`
 
-Step 3 never runs in the preview, but it's defined and unit-tested for every write, so connecting a write needs no screen changes.
+Step 4 never runs in the preview, but it's defined and unit-tested for every write, so connecting a write needs no screen changes.
 
 ## Data reads
 
@@ -60,7 +61,8 @@ Step 3 never runs in the preview, but it's defined and unit-tested for every wri
 - Form validation (trip name and dates, join name, email, cost title and amount)
 - Copying the invite link
 - All money maths, using the shared engine in integer cents:
-  - balances and settle-up suggestions (`balances.ts`), with pending payments counted so nobody is told to pay twice (`settleUpWithPending`)
+  - balances and settle-up suggestions (`balances.ts`). Balances use confirmed payments only; a pending payment only reduces its sender's own suggestions (`settleUpWithPending`), and never creates or changes anyone else's
+  - a $0 share (you're in a cost that rounded to nothing) is shown as "you're in, $0 share", not as "Not in"
   - trip budget, including free vs. not-yet-estimated items (`budget.ts`)
   - late-joiner catch-up (`catchUp.ts`): existing shares are always shown and counted, equal splits are previewed with `addMemberToEqualSplit()`, custom splits are never guessed and go to the payer
 

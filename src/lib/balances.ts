@@ -158,24 +158,57 @@ export function settleUp(balances: Balance[]): Settlement[] {
 }
 
 /**
- * Suggested payments that take payments already sent, but not yet confirmed,
- * into account, so nobody is told to pay the same debt twice.
- *
- * `confirmedBalances` should come from computeBalances() with confirmed
- * settlements only; `pending` are the unconfirmed ones. Pending payments are
- * treated as if they'll be confirmed. If someone has sent more than they owed,
- * the suggestion is for the receiver to pay the difference back.
+ * This person's share of an expense: a number of cents (which can be 0) if
+ * they're in the split, or null if they're not in it at all.
  */
-export function settleUpWithPending(confirmedBalances: Balance[], pending: Settlement[]): Settlement[] {
-  const adjusted = new Map(confirmedBalances.map((b) => [b.memberId, { ...b }]));
-  for (const p of pending) {
-    const from = adjusted.get(p.from);
-    const to = adjusted.get(p.to);
-    if (!from || !to) throw new Error(`Pending payment between unknown members ${p.from} → ${p.to}`);
-    if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) throw new Error("Payments must be a positive number of cents");
-    from.netCents += p.amountCents;
-    to.netCents -= p.amountCents;
-  }
-  return settleUp([...adjusted.values()]);
+export function shareOf(expense: Expense, memberId: MemberId): number | null {
+  return expense.shares.find((s) => s.memberId === memberId)?.shareCents ?? null;
 }
 
+/**
+ * Suggested payments that don't ask anyone to pay twice, without acting on
+ * money nobody has confirmed receiving.
+ *
+ * Suggestions are worked out from confirmed balances only (settleUp). A pending
+ * payment then only reduces its *sender's* own suggestions: first those to the
+ * same person, then any others, never by more than the sender confirmed owes.
+ * So a pending payment never:
+ * - creates or increases a suggestion for anyone,
+ * - asks the receiver to pay anything back (even if it's an overpayment),
+ * - moves or changes a third person's suggestions.
+ * Once the receiver confirms it, it moves into confirmedBalances and everything
+ * is recalculated from there.
+ */
+export function settleUpWithPending(confirmedBalances: Balance[], pending: Settlement[]): Settlement[] {
+  const owes = new Map(confirmedBalances.map((b) => [b.memberId, Math.max(0, -b.netCents)]));
+  const bySender = new Map<MemberId, Settlement[]>();
+  for (const p of pending) {
+    if (!owes.has(p.from) || !owes.has(p.to)) throw new Error(`Pending payment between unknown members ${p.from} → ${p.to}`);
+    if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) throw new Error("Payments must be a positive number of cents");
+    bySender.set(p.from, [...(bySender.get(p.from) ?? []), p]);
+  }
+
+  const suggestions = settleUp(confirmedBalances).map((s) => ({ ...s }));
+
+  for (const [sender, sent] of bySender) {
+    let covered = Math.min(sent.reduce((t, p) => t + p.amountCents, 0), owes.get(sender)!);
+    const sentTo = new Map<MemberId, number>();
+    for (const p of sent) sentTo.set(p.to, (sentTo.get(p.to) ?? 0) + p.amountCents);
+    const mine = suggestions.filter((s) => s.from === sender);
+
+    // Same receiver first, then the sender's other suggestions.
+    for (const s of mine) {
+      const take = Math.min(s.amountCents, sentTo.get(s.to) ?? 0, covered);
+      s.amountCents -= take;
+      sentTo.set(s.to, (sentTo.get(s.to) ?? 0) - take);
+      covered -= take;
+    }
+    for (const s of mine) {
+      const take = Math.min(s.amountCents, covered);
+      s.amountCents -= take;
+      covered -= take;
+    }
+  }
+
+  return suggestions.filter((s) => s.amountCents > 0);
+}

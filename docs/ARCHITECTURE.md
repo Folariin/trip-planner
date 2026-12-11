@@ -115,7 +115,7 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 **Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting Supabase means replacing one function body at a time, then setting `IS_PREVIEW = false`. Screens don't change.
 
-**Screens don't do their own money maths.** Balances and suggestions come from `balances.ts` (`settleUpWithPending()` counts unconfirmed payments), budgets from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
+**Screens don't do their own money maths.** Balances and suggestions come from `balances.ts` (`settleUpWithPending()` stops a sender being asked to pay twice, without acting on unconfirmed money), budgets from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
 | Route | Screen |
 | --- | --- |
@@ -138,7 +138,8 @@ Money math lives in plain TypeScript functions with unit tests:
 - `settleUp(balances)`: a short list of payments that brings everyone to zero
 
 [`src/lib/balances.ts`](../src/lib/balances.ts) also has
-- `settleUpWithPending(confirmedBalances, pending)`: suggestions that treat unconfirmed payments as sent, so nobody is told to pay twice
+- `settleUpWithPending(confirmedBalances, pending)`: suggestions from confirmed balances, where a pending payment only reduces its sender's own suggestions (so nobody is told to pay twice). It never creates, moves or increases a suggestion for anyone else, and never asks a receiver to repay unconfirmed money.
+- `shareOf(expense, member)`: a member's share in cents, `0` if they're in with a $0 share, or `null` if they're not in the split
 
 [`src/lib/budget.ts`](../src/lib/budget.ts)
 - `computeBudget(me, members, items, expenses)`: estimated trip cost, spent so far, proposed extras, my estimated share, and how many planned items have no estimate. An estimate of `0` means free; `null` means not estimated yet.

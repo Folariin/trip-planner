@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useMutation } from "@/components/useMutation";
 import { setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
-import { splitEvenly } from "@/lib/balances";
+import { shareOf, splitEvenly } from "@/lib/balances";
 import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
 
 const IDEAS = "ideas";
@@ -90,7 +90,9 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
             const linked = expensesByItem.get(item.id) ?? [];
             const people = item.participantIds.length ? item.participantIds : active.map((m) => m.id);
             const amIn = people.includes(meId);
-            const myShare = linked.reduce((sum, e) => sum + (e.shares.find((s) => s.memberId === meId)?.shareCents ?? 0), 0);
+            // null = not in any of this item's costs; 0 = in them with a $0 share
+            const myShares = linked.map((e) => shareOf(e, meId)).filter((v): v is number => v !== null);
+            const myShare = myShares.length ? myShares.reduce((sum, v) => sum + v, 0) : null;
             // Integer-cent share of the estimate, from the same splitting engine as real costs.
             const myEstimate =
               item.estimatedCents && amIn ? splitEvenly(item.estimatedCents, people).find((s) => s.memberId === meId)!.shareCents : null;
@@ -191,17 +193,17 @@ function CostLabel({
   currency,
 }: {
   linked: boolean;
-  myShare: number;
+  myShare: number | null;
   estimatedCents: number | null;
   myEstimate: number | null;
   amIn: boolean;
   currency: string;
 }) {
   if (linked) {
-    return myShare > 0 ? (
+    return myShare !== null ? (
       <span className="text-right">
         <span className="block text-sm font-bold">{formatMoney(myShare, currency)}</span>
-        <span className="block text-[11px] text-muted">your share, paid</span>
+        <span className="block text-[11px] text-muted">{myShare === 0 ? "you’re in, $0 share" : "your share, paid"}</span>
       </span>
     ) : (
       <span className="text-sm text-muted">Paid · not in it</span>

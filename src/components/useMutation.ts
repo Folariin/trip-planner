@@ -9,7 +9,9 @@ import { useToast } from "./ui/Toast";
 /**
  * Runs a write the same way everywhere:
  * - ignores repeat taps while one is in flight (busy)
- * - on failure, shows the error (including "not connected yet" in the preview)
+ * - on a known failure, shows the error (including "not connected yet" in the preview)
+ * - if the request itself fails (network drop, timeout), the outcome is unknown: it may
+ *   have been saved. It says so, and refreshes so the screen shows what's really there.
  * - on success, shows the effect's message, navigates if it says to, and refreshes server data
  */
 export function useMutation() {
@@ -32,7 +34,8 @@ export function useMutation() {
       if (next.refresh) router.refresh();
       return true;
     } catch {
-      show("Something went wrong. Nothing was saved.", "error");
+      show("We couldn’t tell if that went through. Check the latest before trying again.", "error");
+      router.refresh();
       return false;
     } finally {
       setBusy(false);
