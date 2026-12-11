@@ -1,0 +1,1 @@
+{"code":"DbConnectError","message":"failed to connect to postgres://postgres.abcdefghijklmnopqrst:SECRETPASSWORD@aws-0-us-west-2.pooler.supabase.com:5432/postgres","target":{"ref":"abcdefghijklmnopqrst"}}

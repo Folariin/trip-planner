@@ -179,7 +179,7 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 ### `ci.yml`: runs on every PR and push to `main`
 1. Install dependencies (`npm ci`) and check the Supabase CLI is pinned consistently (`npm run check:cli`)
 2. Lint (ESLint), typecheck (`tsc --noEmit`), unit tests (Vitest), production build (`next build`)
-3. Workflows and scripts: `shellcheck` on `.github/scripts/`, `actionlint` on the workflow files
+3. Workflows and scripts: `shellcheck` and the script tests in `.github/scripts/tests/`, plus `actionlint` on the workflow files
 4. Database: start a throwaway Postgres with the pinned CLI, apply every migration, lint the functions, and run the permission tests (`supabase test db`)
 
 ### `db-migrate.yml`: applies migrations
@@ -191,6 +191,8 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 | Manual run | development or production (you choose) | Dry run (default) or apply |
 
 **GitHub runners have no IPv6**, and a project's direct database address is IPv6-only, so the CLI has to connect through the IPv4 connection pooler. `supabase link` looks up the pooler address with the access token, and silently skips it if the token isn't allowed to read it. The workflow checks right after `link`, and fails with an explanation if no pooler address was recorded.
+
+Migration status is read with `supabase migration list --remote --output-format json`. In CLI 3.x, `-o json` is a different, legacy flag and still prints a text table. The script refuses anything but the expected JSON shape and never prints the raw output, which identifies the project. Its behaviour on each CLI 3.5.0 output format is tested in `.github/scripts/tests/` (run in CI).
 
 Every run links the project, writes a table of applied and pending migrations to the job summary, and runs `supabase db push --remote` (`--dry-run`, or `--yes` to apply). With CLI 3.x both flags matter: without `--remote` the CLI targets a local database, and without `--yes` it refuses to change a hosted database from CI. That combination is what broke the first deploys.
 
