@@ -156,3 +156,26 @@ export function settleUp(balances: Balance[]): Settlement[] {
   }
   return payments;
 }
+
+/**
+ * Suggested payments that take payments already sent, but not yet confirmed,
+ * into account, so nobody is told to pay the same debt twice.
+ *
+ * `confirmedBalances` should come from computeBalances() with confirmed
+ * settlements only; `pending` are the unconfirmed ones. Pending payments are
+ * treated as if they'll be confirmed. If someone has sent more than they owed,
+ * the suggestion is for the receiver to pay the difference back.
+ */
+export function settleUpWithPending(confirmedBalances: Balance[], pending: Settlement[]): Settlement[] {
+  const adjusted = new Map(confirmedBalances.map((b) => [b.memberId, { ...b }]));
+  for (const p of pending) {
+    const from = adjusted.get(p.from);
+    const to = adjusted.get(p.to);
+    if (!from || !to) throw new Error(`Pending payment between unknown members ${p.from} → ${p.to}`);
+    if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) throw new Error("Payments must be a positive number of cents");
+    from.netCents += p.amountCents;
+    to.netCents -= p.amountCents;
+  }
+  return settleUp([...adjusted.values()]);
+}
+

@@ -2,23 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useToast } from "@/components/ui/Toast";
+import { useMutation } from "@/components/useMutation";
 import { joinTrip } from "@/lib/api";
+import { onSuccess } from "@/lib/api/effects";
 
 export function JoinForm({ code, tripId }: { code: string; tripId: string }) {
-  const { showResult } = useToast();
+  const { run, busy: saving } = useMutation();
   const [name, setName] = useState("");
   const [tried, setTried] = useState(false);
-  const [saving, setSaving] = useState(false);
   const error = name.trim().length === 0 ? "Tell everyone what to call you" : name.length > 50 ? "Keep it under 50 characters" : null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setTried(true);
     if (error) return;
-    setSaving(true);
-    showResult(await joinTrip(code, name.trim()), "You’re in!");
-    setSaving(false);
+    await run(() => joinTrip(code, name.trim()), onSuccess.joinTrip);
   }
 
   return (

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
+import { useMutation } from "@/components/useMutation";
 import { leaveTrip, linkEmail, resetInviteCode } from "@/lib/api";
+import { onSuccess } from "@/lib/api/effects";
 
 export function InviteCard({
   tripId,
@@ -16,7 +18,8 @@ export function InviteCard({
   isOrganizer: boolean;
   organizerName: string;
 }) {
-  const { show, showResult } = useToast();
+  const { show } = useToast();
+  const { run, busy } = useMutation();
 
   async function copy() {
     const url = `${window.location.origin}/join/${inviteCode}`;
@@ -38,8 +41,9 @@ export function InviteCard({
       {isOrganizer ? (
         <button
           type="button"
-          onClick={async () => showResult(await resetInviteCode(tripId), "New link made. The old one no longer works.")}
-          className="h-11 rounded-2xl border border-white/40 text-sm font-semibold"
+          disabled={busy}
+          onClick={() => run(() => resetInviteCode(tripId), onSuccess.resetInviteCode)}
+          className="h-11 rounded-2xl border border-white/40 text-sm font-semibold disabled:opacity-60"
         >
           Reset link (old one stops working)
         </button>
@@ -51,7 +55,7 @@ export function InviteCard({
 }
 
 export function LinkEmail() {
-  const { showResult } = useToast();
+  const { run, busy } = useMutation();
   const [email, setEmail] = useState("");
   const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -59,7 +63,7 @@ export function LinkEmail() {
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (valid) showResult(await linkEmail(email), "Email linked. Your trips are safe.");
+        if (valid) await run(() => linkEmail(email), onSuccess.linkEmail);
       }}
       className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4"
     >
@@ -75,7 +79,7 @@ export function LinkEmail() {
           placeholder="you@example.com"
           className="h-11 min-w-0 flex-1 rounded-xl border-2 border-line px-3 outline-none focus:border-brand"
         />
-        <button type="submit" disabled={!valid} className="h-11 rounded-xl bg-ink px-4 font-semibold text-white disabled:opacity-40">
+        <button type="submit" disabled={!valid || busy} className="h-11 rounded-xl bg-ink px-4 font-semibold text-white disabled:opacity-40">
           Add
         </button>
       </div>
@@ -84,7 +88,7 @@ export function LinkEmail() {
 }
 
 export function LeaveTrip({ tripId, isOnlyOrganizer }: { tripId: string; isOnlyOrganizer: boolean }) {
-  const { showResult } = useToast();
+  const { run, busy } = useMutation();
   const [confirming, setConfirming] = useState(false);
 
   if (isOnlyOrganizer) {
@@ -100,11 +104,11 @@ export function LeaveTrip({ tripId, isOnlyOrganizer }: { tripId: string; isOnlyO
       <div className="flex gap-2">
         <button
           type="button"
+          disabled={busy}
           onClick={async () => {
-            showResult(await leaveTrip(tripId), "You left the trip");
-            setConfirming(false);
+            if (await run(() => leaveTrip(tripId), onSuccess.leaveTrip)) setConfirming(false);
           }}
-          className="h-11 flex-1 rounded-xl bg-owe font-semibold text-white"
+          className="h-11 flex-1 rounded-xl bg-owe font-semibold text-white disabled:opacity-60"
         >
           Leave trip
         </button>

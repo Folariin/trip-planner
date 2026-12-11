@@ -111,7 +111,11 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 - `index.ts`: one function per read or write. Each write names the database function it maps to, e.g. `createExpense()` → `create_expense()`
 - Writes never throw; they return `Result<T>`, and screens show `result.error.message` with `useToast().showResult()`
 
-**Current status: preview.** Reads return the sample Lisbon trip from `sample-data.ts`; every write returns `{ ok: false, error: { code: "not_implemented" } }`, and a banner says so (`IS_PREVIEW`). Connecting Supabase means replacing one function body at a time, then setting `IS_PREVIEW = false`. Screens don't change.
+**Current status: preview.** Reads return the sample trips in `sample-data.ts` (an upcoming Lisbon trip and a settled Banff trip, each complete, so the trip list and trip pages always agree). Every write returns `{ ok: false, error: { code: "not_implemented" } }`, and a banner says so (`IS_PREVIEW`). See [PREVIEW_STATUS.md](PREVIEW_STATUS.md) for the status of every interface.
+
+**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting Supabase means replacing one function body at a time, then setting `IS_PREVIEW = false`. Screens don't change.
+
+**Screens don't do their own money maths.** Balances and suggestions come from `balances.ts` (`settleUpWithPending()` counts unconfirmed payments), budgets from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
 | Route | Screen |
 | --- | --- |
@@ -133,10 +137,17 @@ Money math lives in plain TypeScript functions with unit tests:
 - `computeBalances(members, expenses, settlements)`: paid, share and net per member
 - `settleUp(balances)`: a short list of payments that brings everyone to zero
 
-[`src/lib/budget.ts`](../src/lib/budget.ts)
-- `computeBudget(me, members, items, expenses)`: estimated trip cost, spent so far, proposed extras, and my estimated share
+[`src/lib/balances.ts`](../src/lib/balances.ts) also has
+- `settleUpWithPending(confirmedBalances, pending)`: suggestions that treat unconfirmed payments as sent, so nobody is told to pay twice
 
-Pass only **confirmed** settlements to `computeBalances()`; show pending ones separately.
+[`src/lib/budget.ts`](../src/lib/budget.ts)
+- `computeBudget(me, members, items, expenses)`: estimated trip cost, spent so far, proposed extras, my estimated share, and how many planned items have no estimate. An estimate of `0` means free; `null` means not estimated yet.
+
+[`src/lib/catchUp.ts`](../src/lib/catchUp.ts)
+- `planCatchUp(expenses, me)`: sorts costs into existing shares (always counted), equal splits I can join (previewed with `addMemberToEqualSplit()`), and custom splits the payer has to change
+- `catchUpTotals(entries, selected)`: my total and the ids to send to `joinExpenses()`
+
+Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to `settleUpWithPending()` for suggestions, and show them separately.
 
 ## CI/CD
 

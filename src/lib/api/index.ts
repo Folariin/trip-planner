@@ -5,23 +5,15 @@
  * error. Each write names the database function it will call, so connecting
  * Supabase means replacing one function body at a time without touching screens.
  */
-import { computeBalances, type MemberId } from "../balances";
-import {
-  SAMPLE_INVITE_CODE,
-  SAMPLE_TRIP_ID,
-  samplePastTrips,
-  sampleExpenses,
-  sampleItems,
-  sampleSettlements,
-  sampleTrip,
-  sampleUser,
-} from "./sample-data";
+import { computeBalances } from "../balances";
+import { sampleTrips, sampleUser } from "./sample-data";
 import type {
   CurrentUser,
   ExpenseInput,
   Item,
   ItemInput,
   ItemStatus,
+  MemberId,
   NewTrip,
   Result,
   Trip,
@@ -52,54 +44,61 @@ export async function getCurrentUser(): Promise<CurrentUser> {
   return copy(sampleUser);
 }
 
+/** Every trip I'm or was in, with my balance from confirmed payments. */
 export async function listMyTrips(): Promise<TripSummary[]> {
-  const balances = computeBalances(
-    sampleTrip.members.map((m) => m.id),
-    sampleExpenses,
-    sampleSettlements.filter((s) => s.confirmedAt),
+  return copy(
+    Object.values(sampleTrips)
+      .filter(({ trip }) => trip.members.some((m) => m.id === sampleUser.id))
+      .map(({ trip, expenses, settlements }) => {
+        const balances = computeBalances(
+          trip.members.map((m) => m.id),
+          expenses,
+          settlements.filter((s) => s.confirmedAt),
+        );
+        return {
+          id: trip.id,
+          name: trip.name,
+          destination: trip.destination,
+          startDate: trip.startDate,
+          endDate: trip.endDate,
+          currency: trip.currency,
+          memberCount: trip.members.filter((m) => m.status === "active").length,
+          myNetCents: balances.find((b) => b.memberId === sampleUser.id)?.netCents ?? 0,
+          myStatus: trip.members.find((m) => m.id === sampleUser.id)!.status,
+        };
+      }),
   );
-  const mine = balances.find((b) => b.memberId === sampleUser.id);
-  const current: TripSummary = {
-    id: sampleTrip.id,
-    name: sampleTrip.name,
-    destination: sampleTrip.destination,
-    startDate: sampleTrip.startDate,
-    endDate: sampleTrip.endDate,
-    currency: sampleTrip.currency,
-    memberCount: sampleTrip.members.filter((m) => m.status === "active").length,
-    myNetCents: mine?.netCents ?? 0,
-    myStatus: "active",
-  };
-  return copy([current, ...samplePastTrips]);
 }
 
 export async function getTrip(tripId: string): Promise<Trip | null> {
-  return tripId === SAMPLE_TRIP_ID ? copy(sampleTrip) : null;
+  return sampleTrips[tripId] ? copy(sampleTrips[tripId].trip) : null;
 }
 
 /** What someone sees on an invite link before joining. DB: get_trip_preview() */
 export async function getTripPreview(inviteCode: string): Promise<TripPreview | null> {
-  if (inviteCode !== SAMPLE_INVITE_CODE) return null;
+  const found = Object.values(sampleTrips).find(({ trip }) => trip.inviteCode === inviteCode);
+  if (!found) return null;
+  const { trip } = found;
   return {
-    tripId: sampleTrip.id,
-    name: sampleTrip.name,
-    destination: sampleTrip.destination,
-    startDate: sampleTrip.startDate,
-    endDate: sampleTrip.endDate,
-    memberNames: sampleTrip.members.filter((m) => m.id !== sampleUser.id).map((m) => m.displayName),
+    tripId: trip.id,
+    name: trip.name,
+    destination: trip.destination,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    memberNames: trip.members.filter((m) => m.status === "active" && m.id !== sampleUser.id).map((m) => m.displayName),
   };
 }
 
 export async function listItems(tripId: string): Promise<Item[]> {
-  return tripId === SAMPLE_TRIP_ID ? copy(sampleItems) : [];
+  return copy(sampleTrips[tripId]?.items ?? []);
 }
 
 export async function listExpenses(tripId: string): Promise<TripExpense[]> {
-  return tripId === SAMPLE_TRIP_ID ? copy(sampleExpenses) : [];
+  return copy(sampleTrips[tripId]?.expenses ?? []);
 }
 
 export async function listSettlements(tripId: string): Promise<TripSettlement[]> {
-  return tripId === SAMPLE_TRIP_ID ? copy(sampleSettlements) : [];
+  return copy(sampleTrips[tripId]?.settlements ?? []);
 }
 
 // ------------------------------------------------------------------ trips and members

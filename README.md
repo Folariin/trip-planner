@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-**Frontend preview.** All screens are built and run on sample data; saving isn't connected to Supabase yet (every save shows "not connected yet"). See [ARCHITECTURE.md](docs/ARCHITECTURE.md#frontend-and-the-data-api).
+**Frontend preview.** The main screens are built and run on sample data; saving isn't connected to Supabase yet (every save shows "not connected yet"). See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md) for exactly what works and what's stubbed.
 
 ## Tech stack
 
@@ -101,6 +101,8 @@ Open http://localhost:3000.
 │       ├── balances.ts         # cost splitting and settle-up logic
 │       ├── balances.test.ts
 │       ├── budget.ts           # estimated trip cost and my share
+│       ├── catchUp.ts          # late-joiner catch-up maths
+│       ├── api/                # data API: types, sample data, stubbed writes, success effects
 │       ├── budget.test.ts
 │       ├── money.ts            # cents helpers
 │       └── supabase/           # Supabase clients
@@ -117,6 +119,7 @@ Open http://localhost:3000.
 - [User stories](docs/USER_STORIES.md): what each kind of user needs, with acceptance criteria
 - [Dev tasks](docs/DEV_TASKS.md): the build plan, broken into milestones
 - [Architecture](docs/ARCHITECTURE.md): infrastructure, data model, security and CI/CD
+- [Preview status](docs/PREVIEW_STATUS.md): which interfaces work and which are still stubbed
 
 ## Conventions
 

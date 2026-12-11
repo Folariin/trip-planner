@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useToast } from "@/components/ui/Toast";
+import { useMutation } from "@/components/useMutation";
 import { cancelSettlement, confirmSettlement, recordSettlement } from "@/lib/api";
+import { onSuccess } from "@/lib/api/effects";
 
 export function SettleCard({
   tripId,
@@ -17,14 +17,7 @@ export function SettleCard({
   amountCents: number;
   amountLabel: string;
 }) {
-  const { showResult } = useToast();
-  const [busy, setBusy] = useState(false);
-
-  async function paid() {
-    setBusy(true);
-    showResult(await recordSettlement(tripId, toId, amountCents), `Sent to ${toName} to confirm`);
-    setBusy(false);
-  }
+  const { run, busy } = useMutation();
 
   return (
     <section className="flex flex-col gap-4 rounded-3xl bg-owe-soft p-5">
@@ -33,25 +26,43 @@ export function SettleCard({
         <p className="font-display text-5xl font-bold tracking-tight text-ink">{amountLabel}</p>
         <p className="mt-1 text-sm text-ink-soft">Pay them however you usually do, then let them know here.</p>
       </div>
-      <button type="button" onClick={paid} disabled={busy} className="h-12 rounded-2xl bg-ink font-semibold text-white disabled:opacity-60">
-        I paid {toName}
+      <button
+        type="button"
+        onClick={() => run(() => recordSettlement(tripId, toId, amountCents), () => onSuccess.recordSettlement(toName))}
+        disabled={busy}
+        className="h-12 rounded-2xl bg-ink font-semibold text-white disabled:opacity-60"
+      >
+        {busy ? "Saving…" : `I paid ${toName}`}
       </button>
+    </section>
+  );
+}
+
+/** Shown instead of "You owe" when I've already sent everything and it's waiting for confirmation. */
+export function WaitingCard({ text }: { text: string }) {
+  return (
+    <section className="flex flex-col gap-1 rounded-3xl border-2 border-dashed border-muted bg-surface p-5">
+      <p className="text-sm font-semibold text-muted">Waiting for confirmation</p>
+      <p className="font-display text-2xl font-bold">You sent {text}</p>
+      <p className="text-sm text-muted">Nothing else to pay once they confirm.</p>
     </section>
   );
 }
 
 export function PendingPayment({
   settlementId,
+  otherName,
   label,
   canConfirm,
   canCancel,
 }: {
   settlementId: string;
+  otherName: string;
   label: string;
   canConfirm: boolean;
   canCancel: boolean;
 }) {
-  const { showResult } = useToast();
+  const { run, busy } = useMutation();
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-muted bg-surface px-4 py-3">
       <p className="text-sm font-medium">{label}</p>
@@ -59,8 +70,9 @@ export function PendingPayment({
         {canConfirm && (
           <button
             type="button"
-            onClick={async () => showResult(await confirmSettlement(settlementId), "Payment confirmed")}
-            className="h-10 rounded-xl bg-brand px-3 text-sm font-semibold text-white"
+            disabled={busy}
+            onClick={() => run(() => confirmSettlement(settlementId), () => onSuccess.confirmSettlement())}
+            className="h-10 rounded-xl bg-brand px-3 text-sm font-semibold text-white disabled:opacity-60"
           >
             Confirm
           </button>
@@ -68,13 +80,15 @@ export function PendingPayment({
         {canCancel && (
           <button
             type="button"
-            onClick={async () => showResult(await cancelSettlement(settlementId), "Payment cancelled")}
-            className="h-10 rounded-xl border border-line px-3 text-sm font-semibold"
+            disabled={busy}
+            aria-label={`Cancel payment with ${otherName}`}
+            onClick={() => run(() => cancelSettlement(settlementId), () => onSuccess.cancelSettlement())}
+            className="h-10 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-60"
           >
             Cancel
           </button>
         )}
-        {!canConfirm && !canCancel && <span className="text-xs text-muted">Pending</span>}
+        {!canConfirm && !canCancel && <span className="text-xs font-semibold text-muted">Pending</span>}
       </div>
     </div>
   );

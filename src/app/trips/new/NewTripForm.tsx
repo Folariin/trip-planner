@@ -1,19 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useToast } from "@/components/ui/Toast";
+import { useMutation } from "@/components/useMutation";
 import { createTrip } from "@/lib/api";
+import { onSuccess } from "@/lib/api/effects";
 
 const field = "h-12 w-full rounded-2xl border-2 border-line bg-surface px-4 text-base outline-none focus:border-brand";
 
 export function NewTripForm() {
-  const { showResult } = useToast();
+  const { run, busy: saving } = useMutation();
   const [name, setName] = useState("");
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [currency, setCurrency] = useState("USD");
-  const [saving, setSaving] = useState(false);
 
   const nameError = name.trim().length === 0 ? "Give the trip a name" : name.length > 100 ? "Keep it under 100 characters" : null;
   const dateError = startDate && endDate && endDate < startDate ? "The trip can’t end before it starts" : null;
@@ -23,16 +23,17 @@ export function NewTripForm() {
     e.preventDefault();
     setTouched(true);
     if (nameError || dateError) return;
-    setSaving(true);
-    const result = await createTrip({
-      name: name.trim(),
-      destination: destination.trim() || undefined,
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
-      currency,
-    });
-    setSaving(false);
-    showResult(result, "Trip created");
+    await run(
+      () =>
+        createTrip({
+          name: name.trim(),
+          destination: destination.trim() || undefined,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          currency,
+        }),
+      onSuccess.createTrip,
+    );
   }
 
   return (

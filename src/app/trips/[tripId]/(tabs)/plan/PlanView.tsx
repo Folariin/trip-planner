@@ -6,15 +6,16 @@ import { AvatarStack } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { useToast } from "@/components/ui/Toast";
+import { useMutation } from "@/components/useMutation";
 import { setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
+import { onSuccess } from "@/lib/api/effects";
 import { splitEvenly } from "@/lib/balances";
 import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
 
 const IDEAS = "ideas";
 
 export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: Item[]; expenses: TripExpense[]; meId: string }) {
-  const { showResult } = useToast();
+  const { run, busy } = useMutation();
   const days = useMemo(() => daysBetween(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
   const [selected, setSelected] = useState<string>(days[0] ?? IDEAS);
   const [mineOnly, setMineOnly] = useState(false);
@@ -41,8 +42,8 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
 
   const countFor = (day: string) => items.filter((i) => (day === IDEAS ? !i.day || !days.includes(i.day) : i.day === day)).length;
 
-  async function toggleIn(item: Item, takingPart: boolean) {
-    showResult(await setParticipation(item.id, meId, takingPart), takingPart ? "You’re in" : "You’re out");
+  function toggleIn(item: Item, takingPart: boolean) {
+    void run(() => setParticipation(item.id, meId, takingPart), () => onSuccess.setParticipation(takingPart));
   }
 
   return (
@@ -90,7 +91,8 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
             const people = item.participantIds.length ? item.participantIds : active.map((m) => m.id);
             const amIn = people.includes(meId);
             const myShare = linked.reduce((sum, e) => sum + (e.shares.find((s) => s.memberId === meId)?.shareCents ?? 0), 0);
-            const est =
+            // Integer-cent share of the estimate, from the same splitting engine as real costs.
+            const myEstimate =
               item.estimatedCents && amIn ? splitEvenly(item.estimatedCents, people).find((s) => s.memberId === meId)!.shareCents : null;
             const style = ITEM_TYPE_STYLE[item.type];
 
@@ -129,7 +131,14 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                         <AvatarStack people={item.participantIds.map((id) => ({ id, name: names.get(id) ?? "?" }))} max={4} />
                       )}
                     </div>
-                    <CostLabel linked={linked.length > 0} myShare={myShare} est={est} amIn={amIn} currency={trip.currency} />
+                    <CostLabel
+                      linked={linked.length > 0}
+                      myShare={myShare}
+                      estimatedCents={item.estimatedCents}
+                      myEstimate={myEstimate}
+                      amIn={amIn}
+                      currency={trip.currency}
+                    />
                   </div>
 
                   <div className="flex gap-2">
@@ -137,7 +146,8 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                       <button
                         type="button"
                         onClick={() => toggleIn(item, !amIn)}
-                        className={`h-10 rounded-xl px-3.5 text-sm font-semibold ${amIn ? "bg-brand-soft text-brand-ink" : "bg-ink text-white"}`}
+                        disabled={busy}
+                        className={`h-10 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-60 ${amIn ? "bg-brand-soft text-brand-ink" : "bg-ink text-white"}`}
                       >
                         {amIn ? "You’re in · Leave" : "I’m in"}
                       </button>
@@ -168,7 +178,25 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
   );
 }
 
-function CostLabel({ linked, myShare, est, amIn, currency }: { linked: boolean; myShare: number; est: number | null; amIn: boolean; currency: string }) {
+/**
+ * Four different situations, shown differently:
+ * paid (an expense exists), free (estimate is 0), estimated, and not estimated yet (null).
+ */
+function CostLabel({
+  linked,
+  myShare,
+  estimatedCents,
+  myEstimate,
+  amIn,
+  currency,
+}: {
+  linked: boolean;
+  myShare: number;
+  estimatedCents: number | null;
+  myEstimate: number | null;
+  amIn: boolean;
+  currency: string;
+}) {
   if (linked) {
     return myShare > 0 ? (
       <span className="text-right">
@@ -176,18 +204,18 @@ function CostLabel({ linked, myShare, est, amIn, currency }: { linked: boolean; 
         <span className="block text-[11px] text-muted">your share, paid</span>
       </span>
     ) : (
-      <span className="text-sm text-muted">Not in this cost</span>
+      <span className="text-sm text-muted">Paid · not in it</span>
     );
   }
-  if (est !== null) {
-    return (
-      <span className="text-right">
-        <span className="block text-sm font-bold">~{formatMoney(est, currency)}</span>
-        <span className="block text-[11px] text-muted">your estimate</span>
-      </span>
-    );
-  }
-  return <span className="text-sm text-muted">{amIn ? "No cost" : ""}</span>;
+  if (estimatedCents === 0) return <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">Free</span>;
+  if (estimatedCents === null) return <span className="text-sm text-muted italic">Cost not estimated</span>;
+  if (!amIn) return <span className="text-sm text-muted">~{formatMoney(estimatedCents, currency)} total</span>;
+  return (
+    <span className="text-right">
+      <span className="block text-sm font-bold">~{formatMoney(myEstimate ?? 0, currency)}</span>
+      <span className="block text-[11px] text-muted">your estimate</span>
+    </span>
+  );
 }
 
 function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {

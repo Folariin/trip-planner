@@ -6,6 +6,9 @@
  * - An item with recorded expenses counts at its actual cost; its estimate is ignored.
  * - An item with no expenses counts at its estimate, split between its participants
  *   (or everyone active in the trip if it has no participants listed).
+ * - An estimate of 0 means the item is free. An estimate of null means nobody has
+ *   estimated it yet; planned and booked ones are counted in unestimatedCount so
+ *   screens can say the total is incomplete.
  * - Proposed items are not part of the estimate yet; they're totalled separately.
  * - Expenses not linked to an item (groceries, gas) count as spent.
  */
@@ -38,6 +41,8 @@ export interface TripBudget {
   myEstimateCents: number;
   /** This person's share of what has actually been spent. */
   mySpentShareCents: number;
+  /** Planned or booked items with no estimate and no expense: the total is missing these. */
+  unestimatedCount: number;
 }
 
 export function computeBudget(
@@ -52,6 +57,7 @@ export function computeBudget(
   let estimatedTotalCents = 0;
   let myEstimateCents = 0;
   let proposedCents = 0;
+  let unestimatedCount = 0;
 
   for (const e of expenses) {
     spentCents += e.amountCents;
@@ -85,7 +91,11 @@ export function computeBudget(
       }
       continue;
     }
-    if (item.estimatedCents == null || item.estimatedCents === 0) continue;
+    if (item.estimatedCents === null) {
+      if (item.status !== "proposed") unestimatedCount++;
+      continue;
+    }
+    if (item.estimatedCents === 0) continue; // free
     if (item.status === "proposed") {
       proposedCents += item.estimatedCents;
       continue;
@@ -104,5 +114,6 @@ export function computeBudget(
     percentSpent: estimatedTotalCents === 0 ? 0 : Math.round((spentCents / estimatedTotalCents) * 100),
     myEstimateCents,
     mySpentShareCents,
+    unestimatedCount,
   };
 }

@@ -3,6 +3,7 @@ import {
   addMemberToEqualSplit,
   computeBalances,
   settleUp,
+  settleUpWithPending,
   splitEvenly,
   type Expense,
 } from "./balances";
@@ -126,3 +127,76 @@ describe("parseToCents", () => {
     expect(parseToCents("-5")).toBeNull();
   });
 });
+
+describe("settleUpWithPending", () => {
+  const members = ["alex", "sam", "kim"];
+  // Alex paid $300 for all three: Sam and Kim each owe $100.
+  const balances = computeBalances(members, [equalExpense("cabin", 30000, "alex", members)]);
+
+  it("doesn't suggest a payment that's already been sent", () => {
+    const pending = [{ from: "sam", to: "alex", amountCents: 10000 }];
+    expect(settleUp(balances)).toContainEqual({ from: "sam", to: "alex", amountCents: 10000 });
+    const suggestions = settleUpWithPending(balances, pending);
+    expect(suggestions).toEqual([{ from: "kim", to: "alex", amountCents: 10000 }]);
+  });
+
+  it("only suggests what's left after a partial payment", () => {
+    const suggestions = settleUpWithPending(balances, [{ from: "kim", to: "alex", amountCents: 4000 }]);
+    expect(suggestions).toContainEqual({ from: "kim", to: "alex", amountCents: 6000 });
+    expect(suggestions).toContainEqual({ from: "sam", to: "alex", amountCents: 10000 });
+  });
+
+  it("suggests paying back an overpayment", () => {
+    const suggestions = settleUpWithPending(balances, [
+      { from: "kim", to: "alex", amountCents: 12000 },
+      { from: "sam", to: "alex", amountCents: 10000 },
+    ]);
+    expect(suggestions).toEqual([{ from: "alex", to: "kim", amountCents: 2000 }]);
+  });
+
+  it("doesn't change the balances it was given", () => {
+    const before = JSON.stringify(balances);
+    settleUpWithPending(balances, [{ from: "sam", to: "alex", amountCents: 10000 }]);
+    expect(JSON.stringify(balances)).toBe(before);
+  });
+
+  it("refuses pending payments with unknown people or bad amounts", () => {
+    expect(() => settleUpWithPending(balances, [{ from: "zed", to: "alex", amountCents: 100 }])).toThrow();
+    expect(() => settleUpWithPending(balances, [{ from: "sam", to: "alex", amountCents: 10.5 }])).toThrow();
+    expect(() => settleUpWithPending(balances, [{ from: "sam", to: "alex", amountCents: 0 }])).toThrow();
+  });
+});
+
+describe("money edge cases", () => {
+  it("splits a single cent without losing it", () => {
+    const shares = splitEvenly(1, ["a", "b", "c"]);
+    expect(shares.map((s) => s.shareCents)).toEqual([1, 0, 0]);
+  });
+
+  it("stays exact with very large amounts", () => {
+    const total = 999_999_999_99; // just under $1 billion, in cents
+    const shares = splitEvenly(total, ["a", "b", "c", "d", "e", "f", "g"]);
+    expect(shares.reduce((t, s) => t + s.shareCents, 0)).toBe(total);
+    expect(Number.isSafeInteger(total * 7)).toBe(true);
+  });
+
+  it("keeps someone who left in the balances", () => {
+    // Dev left the trip but was in the groceries: he still owes his share.
+    const balances = computeBalances(["alex", "sam"], [equalExpense("groceries", 9000, "alex", ["alex", "sam", "dev"])]);
+    expect(balances.find((b) => b.memberId === "dev")?.netCents).toBe(-3000);
+    expect(balances.reduce((t, b) => t + b.netCents, 0)).toBe(0);
+  });
+
+  it("settles a group where every net is a 1-cent remainder", () => {
+    const members = ["a", "b", "c"];
+    const balances = computeBalances(members, [equalExpense("x", 100, "a", members)]);
+    const payments = settleUp(balances);
+    const net = new Map(balances.map((b) => [b.memberId, b.netCents]));
+    for (const p of payments) {
+      net.set(p.from, net.get(p.from)! + p.amountCents);
+      net.set(p.to, net.get(p.to)! - p.amountCents);
+    }
+    expect([...net.values()]).toEqual([0, 0, 0]);
+  });
+});
+

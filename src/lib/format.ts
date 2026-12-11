@@ -52,6 +52,22 @@ export function daysUntil(iso: string, today = new Date()): number {
   return Math.round((day(iso).getTime() - t) / 86_400_000);
 }
 
+export type TripTiming =
+  | { kind: "undated" }
+  | { kind: "upcoming"; days: number }
+  | { kind: "today" }
+  | { kind: "ongoing" }
+  | { kind: "past" };
+
+/** Where a trip is in time, for countdowns and sorting. A trip with no start date is "undated", never "ongoing". */
+export function tripTiming(start: string | null, end: string | null, today = new Date()): TripTiming {
+  if (!start) return { kind: "undated" };
+  const days = daysUntil(start, today);
+  if (days > 0) return { kind: "upcoming", days };
+  if (days === 0) return { kind: "today" };
+  return daysUntil(end ?? start, today) >= 0 ? { kind: "ongoing" } : { kind: "past" };
+}
+
 /** "$1,370" for whole dollars, "$12.50" otherwise. */
 export function formatMoney(cents: number, currency: string): string {
   const abs = Math.abs(cents);

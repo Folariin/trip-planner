@@ -3,15 +3,18 @@ import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { getCurrentUser, listMyTrips, type TripSummary } from "@/lib/api";
 import { SAMPLE_INVITE_CODE } from "@/lib/api/sample-data";
-import { daysUntil, formatDateRange, formatMoney } from "@/lib/format";
+import { formatDateRange, formatMoney, tripTiming } from "@/lib/format";
 
 export const dynamic = "force-dynamic"; // the countdown depends on today's date
 
 export default async function HomePage() {
   const [me, trips] = await Promise.all([getCurrentUser(), listMyTrips()]);
-  const upcoming = trips
-    .filter((t) => t.myStatus === "active" && (!t.endDate || daysUntil(t.endDate) >= 0))
-    .sort((a, b) => (a.startDate ?? "9999").localeCompare(b.startDate ?? "9999"));
+  const withTiming = trips.map((t) => ({ trip: t, timing: tripTiming(t.startDate, t.endDate) }));
+  // Undated trips are still being planned, so they count as upcoming, after the dated ones.
+  const upcoming = withTiming
+    .filter(({ trip, timing }) => trip.myStatus === "active" && timing.kind !== "past")
+    .sort((a, b) => (a.trip.startDate ?? "9999-12-31").localeCompare(b.trip.startDate ?? "9999-12-31"))
+    .map(({ trip }) => trip);
   const past = trips.filter((t) => !upcoming.includes(t));
   const [next, ...later] = upcoming;
 
@@ -29,8 +32,8 @@ export default async function HomePage() {
         <EmptyState title="No trips yet">Start one, or open an invite link a friend sent you.</EmptyState>
       )}
 
-      {later.length > 0 && <TripList title="Also coming up" trips={later} />}
-      {past.length > 0 && <TripList title="Past" trips={past} />}
+      {later.length > 0 && <TripList title="Also coming up" trips={later} tab="plan" />}
+      {past.length > 0 && <TripList title="Past" trips={past} tab="money" />}
 
       <div className="mt-auto flex gap-3">
         <Link href="/trips/new" className="flex h-14 flex-1 items-center justify-center rounded-2xl bg-ink text-base font-semibold text-white">
@@ -48,7 +51,7 @@ export default async function HomePage() {
 }
 
 function NextTripCard({ trip }: { trip: TripSummary }) {
-  const days = trip.startDate ? daysUntil(trip.startDate) : null;
+  const timing = tripTiming(trip.startDate, trip.endDate);
   return (
     <Link href={`/trips/${trip.id}/plan`} className="overflow-hidden rounded-3xl border border-line bg-surface">
       <div className="flex flex-col gap-3 bg-brand p-5 text-white">
@@ -56,13 +59,15 @@ function NextTripCard({ trip }: { trip: TripSummary }) {
           <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-brand">Next trip</span>
           <span className="text-sm font-semibold text-brand-tint">{formatDateRange(trip.startDate, trip.endDate)}</span>
         </div>
-        {days !== null && days > 0 ? (
+        {timing.kind === "upcoming" ? (
           <p className="flex items-baseline gap-2">
-            <span className="font-display text-7xl leading-none font-bold tracking-tighter">{days}</span>
-            <span className="text-base font-semibold text-brand-tint">{days === 1 ? "day to go" : "days to go"}</span>
+            <span className="font-display text-7xl leading-none font-bold tracking-tighter">{timing.days}</span>
+            <span className="text-base font-semibold text-brand-tint">{timing.days === 1 ? "day to go" : "days to go"}</span>
           </p>
         ) : (
-          <p className="font-display text-3xl font-bold">{days === 0 ? "Starts today" : "Happening now"}</p>
+          <p className="font-display text-3xl font-bold">
+            {timing.kind === "today" ? "Starts today" : timing.kind === "ongoing" ? "Happening now" : "Pick some dates"}
+          </p>
         )}
         <h2 className="font-display text-2xl leading-tight font-bold">{trip.name}</h2>
       </div>
@@ -71,8 +76,8 @@ function NextTripCard({ trip }: { trip: TripSummary }) {
         <Stat label="People" value={String(trip.memberCount)} />
         <Stat label="Where" value={trip.destination?.split(",")[0] ?? "TBD"} />
         <Stat
-          label={trip.myNetCents < 0 ? "You owe" : "You’re owed"}
-          value={formatMoney(Math.abs(trip.myNetCents), trip.currency)}
+          label={trip.myNetCents < 0 ? "You owe" : trip.myNetCents > 0 ? "You’re owed" : "Balance"}
+          value={trip.myNetCents === 0 ? "Square" : formatMoney(Math.abs(trip.myNetCents), trip.currency)}
           tone={trip.myNetCents < 0 ? "owe" : undefined}
         />
       </dl>
@@ -89,16 +94,20 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "ow
   );
 }
 
-function TripList({ title, trips }: { title: string; trips: TripSummary[] }) {
+function TripList({ title, trips, tab }: { title: string; trips: TripSummary[]; tab: "plan" | "money" }) {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">{title}</h2>
       {trips.map((t) => (
-        <div key={t.id} className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3.5">
+        <Link
+          key={t.id}
+          href={`/trips/${t.id}/${tab}`}
+          className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3.5"
+        >
           <div>
             <p className="font-display text-[17px] font-semibold">{t.name}</p>
             <p className="text-sm text-muted">
-              {formatDateRange(t.startDate, t.endDate)} · {t.memberCount} people
+              {t.startDate ? formatDateRange(t.startDate, t.endDate) : "No dates yet"} · {t.memberCount} people
             </p>
           </div>
           <span
@@ -108,7 +117,7 @@ function TripList({ title, trips }: { title: string; trips: TripSummary[] }) {
           >
             {t.myStatus === "left" ? "You left" : t.myNetCents === 0 ? "Settled" : "Open balance"}
           </span>
-        </div>
+        </Link>
       ))}
     </section>
   );

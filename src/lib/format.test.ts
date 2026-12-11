@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayParts, daysBetween, daysUntil, formatDateRange, formatMoney, formatTime } from "./format";
+import { dayParts, daysBetween, daysUntil, formatDateRange, formatMoney, formatTime, tripTiming } from "./format";
 
 describe("format", () => {
   it("formats date ranges", () => {
@@ -23,5 +23,16 @@ describe("format", () => {
 
   it("counts days until a date", () => {
     expect(daysUntil("2027-06-12", new Date("2026-12-10T23:00:00Z"))).toBe(184);
+  });
+
+  it("works out where a trip is in time", () => {
+    const today = new Date("2027-06-13T12:00:00Z");
+    expect(tripTiming(null, null, today)).toEqual({ kind: "undated" });
+    expect(tripTiming(null, "2027-06-20", today)).toEqual({ kind: "undated" });
+    expect(tripTiming("2027-06-20", "2027-06-22", today)).toEqual({ kind: "upcoming", days: 7 });
+    expect(tripTiming("2027-06-13", "2027-06-15", today)).toEqual({ kind: "today" });
+    expect(tripTiming("2027-06-12", "2027-06-15", today)).toEqual({ kind: "ongoing" });
+    expect(tripTiming("2027-06-12", null, today)).toEqual({ kind: "past" });
+    expect(tripTiming("2027-06-01", "2027-06-05", today)).toEqual({ kind: "past" });
   });
 });

@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Avatar } from "@/components/ui/Avatar";
-import { useToast } from "@/components/ui/Toast";
+import { useMutation } from "@/components/useMutation";
 import { createExpense } from "@/lib/api";
+import { onSuccess } from "@/lib/api/effects";
 import { splitEvenly } from "@/lib/balances";
 import { formatMoney } from "@/lib/format";
 
@@ -28,13 +29,12 @@ export function AddCostForm({
   members: Person[];
   item: { id: string; title: string; participantIds: string[]; estimatedCents: number | null } | null;
 }) {
-  const { showResult } = useToast();
+  const { run, busy: saving } = useMutation();
   const [title, setTitle] = useState(item?.title ?? "");
   const [digits, setDigits] = useState("");
   const [payer, setPayer] = useState(meId);
   const defaultSplit = item && item.participantIds.length ? item.participantIds : members.map((m) => m.id);
   const [inSplit, setInSplit] = useState<string[]>(defaultSplit);
-  const [saving, setSaving] = useState(false);
 
   const cents = Number(digits || "0");
   const ordered = members.map((m) => m.id).filter((id) => inSplit.includes(id));
@@ -56,17 +56,18 @@ export function AddCostForm({
 
   async function save() {
     if (!canSave) return;
-    setSaving(true);
-    const result = await createExpense(tripId, {
-      title: title.trim(),
-      amountCents: cents,
-      paidBy: payer,
-      shares,
-      splitType: "equal",
-      itemId: item?.id ?? null,
-    });
-    setSaving(false);
-    showResult(result, "Cost saved");
+    await run(
+      () =>
+        createExpense(tripId, {
+          title: title.trim(),
+          amountCents: cents,
+          paidBy: payer,
+          shares,
+          splitType: "equal",
+          itemId: item?.id ?? null,
+        }),
+      () => onSuccess.createExpense(tripId),
+    );
   }
 
   return (

@@ -74,8 +74,28 @@ describe("computeBudget", () => {
     expect(b.myEstimateCents).toBe(2125 + 1000);
   });
 
-  it("ignores items with no estimate", () => {
-    const items: BudgetItem[] = [{ id: "hike", status: "planned", estimatedCents: null, participantIds: [] }];
-    expect(computeBudget("kim", crew, items, []).estimatedTotalCents).toBe(0);
+  it("counts free items as $0 and doesn't flag them", () => {
+    const items: BudgetItem[] = [{ id: "walk", status: "planned", estimatedCents: 0, participantIds: [] }];
+    const b = computeBudget("kim", crew, items, []);
+    expect(b.estimatedTotalCents).toBe(0);
+    expect(b.unestimatedCount).toBe(0);
+  });
+
+  it("flags planned and booked items nobody has estimated yet", () => {
+    const items: BudgetItem[] = [
+      { id: "market", status: "planned", estimatedCents: null, participantIds: [] },
+      { id: "ski", status: "booked", estimatedCents: null, participantIds: [] },
+      { id: "kayak", status: "proposed", estimatedCents: null, participantIds: [] },
+    ];
+    const b = computeBudget("kim", crew, items, []);
+    expect(b.estimatedTotalCents).toBe(0);
+    expect(b.unestimatedCount).toBe(2);
+  });
+
+  it("doesn't flag an unestimated item once it has a real cost", () => {
+    const items: BudgetItem[] = [{ id: "market", status: "planned", estimatedCents: null, participantIds: [] }];
+    const b = computeBudget("kim", crew, items, [paid("e", "market", 4000)]);
+    expect(b.unestimatedCount).toBe(0);
+    expect(b.estimatedTotalCents).toBe(4000);
   });
 });

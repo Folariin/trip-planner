@@ -78,6 +78,7 @@ export interface Item {
   location: string | null;
   url: string | null;
   notes: string | null;
+  /** Expected total cost. 0 = free; null = nobody has estimated it yet. */
   estimatedCents: number | null;
   /** Empty means everyone in the trip. */
   participantIds: MemberId[];
