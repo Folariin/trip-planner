@@ -111,7 +111,7 @@ it("reactivates a former organizer once as a member and preserves earlier shares
   const { organizer, tripId, code } = await createTrip();
   const member = await newUser("Bea");
   data(await member.client.rpc("join_trip", { p_invite_code: code }));
-  data(await organizer.client.rpc("set_member_role", { p_trip_id: tripId, p_user_id: member.id, p_role: "organizer" }));
+  expect((await organizer.client.rpc("set_member_role", { p_trip_id: tripId, p_user_id: member.id, p_role: "organizer" })).error).toBeNull();
   const earlier = data(await member.client.from("trip_members").select("joined_at,role")
     .eq("trip_id", tripId).eq("user_id", member.id).single());
   expect(earlier.role).toBe("organizer");
