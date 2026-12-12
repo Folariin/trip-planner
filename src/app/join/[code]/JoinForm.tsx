@@ -1,50 +1,122 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { useMutation } from "@/components/useMutation";
-import { joinTrip } from "@/lib/api";
+import { joinTrip, type CurrentUser } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
 import { DISPLAY_NAME_INPUT_MAX, checkDisplayName } from "@/lib/displayName";
 
-export function JoinForm({ code, tripId }: { code: string; tripId: string }) {
+export function JoinForm({ code, currentProfile, returning, demoTripId }: {
+  code: string;
+  currentProfile: CurrentUser | null;
+  returning: boolean;
+  demoTripId?: string;
+}) {
   const { run, busy: saving } = useMutation();
+  const router = useRouter();
   const [name, setName] = useState("");
   const [tried, setTried] = useState(false);
+  const [requireName, setRequireName] = useState(false);
+  const needsName = requireName || !currentProfile;
+  const [sessionLost, setSessionLost] = useState(false);
+  const [confirmingRestart, setConfirmingRestart] = useState(false);
+  const owner = useRef<string | undefined>(undefined);
+  const storageKey = "trip-planner:join:" + code;
   const check = checkDisplayName(name);
-  const error = check.ok ? null : check.message;
+  const fieldError = check.ok ? null : check.message;
+
+  function saveOwner(userId?: string) {
+    owner.current = userId;
+    try {
+      if (userId) sessionStorage.setItem(storageKey, userId);
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      // A retry in this open form still uses the original session.
+    }
+  }
+
+  function restoreOwner() {
+    try {
+      return owner.current ?? sessionStorage.getItem(storageKey) ?? undefined;
+    } catch {
+      return owner.current;
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (confirmingRestart) return;
     setTried(true);
-    if (!check.ok) return;
-    await run(() => joinTrip(code, check.name), onSuccess.joinTrip);
+    if (needsName && !check.ok) return;
+    const displayName = needsName && check.ok ? check.name : undefined;
+    await run(async () => {
+      const expectedUser = demoTripId ? undefined : restoreOwner() ?? currentProfile?.id;
+      const result = await joinTrip(code, displayName, { expectedUser, onAttempt: saveOwner });
+      if (result.ok) saveOwner();
+      else if (result.error.code === "recovery_session_required") setSessionLost(true);
+      else if (result.error.code === "profile_required") setRequireName(true);
+      return result;
+    }, onSuccess.joinTrip);
+  }
+
+  function restart() {
+    saveOwner();
+    setConfirmingRestart(false);
+    setSessionLost(false);
+    router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3 p-5 pt-4">
-      <label htmlFor="join-name" className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-        Your name
-      </label>
-      <input
-        id="join-name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="What should everyone call you?"
-        autoComplete="given-name"
-        maxLength={DISPLAY_NAME_INPUT_MAX}
-        className="h-12 border-b-2 border-ink bg-transparent font-display text-2xl font-bold outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted"
-        aria-invalid={tried && !!error}
-        aria-describedby="join-name-error"
-      />
-      {tried && error && <p id="join-name-error" className="text-sm font-medium text-owe">{error}</p>}
-      <button type="submit" disabled={saving} className="mt-2 h-14 rounded-2xl bg-ink text-base font-semibold text-white disabled:opacity-60">
-        {saving ? "Joining…" : "Join the trip"}
+      {needsName ? (
+        <>
+          <label htmlFor="join-name" className="text-[11px] font-semibold tracking-wider text-muted uppercase">
+            Your name
+          </label>
+          <input
+            id="join-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="What should everyone call you?"
+            autoComplete="given-name"
+            maxLength={DISPLAY_NAME_INPUT_MAX}
+            className="h-12 border-b-2 border-ink bg-transparent font-display text-2xl font-bold outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted"
+            aria-invalid={tried && !!fieldError}
+            aria-describedby={tried && fieldError ? "join-name-error" : undefined}
+          />
+          {tried && fieldError && <p id="join-name-error" className="text-sm font-medium text-owe">{fieldError}</p>}
+        </>
+      ) : (
+        <p className="text-sm text-muted">Joining as <strong>{currentProfile?.displayName}</strong>.</p>
+      )}
+      <button type="submit" disabled={saving || confirmingRestart} className="mt-2 h-14 rounded-2xl bg-ink text-base font-semibold text-white disabled:opacity-60">
+        {saving ? "Joining…" : returning ? "Rejoin the trip" : "Join the trip"}
       </button>
-      <p className="text-center text-sm text-muted">No account or download needed.</p>
-      <Link href={`/trips/${tripId}/catch-up`} className="text-center text-sm font-semibold text-brand underline-offset-2 hover:underline">
-        Preview: see what a late joiner sees
-      </Link>
+      <p className="text-center text-sm text-muted">
+        {returning ? "Your earlier trip records stay with this profile." : "No email or download needed."}
+      </p>
+      {sessionLost && (
+        <div className="flex flex-col gap-2 text-sm text-muted">
+          <p>Your original session may already have joined. You can check My trips with that session.</p>
+          <Link href="/" className="font-semibold text-brand">Go to My trips</Link>
+          {confirmingRestart ? (
+            <>
+              <p>Forget this attempt on this device? Any earlier membership will stay with its original account.</p>
+              <button type="button" onClick={restart} className="self-start font-semibold text-owe">Forget this attempt</button>
+              <button type="button" onClick={() => setConfirmingRestart(false)} className="self-start font-semibold text-brand">Keep the attempt</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setConfirmingRestart(true)} className="self-start font-semibold text-brand">Use another profile</button>
+          )}
+        </div>
+      )}
+      {demoTripId && (
+        <Link href={`/trips/${demoTripId}/catch-up`} className="text-center text-sm font-semibold text-brand underline-offset-2 hover:underline">
+          Preview: see what a late joiner sees
+        </Link>
+      )}
     </form>
   );
 }

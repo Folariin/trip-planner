@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-**Identity and trips are connected.** Save your name, create a trip, and reopen it from My trips. People, Plan, and Money read real trip data in Supabase mode. Invitations and other trip actions are still gated. Set `NEXT_PUBLIC_DATA_SOURCE=demo` to browse the sample trips and preview screens. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
+**Trips and invitations are connected.** Create a trip, copy its link from People, and invite friends to preview and join with a display name. My trips lists joined trips, and People, Plan, and Money read real data. Invite reset, planning and money writes, and late-joiner catch-up remain gated. Set `NEXT_PUBLIC_DATA_SOURCE=demo` to browse the sample trips and preview screens. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
 
 ## Tech stack
 

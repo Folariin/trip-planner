@@ -18,7 +18,7 @@ export type Feature = (typeof FEATURES)[number];
 export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   identity: true, // PR C: anonymous sign-in, your name, getCurrentUser
   trips: true, // PR D: create trip, My trips, trip pages (read-only plan and money)
-  invitations: false, // PR E: invite link preview and joining
+  invitations: true, // Invite links, preview, and joining
   inviteManagement: false,
   expenses: false,
   settlements: false,

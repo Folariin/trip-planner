@@ -1,7 +1,7 @@
 # What's real and what isn't
 
 The app has two data sources (see [ARCHITECTURE.md](ARCHITECTURE.md#data-source-and-demo-mode)):
-- **Supabase** (the default). Save your name and create a trip. My trips lists real memberships, including trips you left. People, Plan, and Money display real trip data. Invite links remain behind the setup screen, and unfinished trip actions are disabled.
+- **Supabase** (the default). Save your name and create a trip. My trips lists real memberships, including trips you left. People, Plan, and Money display real trip data. Active members can copy an invite link. Anyone with the link can preview the trip, and joining or rejoining opens Plan. Unfinished trip actions remain gated.
 - **Demo** (`NEXT_PUBLIC_DATA_SOURCE=demo` only). Sample trips from `src/lib/api/sample-data.ts`, with a banner. Saves nothing.
 
 This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
@@ -11,7 +11,7 @@ This page lists every MVP interface and its status, so nothing stubbed is mistak
 
 ## How a stubbed write behaves
 
-Every write in `src/lib/api/index.ts` except `saveMyName` and `createTrip` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
+Every write in `src/lib/api/index.ts` except `saveMyName`, `createTrip`, and `joinTrip` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
 2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
@@ -22,14 +22,16 @@ The success effects are unit-tested. In Supabase mode, creating a trip opens Peo
 
 ## Data reads
 
-In Supabase mode, invite preview throws `NotConnectedError` and invite routes stay behind `/setup`. In demo mode, reads return sample data.
+Supabase serves a limited public preview for a valid invitation code. Demo mode continues to use sample data.
 
 | Read | Database source | Demo mode | Supabase mode |
 | --- | --- | --- | --- |
 | `getCurrentUser()` | Supabase Auth + `profiles` | sample user Kim | ✅ null for a visitor |
 | `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ✅ |
 | `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ✅ |
-| `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ⬜ PR E |
+| `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ✅ public, limited fields |
+| `getInviteCode()` | `trips` + active membership | sample codes | ✅ active member only in the app |
+| `getInviteMembership()` | `trips` + caller’s membership | — | ✅ active or left |
 | `listItems()` | `items` + `item_participants` | sample data | ✅ read-only |
 | `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
 | `listSettlements()` | `settlements` | sample data | ✅ read-only |
@@ -73,7 +75,7 @@ In Supabase mode, invite preview throws `NotConnectedError` and invite routes st
 | `createTrip` | `create_trip()` | New trip | → People tab | ✅ Supabase · 🟡 demo |
 | `updateTrip` | update `trips` | — | stay, refresh | ⬜ no screen (US-26) |
 | `deleteTrip` | delete `trips` | — | → My trips | ⬜ no screen (US-27) |
-| `joinTrip` | `join_trip()` | Invite link | → Catch up | 🟡 |
+| `joinTrip` | `join_trip()` | Invite link | → Plan | ✅ Supabase · 🟡 demo |
 | `leaveTrip` | `leave_trip()` | People | → My trips | 🟡 |
 | `resetInviteCode` | `reset_invite_code()` | People (organizer only) | stay, refresh | 🟡 |
 | `setMemberRole` | `set_member_role()` | — | stay, refresh | ⬜ no screen |

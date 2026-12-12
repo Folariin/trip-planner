@@ -2,9 +2,10 @@
  * The data API every screen uses. Safe to import from client components.
  *
  * - Reads live in ./server.ts (server components only) and go to the configured data source.
- * - Identity and trip creation work in Supabase mode. Other writes remain explicit stubs.
+ * - Identity, trip creation, and joining work in Supabase mode. Other writes remain explicit stubs.
  */
 import { isDemoMode } from "../config";
+import type { JoinOptions } from "./sources/invite-writes";
 import type { TripCreationOptions } from "./sources/trip-writes";
 import type { CurrentUser, ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
 
@@ -60,9 +61,16 @@ export const updateTrip: (tripId: string, input: Partial<NewTrip>) => Promise<Re
 export const deleteTrip: (tripId: string) => Promise<Result<null>> = () =>
   notImplemented("Deleting the trip");
 
-/** DB: join_trip(code, display_name) */
-export const joinTrip: (inviteCode: string, displayName: string) => Promise<Result<{ tripId: string }>> = () =>
-  notImplemented("Joining a trip");
+/** DB: join_trip() creates or reactivates membership for the verified caller. */
+export async function joinTrip(code: string, displayName?: string, options: Omit<JoinOptions, "readUserId"> = {}): Promise<Result<{ tripId: string }>> {
+  if (isDemoMode()) return notImplemented("Joining a trip");
+  const [{ createClient }, { browserIdentity }, { joinSupabaseTrip }] = await Promise.all([
+    import("../supabase/client"),
+    import("../auth/browser"),
+    import("./sources/invite-writes"),
+  ]);
+  return joinSupabaseTrip(createClient(), browserIdentity(), code, displayName, options);
+}
 
 /** DB: leave_trip(trip) */
 export const leaveTrip: (tripId: string) => Promise<Result<null>> = () =>
