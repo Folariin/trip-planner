@@ -61,7 +61,7 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [x] **S** My trips page (US-02)
 - [ ] **S** Edit trip details (US-26)
 - [ ] **S** Delete trip with confirmation (US-27)
-- [ ] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
+- [x] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
 - [ ] **S** Reset invite link (US-05)
 - [ ] **S** Members list, with organizer handover (`set_member_role()`)
 - [ ] **S** Link an email to an anonymous account (US-06)

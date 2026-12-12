@@ -30,7 +30,8 @@ describe("anonymous visitors (no session)", () => {
     const join = await visitor.rpc("join_trip", { p_invite_code: "x", p_display_name: "x" });
     expect(join.error).not.toBeNull();
     const preview = await visitor.rpc("get_trip_preview", { p_invite_code: "x" });
-    expect(preview.error).not.toBeNull(); // opened to visitors, with limited fields, in PR E
+    expect(preview.error).toBeNull();
+    expect(preview.data).toEqual([]);
   });
 });
 

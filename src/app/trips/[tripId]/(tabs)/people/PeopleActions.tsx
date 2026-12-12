@@ -21,15 +21,17 @@ export function InviteCard({
   organizerName: string;
 }) {
   const { show } = useToast();
+  const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const { run, busy } = useMutation();
 
   async function copy() {
     const url = `${window.location.origin}/join/${inviteCode}`;
     try {
       await navigator.clipboard.writeText(url);
+      setCopyFallback(null);
       show("Invite link copied. Paste it in your group chat.", "success");
     } catch {
-      show(`Copy this link: ${url}`);
+      setCopyFallback(url);
     }
   }
 
@@ -40,6 +42,13 @@ export function InviteCard({
       <button type="button" onClick={copy} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-brand">
         <Icon name="link" size={18} /> Copy invite link
       </button>
+      {copyFallback && (
+        <label className="flex flex-col gap-1 text-xs text-brand-tint">
+          Select and copy this link
+          <input readOnly value={copyFallback} onFocus={(event) => event.currentTarget.select()}
+            className="rounded-xl bg-surface px-3 py-2 text-sm text-ink" />
+        </label>
+      )}
       {canManage && (isOrganizer ? (
         <button
           type="button"

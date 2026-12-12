@@ -1,6 +1,7 @@
 /** Cookie-authenticated reads for server components. */
 import { cache } from "react";
-import { NotConnectedError, type DataReads } from "../reads";
+import type { DataReads } from "../reads";
+import { readInviteCode, readInviteMembership, readTripPreview } from "./invite-reads";
 import { tripReads } from "./trip-reads";
 
 const serverClient = cache(async () => (await import("../../supabase/server")).createClient());
@@ -10,7 +11,9 @@ export const supabaseReads: DataReads = {
   getCurrentUser: async () => (await readTrips()).getCurrentUser(),
   listMyTrips: async () => (await readTrips()).listMyTrips(),
   getTrip: cache(async (id) => (await readTrips()).getTrip(id)),
-  getTripPreview: () => Promise.reject(new NotConnectedError("getTripPreview", "PR E: invitations")),
+  getTripPreview: async (code) => readTripPreview(await serverClient(), code),
+  getInviteMembership: async (code) => readInviteMembership(await serverClient(), code, await (await readTrips()).getCurrentUser()),
+  getInviteCode: async (id) => readInviteCode(await serverClient(), id, await (await readTrips()).getCurrentUser()),
   listItems: async (id) => (await readTrips()).listItems(id),
   listExpenses: async (id) => (await readTrips()).listExpenses(id),
   listSettlements: async (id) => (await readTrips()).listSettlements(id),

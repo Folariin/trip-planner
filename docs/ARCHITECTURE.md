@@ -138,7 +138,8 @@ The app never writes to `expenses`, `expense_shares`, `settlements` or `trip_mem
 | `record_settlement(trip, to_user, amount)` | Members | "I paid X", pending until confirmed |
 | `confirm_settlement(settlement)` | The receiver | Confirms a payment |
 | `cancel_settlement(settlement)` | Either person | Cancels an unconfirmed payment |
-| `join_trip(code, name)` / `leave_trip(trip)` | Signed-in users | Join with an invite code; leave (soft) |
+| `get_trip_preview(code)` | Any role with the link | See trip context and active display names |
+| `join_trip(code, name, expected_user)` / `leave_trip(trip)` | Signed-in users | Join or rejoin with an invite code; leave (soft) |
 | `set_member_role(trip, user, role)` | Organizer | Hand over or share the organizer role |
 | `reset_invite_code(trip)` | Organizer | Makes old invite links stop working |
 
@@ -165,7 +166,7 @@ RLS decides which rows a user sees; **grants** decide whether the API role can t
 
 | Role | Tables | Functions |
 | --- | --- | --- |
-| `anon` (no session) | none | none (invite previews open up in PR E) |
+| `anon` (no session) | none | `get_trip_preview(code)` only |
 | `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips`, `items` all · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …), `new_invite_code()` (the invite code default), and the RLS helpers in `private` (see below) |
 | `PUBLIC` | — | none |
 
@@ -204,13 +205,13 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 The proxy (`src/proxy.ts`) checks this before any page renders, **feature by feature**. Each page belongs to a feature (`featureForPath()` in `src/lib/api/status.ts`): `/` is identity, `/trips/**` is trips, `/join/**` is invitations. In Supabase mode, a feature whose reads aren't connected yet (`SUPABASE_FEATURES`) has its pages rewritten to `/setup?feature=…`, which says so. A misconfigured app sends every page there, with the problems. Messages name the variable and the problem, never a value. Those pages' reads never run, and nothing falls back to sample data.
 
-**Identity and trips are connected.** Supabase serves My trips, People, Plan, and Money. The invitation gate keeps invite routes behind `/setup`, and `getTripPreview` still throws `NotConnectedError`. `saveMyName` and `createTrip` are connected. Other writes return `not_implemented`. The capability table controls their buttons and standalone routes, so direct visits to unavailable routes show the named setup state. Demo mode keeps the preview controls. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
+**Identity, trips, and invitations are connected.** Supabase serves My trips, People, Plan, Money, and invitation preview and joining. `saveMyName`, `createTrip`, and `joinTrip` are connected. Other writes return `not_implemented`. The capability table controls their buttons and standalone routes, so direct visits to unavailable routes show the named setup state. Demo mode keeps the preview controls. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
 
 ### Identity: anonymous accounts and profiles
 
 Friends shouldn't need to sign up. Each person gets an **anonymous Supabase account**, kept in cookies on their device, and a **profile** (`profiles.display_name`) with the name the trip sees.
 
-- **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Saving a name from home or as part of trip creation starts that session. A creator's trip form stays mounted while the name prompt is open. Joining will reuse the identity flow when invitations are connected.
+- **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Saving a name from home or as part of trip creation starts that session. A creator's trip form stays mounted while the name prompt is open. Joining starts or reuses the same session when a person submits the invite form.
 - **The step** is `ensureSignedIn()` / `saveDisplayName()` in `src/lib/auth/identity.ts`, used by the `saveMyName()` write:
   1. Check the name (`src/lib/displayName.ts`). The database applies the same rules:
      - Whitespace is trimmed from both ends: tabs, newlines, Unicode spaces and zero-width spaces (`NAME_TRIM_CHARS`). A trigger in migration `20261212020000` uses the same set, character for character, so names arriving through the API or `join_trip()` are trimmed too.
@@ -243,7 +244,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
   - The cost of failing closed: if Auth ever answers a stored session with an error not on that list, the person sees the error page, with a retry, until it clears. They aren't silently given a second account.
   - If Auth can't be reached, it's rate-limiting, or it fails, reads throw `AuthUnavailableError` (the error page offers a retry), and sign-in returns `unavailable` or `rate_limited`.
   - An outage never looks like "signed out", which would make the next action create a second account.
-- **Profiles are private.** You can read your own profile and those of people you share a trip with. You can create only your own, change only its name (column grants, migration `20261212020000`), and delete none. `join_trip()` also sets your name when you join.
+- **Profiles are private.** You can read your own profile and those of people you share a trip with. You can create only your own, change only its name (column grants, migration `20261212020000`), and delete none. `join_trip()` creates your profile when you first join. It preserves an existing display name.
 - **Tests, and what they don't cover:**
   - Unit tests (`identity.test.ts`, `locks.test.ts`) use fakes: a fake Auth for the shared session, and a fake lock or shared fake storage for tabs.
   - Integration tests (`tests/integration/auth-lifecycle.test.ts`) use real local Auth and Postgres through `@supabase/ssr` cookie jars. Their "tabs" are two clients on one jar with an in-process lock.
@@ -257,7 +258,13 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 - The form stays editable until the create request is about to be sent. Session storage keeps the exact submitted payload, request UUID, and original profile ID. Retry requires that profile, even after reload. If the session is lost, the user can abandon the saved request and start a blank draft. Abandonment clears local recovery state and preserves any trip already created.
 - The trip UUID is the request key. The narrowly scoped create RPC takes the creator from the authenticated session and checks the expected creator on app requests. It checks the fingerprint in a private table with no API grants. The existing trip RLS and organizer trigger still govern access and membership. Exact replay recovers the trip even after edits, and a different payload returns a conflict.
 - Destination edge whitespace is removed with the same set used for trip names, an empty value is stored as null, and a destination can contain up to 120 Unicode code points.
-- My trips is scoped to the current user's membership, including left members, and uses confirmed settlements with the shared balance engine. Summary reads run in batches of four trips. [Issue #114](https://github.com/Folariin/trip-planner/issues/114) tracks benchmarking a database-side read model. List reads page each collection independently in a unique order using PostgREST's exact count. To-many relationships are fetched separately, so an embedded collection cannot hit a hidden row cap. Failed or inconsistent pages fail the read. Expense shares must reconcile to each expense amount before the engine uses them. Trip reads omit invite codes until invitations are enabled.
+- My trips is scoped to the current user's membership, including left members, and uses confirmed settlements with the shared balance engine. Summary reads run in batches of four trips. [Issue #114](https://github.com/Folariin/trip-planner/issues/114) tracks benchmarking a database-side read model. List reads page each collection independently in a unique order using PostgREST's exact count. To-many relationships are fetched separately, so an embedded collection cannot hit a hidden row cap. Failed or inconsistent pages fail the read. Expense shares must reconcile to each expense amount before the engine uses them. Ordinary trip reads omit invite codes. The People page loads the code separately for an active member.
+
+### Invitations and joining
+
+- An invitation code is a bearer credential. Share it with the intended group. The anonymous preview RPC requires an exact code and returns the trip name, destination, dates, and active display names. It has no trip or user IDs, roles, contact details, financial data, or itinerary. Opening a link creates no account. The route is marked noindex and uses a no-referrer policy.
+- Only authenticated callers can join. The app reuses the identity flow and sends the expected caller ID. The RPC checks the code, creates a profile only if it is missing, and adds an ordinary membership or reactivates a left row. Repeated or concurrent requests preserve the existing role and name and log only one event per transition. Rejoining leaves the original join timestamp and financial records intact.
+- An active member opening a link goes directly to Plan. A new or returning member also lands on Plan after joining. The same lookup can recover a committed join when the response is lost. Retrying uses the original session and never automatically creates a replacement account. Invite management and catch-up have separate gates.
 
 ### Supabase clients and sessions
 

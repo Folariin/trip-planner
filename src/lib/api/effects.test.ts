@@ -6,8 +6,8 @@ describe("what happens after a successful write", () => {
     expect(onSuccess.createTrip({ id: "t1" })).toEqual({ message: expect.any(String), navigate: "/trips/t1/people", refresh: true });
   });
 
-  it("takes a new member to catch-up after joining", () => {
-    expect(onSuccess.joinTrip({ tripId: "t1" }).navigate).toBe("/trips/t1/catch-up");
+  it("takes a new member to the live Plan after joining", () => {
+    expect(onSuccess.joinTrip({ tripId: "t1" }).navigate).toBe("/trips/t1/plan");
   });
 
   it("goes to Money after saving a cost, and to the plan after joining costs", () => {

@@ -102,7 +102,7 @@ select 'authenticated', f from unnest(array[
   'create_trip(uuid,text,text,text,date,date,uuid)',
   -- called by the app
   'get_trip_preview(text)',
-  'join_trip(text,text)',
+  'join_trip(text,text,uuid)',
   'leave_trip(uuid)',
   'set_member_role(uuid,uuid,member_role)',
   'reset_invite_code(uuid)',
@@ -115,6 +115,8 @@ select 'authenticated', f from unnest(array[
   'confirm_settlement(uuid)',
   'cancel_settlement(uuid)'
 ]) f;
+
+insert into expected_function_privs values ('anon', 'get_trip_preview(text)');
 
 select is(
   (select string_agg(format('%s → %s', role, fn), ', ' order by fn)

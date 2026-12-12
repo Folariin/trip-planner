@@ -1,22 +1,30 @@
-import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
-import { getTripPreview } from "@/lib/api/server";
+import { getCurrentUser, getInviteMembership, getTripPreview } from "@/lib/api/server";
 import { formatDateRange } from "@/lib/format";
 import { JoinForm } from "./JoinForm";
+
+export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const preview = await getTripPreview(code);
   if (!preview) notFound();
 
-  const inviter = preview.memberNames[0] ?? "A friend";
+  const [me, membership] = preview.demoTripId ? [null, null] : await Promise.all([
+    getCurrentUser(), getInviteMembership(code),
+  ]);
+  if (membership?.status === "active") redirect(`/trips/${membership.tripId}/plan`);
+
+  const firstMember = preview.memberNames[0] ?? "—";
   const city = (preview.destination ?? preview.name).split(",")[0];
-  const people = preview.memberNames.map((name) => ({ id: name.toLowerCase(), name }));
+  const people = preview.memberNames.map((name, index) => ({ id: `${index}:${name}`, name }));
 
   return (
     <main className="flex flex-1 flex-col gap-6 bg-brand px-5 pb-6 pt-10">
       <div className="text-white">
-        <p className="text-base font-medium text-brand-tint">{inviter} invited you to</p>
+        <p className="text-base font-medium text-brand-tint">You’re invited to</p>
         <h1 className="mt-1 font-display text-4xl leading-none font-bold tracking-tight">{preview.name}</h1>
       </div>
 
@@ -31,7 +39,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
           </div>
           <div className="grid grid-cols-3 gap-2">
             <TicketField label="Dates" value={formatDateRange(preview.startDate, preview.endDate)} />
-            <TicketField label="Invited by" value={inviter} />
+            <TicketField label="On the trip" value={firstMember} />
             <TicketField label="Going" value={`${preview.memberNames.length} so far`} />
           </div>
           <div className="flex items-center gap-2 text-sm text-muted">
@@ -44,7 +52,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
           <span className="flex-1 border-t-2 border-dashed border-line" />
           <span className="-mr-3 size-6 rounded-full bg-brand" />
         </div>
-        <JoinForm code={code} tripId={preview.tripId} />
+        <JoinForm code={code} currentProfile={me} returning={membership?.status === "left"} demoTripId={preview.demoTripId} />
       </section>
     </main>
   );

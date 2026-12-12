@@ -56,8 +56,14 @@ export interface TripSummary {
   myStatus: MemberStatus;
 }
 
-export interface TripPreview {
+export interface InviteMembership {
   tripId: string;
+  status: MemberStatus;
+}
+
+export interface TripPreview {
+  /** Sample trip ID for the demo catch-up link only. */
+  demoTripId?: string;
   name: string;
   destination: string | null;
   startDate: string | null;

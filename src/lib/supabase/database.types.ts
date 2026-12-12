@@ -228,7 +228,7 @@ isOneToOne: false
                            },
 "get_trip_preview":
 { Args: { "p_invite_code": string }; Returns: {
-              "destination": string,"end_date": string,"member_names": (string)[],"name": string,"start_date": string,"trip_id": string
+              "destination": string,"end_date": string,"member_names": (string)[],"name": string,"start_date": string
             }[]
                            },
 "is_active_member":
@@ -244,7 +244,7 @@ isOneToOne: false
 { Args: { "p_expense_id": string }; Returns: undefined
                            },
 "join_trip":
-{ Args: { "p_display_name": string,"p_invite_code": string }; Returns: string
+{ Args: { "p_display_name"?: string,"p_expected_user"?: string,"p_invite_code": string }; Returns: string
                            },
 "leave_trip":
 { Args: { "p_trip_id": string }; Returns: undefined

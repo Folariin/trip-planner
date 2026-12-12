@@ -61,18 +61,18 @@ As an **organizer**, I want to delete a trip with clear confirmation, so that it
 
 As an **organizer**, I want to copy an invite link, so that I can paste it in our group chat.
 
-- [ ] The trip page has a "Copy invite link" button
-- [ ] The link contains a random code, not the trip ID
+- [x] The trip page has a "Copy invite link" button
+- [x] The link contains a random code, not the trip ID
 
 ### US-04 Join without signing up
 *Milestone 1*
 
 As a **friend** who got the link, I want to join by entering just my name, so that I don't have to create an account.
 
-- [ ] Opening the link shows the trip name and who has already joined
-- [ ] I enter a display name and tap Join
-- [ ] I'm signed in anonymously and added as a member
-- [ ] If I'm already a member, the link just opens the trip; if I left, it lets me rejoin
+- [x] Opening the link shows the trip name and who has already joined
+- [x] I enter a display name and tap Join
+- [x] I'm signed in anonymously and added as a member
+- [x] If I'm already a member, the link just opens the trip; if I left, it lets me rejoin
 
 ### US-05 Reset the invite link
 *Milestone 1*
