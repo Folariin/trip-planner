@@ -47,7 +47,7 @@ describe("reads never fall back to sample data", () => {
 
   it("returns sample data only in explicit demo mode", async () => {
     setEnv({ NEXT_PUBLIC_DATA_SOURCE: "demo" });
-    expect((await getCurrentUser()).id).toBe(sampleUser.id);
+    expect((await getCurrentUser())?.id).toBe(sampleUser.id);
     expect((await getTrip("lisbon"))?.name).toBe("Lisbon long weekend");
   });
 });
