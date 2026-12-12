@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { getCurrentUser, listMyTrips, type TripSummary } from "@/lib/api";
+import { isDemoMode, type TripSummary } from "@/lib/api";
 import { SAMPLE_INVITE_CODE } from "@/lib/api/sample-data";
+import { getCurrentUser, listMyTrips } from "@/lib/api/server";
 import { formatDateRange, formatMoney, tripTiming } from "@/lib/format";
 
 export const dynamic = "force-dynamic"; // the countdown depends on today's date
@@ -39,12 +40,15 @@ export default async function HomePage() {
         <Link href="/trips/new" className="flex h-14 flex-1 items-center justify-center rounded-2xl bg-ink text-base font-semibold text-white">
           New trip
         </Link>
-        <Link
-          href={`/join/${SAMPLE_INVITE_CODE}`}
-          className="flex h-14 flex-1 items-center justify-center rounded-2xl border-2 border-line bg-surface text-base font-semibold"
-        >
-          Try an invite link
-        </Link>
+        {/* The sample invite code only exists in demo mode. */}
+        {isDemoMode() && (
+          <Link
+            href={`/join/${SAMPLE_INVITE_CODE}`}
+            className="flex h-14 flex-1 items-center justify-center rounded-2xl border-2 border-line bg-surface text-base font-semibold"
+          >
+            Try an invite link
+          </Link>
+        )}
       </div>
     </main>
   );

@@ -1,9 +1,12 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { getSupabaseConfig } from "@/lib/config";
+import type { Database } from "./database.types";
 
-/** Supabase client for Client Components (runs in the browser). */
+/**
+ * Supabase client for Client Components (runs in the browser), typed with the generated schema.
+ * Throws ConfigError if Supabase isn't configured; it never falls back to sample data.
+ */
 export function createClient() {
-  return createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-  );
+  const { url, key } = getSupabaseConfig();
+  return createBrowserClient<Database>(url, key);
 }

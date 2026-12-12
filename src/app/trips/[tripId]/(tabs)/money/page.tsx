@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
-import { getCurrentUser, getTrip, listExpenses, listItems, listSettlements } from "@/lib/api";
+import { getCurrentUser, getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
 import { computeBalances, settleUpWithPending, shareOf } from "@/lib/balances";
 import { computeBudget } from "@/lib/budget";
 import { formatMoney } from "@/lib/format";

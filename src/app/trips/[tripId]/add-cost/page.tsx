@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser, getTrip, listItems } from "@/lib/api";
+import { getCurrentUser, getTrip, listItems } from "@/lib/api/server";
 import { AddCostForm } from "./AddCostForm";
 
 export default async function AddCostPage({

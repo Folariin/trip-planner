@@ -65,13 +65,25 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
 
   database:
-    name: "Database: migrations and permission tests"
+    name: "Database: migrations, permissions, types and integration tests"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # Keep in step with package.json; `npm run check:cli` enforces it.
       SUPABASE_CLI_VERSION: "3.5.0"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package*.json
+
+      - name: Install dependencies
+        run: npm ci
 
       - uses: supabase/setup-cli@v3
         with:
@@ -83,15 +95,57 @@ jobs:
           echo "Supabase CLI $installed"
           case "$installed" in *"$SUPABASE_CLI_VERSION"*) ;; *) echo "::error::Expected CLI $SUPABASE_CLI_VERSION, got $installed"; exit 1 ;; esac
 
-      # CLI 3.x targets the local stack by default, so no --local flags are needed here.
-      - name: Start Postgres and apply all migrations
-        run: supabase db start
+      # Postgres, Auth, PostgREST and the API gateway, with every migration applied. The other
+      # services aren't needed. CLI 3.x targets this local stack by default. Nothing here touches
+      # the development or production projects.
+      - name: Start the local Supabase stack
+        run: supabase start -x studio,postgres-meta,mailpit,realtime,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
 
       - name: Lint database (functions and policies)
         run: supabase db lint --level warning --fail-on error
 
-      - name: Permission and money-rule tests (pgTAP)
+      - name: Permission, privilege and money-rule tests (pgTAP)
         run: supabase test db
+
+      # The committed types must match what the pinned CLI generates from the migrations.
+      - name: Database types are up to date
+        id: types
+        run: |
+          supabase gen types --lang typescript > "$RUNNER_TEMP/database.types.ts"
+          if diff -u src/lib/supabase/database.types.ts "$RUNNER_TEMP/database.types.ts" > "$RUNNER_TEMP/types.diff"; then
+            echo "✓ src/lib/supabase/database.types.ts matches the schema"
+          else
+            cat "$RUNNER_TEMP/types.diff"
+            echo "::error title=Database types are out of date::Run 'npm run db:start' then 'npm run db:types' and commit src/lib/supabase/database.types.ts. The generated file is attached to this run as 'database-types'."
+            exit 1
+          fi
+
+      - name: Attach generated types
+        if: failure() && steps.types.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-types
+          path: ${{ runner.temp }}/database.types.ts
+          retention-days: 7
+
+      # Local-stack URL and key (well-known local defaults, not secrets). The tests refuse any
+      # URL that isn't localhost.
+      - name: Local stack settings for integration tests
+        if: ${{ !cancelled() }}
+        run: |
+          supabase status -o env > "$RUNNER_TEMP/stack.env"
+          url=$(sed -n 's/^API_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
+          key=$(sed -n 's/^ANON_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
+          rm -f "$RUNNER_TEMP/stack.env"
+          [ -n "$url" ] && [ -n "$key" ] || { echo "::error::Couldn't read API_URL and ANON_KEY from 'supabase status -o env'."; exit 1; }
+          case "$url" in http://127.0.0.1:*|http://localhost:*) ;; *) echo "::error::Local stack URL isn't localhost."; exit 1 ;; esac
+          echo "::add-mask::$key"
+          { echo "SUPABASE_TEST_URL=$url"; echo "SUPABASE_TEST_KEY=$key"; } >> "$GITHUB_ENV"
+          echo "Local stack: $url"
+
+      - name: Integration tests (API privileges, RLS, session refresh)
+        if: ${{ !cancelled() }}
+        run: npm run test:integration
 
       - name: Stop
         if: always()

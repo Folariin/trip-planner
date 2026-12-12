@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
-import { getCurrentUser, getTrip } from "@/lib/api";
+import { getCurrentUser, getTrip } from "@/lib/api/server";
 import { InviteCard, LeaveTrip, LinkEmail } from "./PeopleActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {

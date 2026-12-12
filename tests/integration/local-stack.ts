@@ -1,0 +1,44 @@
+/**
+ * Connection to the LOCAL Supabase stack for integration tests (`npx supabase start`).
+ *
+ * These tests create users and data, so they refuse to run against anything but localhost:
+ * never the development or production projects. CI sets the variables from
+ * `supabase status -o env`; locally, run `npm run test:integration` after `npm run db:start`.
+ */
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
+
+export type TestClient = SupabaseClient<Database>;
+
+export function localStack(): { url: string; key: string } {
+  const url = process.env.SUPABASE_TEST_URL;
+  const key = process.env.SUPABASE_TEST_KEY;
+  if (!url || !key) {
+    throw new Error(
+      "Set SUPABASE_TEST_URL and SUPABASE_TEST_KEY from `npx supabase status -o env` (API_URL and ANON_KEY) to run integration tests.",
+    );
+  }
+  const { hostname } = new URL(url);
+  if (hostname !== "127.0.0.1" && hostname !== "localhost") {
+    throw new Error(`Integration tests only run against the local stack, not ${hostname}.`);
+  }
+  return { url, key };
+}
+
+/** A client with no session: the `anon` role. */
+export function anonymousVisitor(): TestClient {
+  const { url, key } = localStack();
+  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+/** A client signed in as a brand-new anonymous user: the `authenticated` role. */
+export async function newUser(displayName?: string): Promise<{ client: TestClient; id: string }> {
+  const client = anonymousVisitor();
+  const { data, error } = await client.auth.signInAnonymously();
+  if (error || !data.user) throw new Error(`Anonymous sign-in failed: ${error?.message}`);
+  if (displayName) {
+    const { error: profileError } = await client.from("profiles").insert({ id: data.user.id, display_name: displayName });
+    if (profileError) throw new Error(`Creating the profile failed: ${profileError.message}`);
+  }
+  return { client, id: data.user.id };
+}

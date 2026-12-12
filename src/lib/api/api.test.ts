@@ -3,44 +3,45 @@ import { assertValidExpense, computeBalances, settleUp, settleUpWithPending } fr
 import { computeBudget } from "../budget";
 import { catchUpTotals, planCatchUp } from "../catchUp";
 import * as api from "./index";
+import { demoReads } from "./sources/demo";
 
 const lisbon = async () => {
-  const trip = (await api.getTrip("lisbon"))!;
+  const trip = (await demoReads.getTrip("lisbon"))!;
   return {
     trip,
     ids: trip.members.map((m) => m.id),
-    items: await api.listItems("lisbon"),
-    expenses: await api.listExpenses("lisbon"),
-    settlements: await api.listSettlements("lisbon"),
+    items: await demoReads.listItems("lisbon"),
+    expenses: await demoReads.listExpenses("lisbon"),
+    settlements: await demoReads.listSettlements("lisbon"),
   };
 };
 
 describe("sample data", () => {
   it("has a full trip behind every trip in the list", async () => {
-    const trips = await api.listMyTrips();
+    const trips = await demoReads.listMyTrips();
     expect(trips.map((t) => t.id).sort()).toEqual(["banff", "lisbon"]);
     for (const t of trips) {
-      const trip = await api.getTrip(t.id);
+      const trip = await demoReads.getTrip(t.id);
       expect(trip?.name).toBe(t.name);
-      for (const e of await api.listExpenses(t.id)) assertValidExpense(e);
+      for (const e of await demoReads.listExpenses(t.id)) assertValidExpense(e);
     }
   });
 
   it("derives each trip's balance from its own data", async () => {
-    const trips = await api.listMyTrips();
+    const trips = await demoReads.listMyTrips();
     expect(trips.find((t) => t.id === "lisbon")?.myNetCents).toBe(-20000);
     expect(trips.find((t) => t.id === "banff")?.myNetCents).toBe(0);
   });
 
   it("only uses trip members in items, expenses and settlements", async () => {
-    for (const t of await api.listMyTrips()) {
-      const ids = new Set((await api.getTrip(t.id))!.members.map((m) => m.id));
-      for (const i of await api.listItems(t.id)) i.participantIds.forEach((p) => expect(ids.has(p)).toBe(true));
-      for (const e of await api.listExpenses(t.id)) {
+    for (const t of await demoReads.listMyTrips()) {
+      const ids = new Set((await demoReads.getTrip(t.id))!.members.map((m) => m.id));
+      for (const i of await demoReads.listItems(t.id)) i.participantIds.forEach((p) => expect(ids.has(p)).toBe(true));
+      for (const e of await demoReads.listExpenses(t.id)) {
         expect(ids.has(e.paidBy)).toBe(true);
         e.shares.forEach((s) => expect(ids.has(s.memberId)).toBe(true));
       }
-      for (const s of await api.listSettlements(t.id)) expect(ids.has(s.from) && ids.has(s.to)).toBe(true);
+      for (const s of await demoReads.listSettlements(t.id)) expect(ids.has(s.from) && ids.has(s.to)).toBe(true);
     }
   });
 
@@ -81,15 +82,15 @@ describe("sample data", () => {
   });
 
   it("returns copies, so screens can't change the sample data", async () => {
-    const a = (await api.getTrip("lisbon"))!;
+    const a = (await demoReads.getTrip("lisbon"))!;
     a.name = "Changed";
-    expect((await api.getTrip("lisbon"))!.name).toBe("Lisbon long weekend");
+    expect((await demoReads.getTrip("lisbon"))!.name).toBe("Lisbon long weekend");
   });
 
   it("finds invite links for sample trips and nothing for unknown ones", async () => {
-    expect((await api.getTripPreview("lisbon-demo"))?.tripId).toBe("lisbon");
-    expect(await api.getTrip("nope")).toBeNull();
-    expect(await api.getTripPreview("nope")).toBeNull();
+    expect((await demoReads.getTripPreview("lisbon-demo"))?.tripId).toBe("lisbon");
+    expect(await demoReads.getTrip("nope")).toBeNull();
+    expect(await demoReads.getTripPreview("nope")).toBeNull();
   });
 });
 
