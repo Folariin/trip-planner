@@ -1,30 +1,109 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useMutation } from "@/components/useMutation";
-import { setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
+import { setParticipation, writeItem, type Item, type ItemInput, type Trip, type TripExpense } from "@/lib/api";
+import { itineraryCalendar } from "@/lib/api/itinerary-calendar";
+import { attemptItemRequest, itemRequestOperation, restorePendingItemRequest, type PendingItemRequest } from "@/lib/api/item-request";
+import { safeItemUrl } from "@/lib/api/item-input";
+import { ItemDialog } from "./ItemDialog";
+import { PendingItemChange } from "./PendingItemChange";
 import { onSuccess } from "@/lib/api/effects";
 import { shareOf, splitEvenly } from "@/lib/balances";
-import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
+import { dayParts, formatDay, formatMoney, formatTime } from "@/lib/format";
 
-const IDEAS = "ideas";
+const UNSCHEDULED = "unscheduled";
+const PENDING_EVENT = "itinerary-pending";
+const subscribe = (callback: () => void) => {
+  window.addEventListener(PENDING_EVENT, callback);
+  return () => window.removeEventListener(PENDING_EVENT, callback);
+};
+const emptyPending = () => "";
 
-export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost }: {
+export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost, canManage }: {
   trip: Trip;
   items: Item[];
   expenses: TripExpense[];
   meId: string;
   canParticipate: boolean;
   canAddCost: boolean;
+  canManage: boolean;
 }) {
   const { run, busy } = useMutation();
-  const days = useMemo(() => daysBetween(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
-  const [selected, setSelected] = useState<string>(days[0] ?? IDEAS);
+  const [selectedDay, setSelected] = useState<string | null>(null);
+  const calendar = useMemo(() => itineraryCalendar(trip.startDate, trip.endDate, items.map((item) => item.day), selectedDay),
+    [trip.startDate, trip.endDate, items, selectedDay]);
+  const { days } = calendar;
+  const selected = selectedDay && (selectedDay === UNSCHEDULED || days.includes(selectedDay))
+    ? selectedDay : days[0] ?? UNSCHEDULED;
+  const [editor, setEditor] = useState<{ item?: Item; revision?: number; deleting: boolean } | null>(null);
+  const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
+  const [pendingFallback, setPendingFallback] = useState("");
+  const router = useRouter();
+  const storageKey = "trip-planner:itinerary:" + trip.id + ":" + meId;
+  const snapshot = useCallback(() => {
+    try { return sessionStorage.getItem(storageKey) ?? pendingFallback; }
+    catch { return pendingFallback; }
+  }, [storageKey, pendingFallback]);
+  const saved = useSyncExternalStore(subscribe, snapshot, emptyPending);
+  const pending = useMemo(() => restorePendingItemRequest(saved, trip.id, meId), [saved, trip.id, meId]);
+
+  function keepPending(change: PendingItemRequest | null) {
+    const value = change ? JSON.stringify(change) : "";
+    setPendingFallback(value);
+    try {
+      if (value) sessionStorage.setItem(storageKey, value);
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      // The current tab can still retry if storage is unavailable.
+    }
+    window.dispatchEvent(new Event(PENDING_EVENT));
+  }
+
+  function send(change: PendingItemRequest, retry: boolean) {
+    const { request } = change;
+    void run(async () => {
+      setFailure(null);
+      const result = await attemptItemRequest(request, retry, writeItem, (value) => keepPending(value ? change : null));
+      if (result.ok) {
+        if (request.item) setSelected(request.item.day || UNSCHEDULED);
+        setEditor(null);
+      } else {
+        setFailure({ message: result.error.message, conflict: !retry && result.error.code === "conflict" });
+        if (result.error.code === "conflict" || (retry && result.error.code === "forbidden")) router.refresh();
+      }
+      return result;
+    }, () => onSuccess.writeItem(itemRequestOperation(request)));
+  }
+
+  function openEditor(item?: Item, deleting = false) {
+    setFailure(null);
+    setEditor({ item, revision: item?.revision, deleting });
+  }
+
+  function abandon() {
+    setFailure(null);
+    keepPending(null);
+    router.refresh();
+  }
+
+  function submit(input: ItemInput | null) {
+    const base = { tripId: trip.id, actorId: meId, requestId: crypto.randomUUID() };
+    const item = editor?.item;
+    if (!canManage || pending || failure?.conflict) return;
+    if (item && editor?.revision !== undefined) {
+      const title = input?.title ?? latest?.title ?? item.title;
+      send({ request: { ...base, itemId: item.id, revision: editor.revision, item: input }, title }, false);
+    } else if (!item && input) send({ request: { ...base, item: input } }, false);
+  }
+  const latest = editor?.item ? items.find((item) => item.id === editor.item?.id) : undefined;
+  const retryPending = pending && canManage ? () => send(pending, true) : undefined;
   const [mineOnly, setMineOnly] = useState(false);
   const [hideIdeas, setHideIdeas] = useState(false);
 
@@ -42,12 +121,12 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
     (expensesByItem.get(item.id) ?? []).some((e) => e.shares.some((s) => s.memberId === meId));
 
   const visible = items
-    .filter((i) => (selected === IDEAS ? !i.day || !days.includes(i.day) : i.day === selected))
+    .filter((i) => (selected === UNSCHEDULED ? !i.day : i.day === selected))
     .filter((i) => !mineOnly || appliesToMe(i))
     .filter((i) => !hideIdeas || i.status !== "proposed")
     .sort((a, b) => (a.startTime ?? "99").localeCompare(b.startTime ?? "99"));
 
-  const countFor = (day: string) => items.filter((i) => (day === IDEAS ? !i.day || !days.includes(i.day) : i.day === day)).length;
+  const countFor = (day: string) => items.filter((i) => (day === UNSCHEDULED ? !i.day : i.day === day)).length;
 
   function toggleIn(item: Item, takingPart: boolean) {
     void run(() => setParticipation(item.id, meId, takingPart), () => onSuccess.setParticipation(takingPart));
@@ -55,11 +134,24 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
 
   return (
     <>
+      {(calendar.previous || calendar.next) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
+        <button type="button" disabled={!calendar.previous} onClick={() => setSelected(calendar.previous)}
+          className="min-h-10 text-brand disabled:text-muted">Previous days</button>
+        <button type="button" disabled={!calendar.next} onClick={() => setSelected(calendar.next)}
+          className="min-h-10 text-brand disabled:text-muted">Next days</button>
+        <label className="flex items-center gap-2">Jump to date
+          <input type="date" min={calendar.first ?? undefined} max={calendar.last ?? undefined}
+            className="min-h-10 rounded-xl border border-line bg-surface px-2"
+            onChange={(event) => {
+              if (event.target.value && event.target.validity.valid) setSelected(event.target.value);
+            }} />
+        </label>
+      </div>}
       <div className="-mx-4 overflow-x-auto px-4">
         <div role="tablist" aria-label="Days" className="flex gap-2">
-          {[...days, IDEAS].map((d) => {
+          {[...days, UNSCHEDULED].map((d) => {
             const isSel = d === selected;
-            const parts = d === IDEAS ? { dow: "No date", num: "Ideas" } : dayParts(d);
+            const parts = d === UNSCHEDULED ? { dow: "No date", num: "Unscheduled" } : dayParts(d);
             return (
               <button
                 key={d}
@@ -72,7 +164,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                 }`}
               >
                 <span className={`text-xs font-semibold ${isSel ? "text-white/80" : "text-muted"}`}>{parts.dow}</span>
-                <span className={d === IDEAS ? "text-base font-bold" : "text-xl font-bold"}>{parts.num}</span>
+                <span className={d === UNSCHEDULED ? "text-base font-bold" : "text-xl font-bold"}>{parts.num}</span>
                 {countFor(d) > 0 && <span className="sr-only">{countFor(d)} items</span>}
               </button>
             );
@@ -82,14 +174,14 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
 
       <div className="flex flex-wrap gap-2">
         <FilterChip on={mineOnly} onClick={() => setMineOnly(!mineOnly)}>What applies to me</FilterChip>
-        <FilterChip on={hideIdeas} onClick={() => setHideIdeas(!hideIdeas)}>Hide ideas</FilterChip>
+        <FilterChip on={hideIdeas} onClick={() => setHideIdeas(!hideIdeas)}>Hide proposed</FilterChip>
       </div>
 
-      <h2 className="sr-only">{selected === IDEAS ? "Ideas with no date" : formatDay(selected)}</h2>
+      <h2 className="sr-only">{selected === UNSCHEDULED ? "Unscheduled" : formatDay(selected)}</h2>
 
       {visible.length === 0 ? (
-        <EmptyState title={selected === IDEAS ? "No undated ideas" : "Nothing planned yet"}>
-          {mineOnly || hideIdeas ? "Try turning off the filters." : "Add something below, or leave it free."}
+        <EmptyState title={selected === UNSCHEDULED ? "No unscheduled items" : "Nothing planned yet"}>
+          {mineOnly || hideIdeas ? "Try turning off the filters." : canManage ? "Add something below, or leave it free." : "Items added by the group will appear here."}
         </EmptyState>
       ) : (
         <ol className="flex flex-col">
@@ -104,6 +196,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
             const myEstimate =
               item.estimatedCents && amIn ? splitEvenly(item.estimatedCents, people).find((s) => s.memberId === meId)!.shareCents : null;
             const style = ITEM_TYPE_STYLE[item.type];
+            const link = safeItemUrl(item.url);
 
             return (
               <li key={item.id} className="flex gap-3">
@@ -132,6 +225,8 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                     <p className="text-sm text-muted">{[item.location, item.notes].filter(Boolean).join(" · ")}</p>
                   )}
 
+                  {link && <a href={link} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand underline">Open link</a>}
+                  <p className="text-xs text-muted">Added by {names.get(item.createdBy) ?? "Former trip member"}</p>
                   <div className="flex items-center justify-between gap-2 border-t border-line-soft pt-2">
                     <div className="flex items-center gap-2 text-sm text-muted">
                       {item.participantIds.length === 0 ? (
@@ -150,6 +245,12 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                     />
                   </div>
 
+                  {canManage && <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={busy || !!pending} onClick={() => openEditor(item)}
+                      aria-label={"Edit " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Edit</button>
+                    <button type="button" disabled={busy || !!pending} onClick={() => openEditor(item, true)}
+                      aria-label={"Delete " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold text-owe disabled:opacity-50">Delete</button>
+                  </div>}
                   {(canParticipate || canAddCost) && <div className="flex gap-2">
                     {canParticipate && item.participantIds.length > 0 && (
                       <button
@@ -177,6 +278,20 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
         </ol>
       )}
 
+      {pending && !editor && <PendingItemChange pending={pending} busy={busy} retry={retryPending} abandon={abandon} />}
+      {canManage && <button type="button" disabled={busy || !!pending} onClick={() => openEditor()}
+        className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand disabled:opacity-50">
+        <Icon name="plus" size={18} /> Add item
+      </button>}
+      {editor && (canManage || pending) && <ItemDialog item={editor.item} currency={trip.currency} deleting={editor.deleting}
+        day={selected === UNSCHEDULED ? undefined : selected} close={() => setEditor(null)} submit={submit}
+        busy={busy} pending={pending} failure={failure}
+        retry={retryPending} abandon={abandon}
+        latest={latest} reviewLatest={() => router.refresh()}
+        useLatest={latest?.revision !== undefined && latest.revision !== editor.revision ? () => {
+          setEditor({ ...editor, revision: latest.revision });
+          setFailure(null);
+        } : undefined} />}
       {canAddCost && <Link
         href={`/trips/${trip.id}/add-cost`}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand"

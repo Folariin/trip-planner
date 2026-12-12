@@ -100,9 +100,9 @@ As a **member** who joined anonymously, I want to add an email later, so that I 
 
 As a **member**, I want to add a stay, activity, transport or food item, so that everyone can see the plan.
 
-- [ ] Title and type are required; day, time, location, link, notes and estimated cost are optional
-- [ ] New items start as **proposed** unless I pick planned or booked
-- [ ] The item shows who added it
+- [x] Title and type are required; day, time, location, link, notes and estimated cost are optional
+- [x] New items start as **proposed** unless I pick planned or booked
+- [x] The item shows who added it
 - [ ] Other members see it appear without refreshing
 
 ### US-08 See the plan by day
@@ -110,18 +110,18 @@ As a **member**, I want to add a stay, activity, transport or food item, so that
 
 As a **member**, I want to see items grouped by day, so that I know what's happening when.
 
-- [ ] Days run from trip start to end, sorted by time within each day
-- [ ] Items with no day appear under "Unscheduled"
-- [ ] Each item shows its status, so proposed ideas look different from booked plans
+- [x] Days run from trip start to end, sorted by time within each day
+- [x] Items with no day appear under "Unscheduled"
+- [x] Each item shows its status, so proposed ideas look different from booked plans
 
 ### US-09 Edit or delete an item
 *Milestone 2*
 
 As a **member**, I want to fix or remove items, so that the plan stays correct.
 
-- [ ] Any active member can edit or delete any item
-- [ ] Deleting an item with a recorded expense keeps the expense as a standalone cost, and the confirmation says so
-- [ ] Deleting an item removes its participant list
+- [x] Any active member can edit or delete any item
+- [x] Deleting an item with a recorded expense keeps the expense as a standalone cost, and the confirmation says so
+- [x] Deleting an item removes its participant list
 - [ ] The change appears in the activity feed
 
 ### US-20 Mark an item proposed, planned or booked
@@ -129,9 +129,9 @@ As a **member**, I want to fix or remove items, so that the plan stays correct.
 
 As a **member**, I want to mark an item as proposed, planned or booked, so that everyone, especially late joiners, can tell ideas from decisions.
 
-- [ ] Every item shows one of: Proposed, Planned, Booked
-- [ ] Any active member can change the status
-- [ ] I can filter the plan to hide proposed items
+- [x] Every item shows one of: Proposed, Planned, Booked
+- [x] Any active member can change the status
+- [x] I can filter the plan to hide proposed items
 - [ ] Status changes appear in the activity feed
 
 ### US-21 Say which activities I'm doing

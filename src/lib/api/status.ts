@@ -8,7 +8,7 @@
 import { checkConfig } from "../config";
 
 export const FEATURES = [
-  "identity", "trips", "invitations", "inviteManagement", "expenses",
+  "identity", "trips", "itinerary", "invitations", "inviteManagement", "expenses",
   "settlements", "participation", "leaving", "emailLinking", "catchUp",
 ] as const;
 
@@ -18,6 +18,7 @@ export type Feature = (typeof FEATURES)[number];
 export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   identity: true, // PR C: anonymous sign-in, your name, getCurrentUser
   trips: true, // PR D: create trip, My trips, trip pages (read-only plan and money)
+  itinerary: true,
   invitations: true, // Invite links, preview, and joining
   inviteManagement: false,
   expenses: false,

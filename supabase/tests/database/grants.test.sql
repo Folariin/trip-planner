@@ -26,7 +26,7 @@ from (values
   ('profiles',          array['SELECT']),  -- writes are column grants, below
   ('trips',             array['DELETE']),
   ('trip_members',      array['SELECT']),
-  ('items',             array['SELECT', 'INSERT', 'UPDATE', 'DELETE']),
+  ('items',             array['SELECT']),
   ('item_participants', array['SELECT', 'INSERT', 'DELETE']),
   ('expenses',          array['SELECT']),
   ('expense_shares',    array['SELECT']),
@@ -124,6 +124,7 @@ select 'authenticated', f from unnest(array[
   'delete_expense(uuid)',
   'join_expense(uuid)',
   'remove_from_expense(uuid,uuid)',
+  'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
   'record_settlement(uuid,uuid,bigint)',
   'confirm_settlement(uuid)',
   'cancel_settlement(uuid)'

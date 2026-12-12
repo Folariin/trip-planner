@@ -101,9 +101,10 @@ describe("real trip creation and retrieval", () => {
     successful(await alex.client.rpc("create_trip", { p_trip_id: id, p_name: "Porto", p_currency: "EUR" }));
     const invite_code = successful(await alex.client.rpc("get_trip_invite_code", { p_trip_id: id }));
     successful(await bea.client.rpc("join_trip", { p_invite_code: invite_code, p_display_name: "Bea" }));
-    const item = successful(await alex.client.from("items").insert({
-      trip_id: id, title: "Lunch", status: "planned", estimated_cost_cents: 0,
-    }).select("id").single());
+    const item = { id: successful(await alex.client.rpc("write_itinerary_item", {
+      p_trip_id: id, p_request_id: randomUUID(), p_actor_id: alex.id,
+      p_item: { title: "Lunch", type: "food", status: "planned", estimatedCents: 0 },
+    })) };
     successful(await alex.client.rpc("create_expense", {
       p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_item_id: item.id,
       p_shares: [{ user_id: alex.id, share_cents: 50 }, { user_id: bea.id, share_cents: 50 }],
@@ -161,9 +162,10 @@ it("paginates every trip collection and calculates balances beyond a two-row API
   const participants = [organizer.id, bea.id, cal.id];
   const itemIds: string[] = [];
   for (let index = 0; index < 3; index++) {
-    const item = successful(await organizer.client.from("items").insert({
-      trip_id: id, title: "Meal " + index,
-    }).select("id").single());
+    const item = { id: successful(await organizer.client.rpc("write_itinerary_item", {
+      p_trip_id: id, p_request_id: randomUUID(), p_actor_id: organizer.id,
+      p_item: { title: "Meal " + index, type: "food" },
+    })) };
     itemIds.push(item.id);
     expect((await organizer.client.from("item_participants").insert(
       participants.map((user_id) => ({ item_id: item.id, user_id })),

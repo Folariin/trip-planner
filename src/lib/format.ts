@@ -28,12 +28,14 @@ export function dayParts(iso: string): { dow: string; num: string } {
   return { dow: fmt(iso, { weekday: "short" }), num: String(Number(iso.split("-")[2])) };
 }
 
-/** Every day from start to end, inclusive. */
+export const CALENDAR_PAGE_DAYS = 60;
+
+/** Up to one calendar page from start to end, inclusive. */
 export function daysBetween(start: string | null, end: string | null): string[] {
   if (!start) return [];
   const out: string[] = [];
   const last = day(end ?? start).getTime();
-  for (let t = day(start).getTime(); t <= last && out.length < 60; t += 86_400_000) {
+  for (let t = day(start).getTime(); t <= last && out.length < CALENDAR_PAGE_DAYS; t += 86_400_000) {
     out.push(new Date(t).toISOString().slice(0, 10));
   }
   return out;

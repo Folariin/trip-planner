@@ -18,7 +18,7 @@ it("keeps free vs unknown, zero shares, and pending settlement data", () => {
   const item = {
     id: "i", trip_id: tripId, type: "food", status: "planned", title: "Lunch", day: null,
     start_time: "12:15:00", location: null, url: null, notes: null, item_participants: [{ user_id: "b" }],
-    created_by: "a", estimated_cost_cents: 0,
+    created_by: "a", estimated_cost_cents: 0, revision: 2,
   } as const;
   const participants = [...item.item_participants];
   expect(mapItem({ ...item, item_participants: participants }))

@@ -74,10 +74,10 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 
 Goal: the app is useful before anyone has paid for anything.
 
-- [ ] **M** Add/edit item form with type, status, day, time, link and estimated cost (US-07, US-09)
-- [ ] **M** Day-by-day itinerary with Unscheduled section and status badges (US-08, US-20)
-- [ ] **S** Delete item; confirmation says any expense is kept (US-09)
-- [ ] **S** Change an item's status; filter out proposed items (US-20)
+- [x] **M** Add/edit item form with type, status, day, time, link and estimated cost (US-07, US-09)
+- [x] **M** Day-by-day itinerary with Unscheduled section and status badges (US-08, US-20)
+- [x] **S** Delete item; confirmation says any expense is kept (US-09)
+- [x] **S** Change an item's status; filter out proposed items (US-20)
 - [ ] **M** "I'm in / I'm out" on items, participant avatars, "Everyone" when empty (US-21)
 - [ ] **M** Trip overview with estimated budget using `computeBudget()` (US-19, US-28)
 - [ ] **M** Realtime: subscribe to item and participant changes (US-07)
