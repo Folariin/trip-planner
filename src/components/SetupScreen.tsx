@@ -4,6 +4,7 @@ import type { AppDataStatus, Feature } from "@/lib/api/status";
 const WHAT: Record<Feature, string> = {
   identity: "Your profile isn’t",
   trips: "Trips aren’t",
+  itinerary: "Editing the itinerary isn’t",
   invitations: "Invite links aren’t",
   inviteManagement: "Invite management isn’t",
   expenses: "Recording costs isn’t",

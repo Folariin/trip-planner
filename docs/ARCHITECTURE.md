@@ -139,11 +139,18 @@ The app never writes to `expenses`, `expense_shares`, `settlements` or `trip_mem
 | `confirm_settlement(settlement)` | The receiver | Confirms a payment |
 | `cancel_settlement(settlement)` | Either person | Cancels an unconfirmed payment |
 | `get_trip_preview(code)` | Any role with the link | See trip context and active display names |
+| `write_itinerary_item(trip, request, actor, item_id, revision, item)` | Active members | Validates and creates, edits or deletes an itinerary item; logs changes |
 | `join_trip(code, name, expected_user)` / `leave_trip(trip)` | Signed-in users | Join or rejoin with an invite code; leave (soft) |
 | `set_member_role(trip, user, role)` | Organizer | Hand over or share the organizer role |
 | `reset_invite_code(trip)` | Organizer | Makes old invite links stop working |
 
 As a safety net, a constraint trigger checks at commit that every expense's shares add up to its amount, whoever wrote them.
+
+### Itinerary writes
+
+Plan uses the existing paginated Supabase reads. The day tabs include every populated item date, even outside the trip dates, and the existing calendar strip shows up to 60 consecutive trip dates. Unscheduled contains undated items. Active members can save details and change status in the same form.
+
+Direct API writes to item rows are revoked. The write RPC validates details, checks and locks active membership, and checks a row revision on edit or delete. A private receipt stores a request fingerprint and the result ID, so a retry cannot create a duplicate or resurrect a deleted item. A pending browser request can be retried with the same payload from session storage. A stale revision requires reopening the latest item. Deletion cascades to participation rows, and the existing expense foreign key sets the item reference to null. Create, edit, status and delete events are written to activity. Other sessions see changes on refresh until Realtime is connected.
 
 ### Late joiners
 
@@ -167,7 +174,7 @@ RLS decides which rows a user sees; **grants** decide whether the API role can t
 | Role | Tables | Functions |
 | --- | --- | --- |
 | `anon` (no session) | none | `get_trip_preview(code)` only |
-| `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips` access to ordinary columns plus delete under RLS, `items` all · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …), `new_invite_code()` (the invite code default), and the RLS helpers in `private` (see below) |
+| `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips` access to ordinary columns plus delete under RLS, `items` select only · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …), `new_invite_code()` (the invite code default), and the RLS helpers in `private` (see below) |
 | `PUBLIC` | — | none |
 
 **RLS helpers aren't API functions.** The policies need security definer helpers: `is_trip_member`, `is_active_member`, `is_trip_organizer`, `shares_a_trip_with` and `item_trip`. These must not be callable over the API, or any signed-in user could ask whether someone is in a trip, or which trip an item belongs to. Migration `20261212010000_private_rls_helpers.sql` handles this:

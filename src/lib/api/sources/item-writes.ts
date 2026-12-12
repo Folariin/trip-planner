@@ -1,0 +1,35 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Json } from "../../supabase/database.types";
+import { checkItem, type ItemMutation } from "../item-input";
+import type { Result } from "../types";
+
+export async function writeSupabaseItem(client: SupabaseClient<Database>, mutation: ItemMutation): Promise<Result<{ id: string }>> {
+  const { item, itemId, revision, requestId, actorId, tripId } = mutation;
+  if (item) {
+    const invalid = checkItem(item);
+    if (invalid) return { ok: false, error: { code: "invalid", message: invalid } };
+  }
+  const payload: Json | undefined = item ? {
+    ...item,
+    title: item.title.trim(),
+    location: item.location?.trim() || null,
+    notes: item.notes?.trim() || null,
+    url: item.url?.trim() || null,
+    day: item.day || null,
+    startTime: item.startTime || null,
+  } : undefined;
+  const { data, error, status } = await client.rpc("write_itinerary_item", {
+    p_trip_id: tripId, p_request_id: requestId, p_actor_id: actorId,
+    p_item_id: itemId, p_revision: revision, p_item: payload,
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (!error && data) return { ok: true, data: { id: data } };
+  if (error?.code === "PT409") return { ok: false, error: { code: "conflict", message: "This item changed. Check the latest version before trying again." } };
+  if (status === 401 || status === 403 || error?.code === "42501") {
+    return { ok: false, error: { code: "forbidden", message: "Only active trip members can change the plan." } };
+  }
+  if (error?.code.startsWith("22") || error?.code === "23514") {
+    return { ok: false, error: { code: "invalid", message: "Some item details aren’t valid. Check the form and try again." } };
+  }
+  if (status === 429) return { ok: false, error: { code: "rate_limited", message: "Too many attempts. Try again in a moment." } };
+  throw new Error("Itinerary write outcome is unknown");
+}

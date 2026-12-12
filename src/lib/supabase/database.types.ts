@@ -111,14 +111,14 @@ isOneToOne: false
                   ]
                 },"items": {
                   Row: {
-                    "created_at": string,"created_by": string,"day": string | null,"estimated_cost_cents": number | null,"id": string,"location": string | null,"notes": string | null,"start_time": string | null,"status": Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string,"url": string | null
+                    "created_at": string,"created_by": string,"day": string | null,"estimated_cost_cents": number | null,"id": string,"location": string | null,"notes": string | null,"revision": number,"start_time": string | null,"status": Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string,"url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"id"?: string,"location"?: string | null,"notes"?: string | null,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
+                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"id"?: string,"location"?: string | null,"notes"?: string | null,"revision"?: number,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"id"?: string,"location"?: string | null,"notes"?: string | null,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title"?: string,"trip_id"?: string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
+                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"id"?: string,"location"?: string | null,"notes"?: string | null,"revision"?: number,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title"?: string,"trip_id"?: string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
                   }
                   Relationships: [
                     {
@@ -280,6 +280,9 @@ isOneToOne: false
                            },
 "write_expense_shares":
 { Args: { "p_allow_left"?: (string)[],"p_expense_id": string,"p_shares": Json,"p_trip_id": string }; Returns: undefined
+                           },
+"write_itinerary_item":
+{ Args: { "p_actor_id": string,"p_item"?: Json,"p_item_id"?: string,"p_request_id": string,"p_revision"?: number,"p_trip_id": string }; Returns: string
                            }
           }
           Enums: {

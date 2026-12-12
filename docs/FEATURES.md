@@ -30,10 +30,11 @@ Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is
 
 ### Itinerary (M2)
 - Items of type **stay**, **activity**, **transport**, **food** or **other**
-- Each item has a title, day and optional time, location, link and notes
+- Each item requires a title and type. Date, time, location, link, notes and estimated cost are optional.
 - Each item has a status: **proposed** (an idea), **planned** (we're doing it) or **booked** (paid or reserved)
 - Items are grouped by day, with undated items in an "Unscheduled" section
-- Anyone in the trip can add, edit or delete items
+- Active members can add, edit or delete items. Former members can still read the itinerary.
+- Items show who added them. Members can hide proposed items.
 
 ### Participation (M2)
 - Say which activities you're taking part in ("I'm in" / "I'm out")

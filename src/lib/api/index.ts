@@ -6,8 +6,9 @@
  */
 import { isDemoMode } from "../config";
 import type { JoinOptions } from "./sources/invite-writes";
+import type { ItemMutation } from "./item-input";
 import type { TripCreationOptions } from "./sources/trip-writes";
-import type { CurrentUser, ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
+import type { CurrentUser, ExpenseInput, MemberId, NewTrip, Result } from "./types";
 
 export * from "./types";
 export { isDemoMode };
@@ -90,21 +91,15 @@ export const linkEmail: (email: string) => Promise<Result<null>> = () =>
 
 // ------------------------------------------------------------------ planning
 
-/** DB: insert into items */
-export const createItem: (tripId: string, input: ItemInput) => Promise<Result<{ id: string }>> = () =>
-  notImplemented("Adding to the plan");
-
-/** DB: update items */
-export const updateItem: (itemId: string, input: Partial<ItemInput>) => Promise<Result<null>> = () =>
-  notImplemented("Editing the plan");
-
-/** DB: update items set status */
-export const setItemStatus: (itemId: string, status: ItemStatus) => Promise<Result<null>> = () =>
-  notImplemented("Changing the status");
-
-/** DB: delete from items (expenses are kept) */
-export const deleteItem: (itemId: string) => Promise<Result<null>> = () =>
-  notImplemented("Deleting from the plan");
+/** DB: versioned and idempotent itinerary mutations. */
+export async function writeItem(mutation: ItemMutation): Promise<Result<{ id: string }>> {
+  if (isDemoMode()) return notImplemented("Editing the plan");
+  const [{ createClient }, { writeSupabaseItem }] = await Promise.all([
+    import("../supabase/client"),
+    import("./sources/item-writes"),
+  ]);
+  return writeSupabaseItem(createClient(), mutation);
+}
 
 /** DB: insert into / delete from item_participants */
 export const setParticipation: (itemId: string, userId: MemberId, takingPart: boolean) => Promise<Result<null>> = () =>

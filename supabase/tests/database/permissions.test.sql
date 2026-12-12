@@ -31,9 +31,8 @@ select set_config('test.trip', id::text, true) from t;
 select is(
   (select role::text from public.trip_members where trip_id = test_get('trip')),
   'organizer', 'The creator becomes the organizer');
-with t as (insert into public.items (trip_id, title, status, estimated_cost_cents)
-  values (test_get('trip'), 'Alfama apartment', 'booked', 100000) returning id)
-select set_config('test.item', id::text, true) from t;
+select set_config('test.item', public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(),
+  p_item => '{"title":"Alfama apartment","type":"stay","status":"booked","estimatedCents":100000}')::text, true);
 select set_config('test.code', public.get_trip_invite_code(test_get('trip')), true);
 
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
@@ -113,13 +112,13 @@ select is((select count(*)::int from public.expense_shares where expense_id = te
   'The split is back to two people');
 
 -- ---------------------------------------------------------------- items vs money
-select lives_ok($$ delete from public.items where id = test_get('item') $$, 'A member can delete an item');
+select lives_ok($$ select public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(), test_get('item'), 1) $$, 'A member can delete an item');
 select is((select item_id from public.expenses where id = test_get('expense')), null::uuid,
   'Deleting an item keeps its expense, unlinked');
 
 -- ---------------------------------------------------------------- participants
-with t as (insert into public.items (trip_id, title) values (test_get('trip'), 'Free hike') returning id)
-select set_config('test.hike', id::text, true) from t;
+select set_config('test.hike', public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(),
+  p_item => '{"title":"Free hike","type":"activity"}')::text, true);
 select public.test_as('00000000-0000-0000-0000-0000000000d4');
 select lives_ok($$ insert into public.item_participants (item_id, user_id)
   values (test_get('hike'), auth.uid()) $$, 'A member can say they''re in');

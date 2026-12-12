@@ -89,6 +89,8 @@ export interface Item {
   /** Empty means everyone in the trip. */
   participantIds: MemberId[];
   createdBy: MemberId;
+  /** Current write revision. Demo items are read-only. */
+  revision?: number;
 }
 
 export interface TripExpense extends BudgetExpense {

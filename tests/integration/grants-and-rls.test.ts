@@ -111,9 +111,11 @@ describe("signed-in users", () => {
   });
 
   it("members see a trip's items and can add themselves to one; outsiders see nothing", async () => {
-    const item = await alex.client.from("items").insert({ trip_id: tripId, title: "Tram 28" }).select("id").single();
+    const item = await alex.client.rpc("write_itinerary_item", {
+      p_trip_id: tripId, p_actor_id: alex.id, p_request_id: crypto.randomUUID(), p_item: { title: "Tram 28", type: "transport" },
+    });
     expect(item.error).toBeNull();
-    itemId = item.data!.id;
+    itemId = item.data!;
 
     const seen = await bea.client.from("items").select("id").eq("trip_id", tripId);
     expect(seen.data).toEqual([{ id: itemId }]);

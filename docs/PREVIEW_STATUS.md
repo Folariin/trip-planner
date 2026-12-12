@@ -11,7 +11,7 @@ This page lists every MVP interface and its status, so nothing stubbed is mistak
 
 ## How a stubbed write behaves
 
-Every write in `src/lib/api/index.ts` except `saveMyName`, `createTrip`, and `joinTrip` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
+Every write in `src/lib/api/index.ts` except `saveMyName`, `createTrip`, `joinTrip`, and `writeItem` returns, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
 2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
@@ -80,10 +80,10 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `resetInviteCode` | `reset_invite_code()` | People (organizer only) | stay, refresh | 🟡 |
 | `setMemberRole` | `set_member_role()` | — | stay, refresh | ⬜ no screen |
 | `linkEmail` | Supabase Auth | People | stay, refresh | 🟡 |
-| `createItem` | insert `items` | — | → Plan | ⬜ no add/edit item form (US-07) |
-| `updateItem` | update `items` | — | stay, refresh | ⬜ (US-09) |
-| `setItemStatus` | update `items.status` | — | stay, refresh | ⬜ (US-20) |
-| `deleteItem` | delete `items` | — | stay, refresh | ⬜ (US-09) |
+| `writeItem` | `write_itinerary_item()` | Plan | Refresh after creating, editing, changing status or deleting | ✅ Supabase |
+
+
+
 | `setParticipation` | `item_participants` | Plan ("I'm in") | stay, refresh | 🟡 |
 | `createExpense` | `create_expense()` | Add a cost (equal split) | → Money | 🟡 custom split mode not built (US-11) |
 | `updateExpense` | `update_expense()` | — | stay, refresh | ⬜ (US-24) |

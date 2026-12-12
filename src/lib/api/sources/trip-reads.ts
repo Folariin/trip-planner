@@ -12,7 +12,7 @@ type ExpenseRow = Pick<Row<"expenses">, "id" | "trip_id" | "item_id" | "title" |
   expense_shares: Pick<Row<"expense_shares">, "user_id" | "share_cents">[];
 };
 type SettlementRow = Pick<Row<"settlements">, "id" | "trip_id" | "from_user" | "to_user" | "amount_cents" | "confirmed_at">;
-type ItemRow = Pick<Row<"items">, "id" | "trip_id" | "type" | "status" | "title" | "day" | "start_time" | "location" | "url" | "notes" | "estimated_cost_cents" | "created_by"> & {
+type ItemRow = Pick<Row<"items">, "id" | "trip_id" | "type" | "status" | "title" | "day" | "start_time" | "location" | "url" | "notes" | "estimated_cost_cents" | "created_by" | "revision"> & {
   item_participants: Pick<Row<"item_participants">, "user_id">[];
 };
 
@@ -85,7 +85,7 @@ export function mapItem(row: ItemRow): Item {
     id: row.id, tripId: row.trip_id, type: row.type, status: row.status, title: row.title,
     day: row.day, startTime: row.start_time?.slice(0, 5) ?? null, location: row.location,
     url: row.url, notes: row.notes, estimatedCents: row.estimated_cost_cents === null ? null : cents(row.estimated_cost_cents),
-    participantIds: row.item_participants.map(({ user_id }) => user_id), createdBy: row.created_by,
+    participantIds: row.item_participants.map(({ user_id }) => user_id), createdBy: row.created_by, revision: row.revision,
   };
 }
 
@@ -225,7 +225,7 @@ export function tripReads(client: SupabaseClient<Database>) {
       const [items, participants] = await Promise.all([
         readAll(
           (from, to) => client.from("items")
-            .select("id,trip_id,type,status,title,day,start_time,location,url,notes,estimated_cost_cents,created_by", { count: "exact" })
+            .select("id,trip_id,type,status,title,day,start_time,location,url,notes,estimated_cost_cents,created_by,revision", { count: "exact" })
             .eq("trip_id", id).order("day").order("start_time").order("id").range(from, to),
           (item) => item.id,
         ),
