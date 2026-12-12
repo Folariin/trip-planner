@@ -1,7 +1,7 @@
 # What's real and what isn't
 
 The app has two data sources (see [ARCHITECTURE.md](ARCHITECTURE.md#data-source-and-demo-mode)):
-- **Supabase** (the default). The foundations are in place: typed clients, session refresh, explicit API grants, and integration tests against a local stack. No read or write is connected yet, so Supabase mode shows "Not connected to the database yet", never sample data.
+- **Supabase** (the default). Identity works: anonymous sign-in at your first action, your name, and who you are on every page. Trips and invite links aren't connected yet. Their pages show "Not connected to the database yet", and the home page says trips are on their way. Neither ever shows sample data.
 - **Demo** (`NEXT_PUBLIC_DATA_SOURCE=demo` only). Sample trips from `src/lib/api/sample-data.ts`, with a banner. Saves nothing.
 
 This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
@@ -11,7 +11,7 @@ This page lists every MVP interface and its status, so nothing stubbed is mistak
 
 ## How a stubbed write behaves
 
-Every write in `src/lib/api/index.ts` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
+Every write in `src/lib/api/index.ts` except `saveMyName` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
 2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
@@ -22,11 +22,11 @@ Step 4 never runs in the preview, but it's defined and unit-tested for every wri
 
 ## Data reads
 
-In Supabase mode every read throws `NotConnectedError` until it's implemented. In demo mode every read returns sample data.
+In Supabase mode a read that isn't connected throws `NotConnectedError`, and the proxy keeps its pages behind `/setup` (see `SUPABASE_FEATURES` in `src/lib/api/status.ts`). In demo mode every read returns sample data.
 
 | Read | Database source | Demo mode | Supabase mode |
 | --- | --- | --- | --- |
-| `getCurrentUser()` | Supabase Auth + `profiles` | sample user Kim | ⬜ PR C |
+| `getCurrentUser()` | Supabase Auth + `profiles` | sample user Kim | ✅ null for a visitor |
 | `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ⬜ PR D |
 | `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ⬜ PR D |
 | `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ⬜ PR E |
@@ -35,6 +35,19 @@ In Supabase mode every read throws `NotConnectedError` until it's implemented. I
 | `listSettlements()` | `settlements` | sample data | ⬜ PR D (read-only) |
 | Live updates | Supabase Realtime | — | ⬜ not built |
 | Activity feed | `activity` | — | ⬜ not built (US-18) |
+
+## Identity (PR C)
+
+| Piece | Status |
+| --- | --- |
+| No account from just visiting (or from link previews) | ✅ integration-tested |
+| Anonymous sign-in at the first intentional action (saving your name; creating or joining a trip in PR D and E) | ✅ |
+| Your name: asked once, saved in `profiles`, changeable (tap your avatar) | ✅ |
+| Reload or reopen: still you while the session is valid; expired sessions are refreshed | ✅ integration-tested |
+| One account per device, even with double taps, overlapping actions or two tabs | ✅ unit- and integration-tested |
+| Auth unreachable: an error, never "signed out" and never a second account | ✅ unit- and integration-tested |
+| Only you can create or rename your profile; strangers can't read it | ✅ pgTAP-tested, and through the API |
+| Keeping your account on a new device (link an email, US-06) | ⬜ not built (#71) |
 
 ## Foundations (PR B)
 
@@ -54,6 +67,7 @@ In Supabase mode every read throws `NotConnectedError` until it's implemented. I
 
 | API function | Database function | Screen | Success behaviour (`effects.ts`) | Status |
 | --- | --- | --- | --- | --- |
+| `saveMyName` | Auth anonymous sign-in, then insert or update `profiles` | Home ("Add your name", or tap your avatar) | stay, refresh | ✅ Supabase · 🟡 demo |
 | `createTrip` | insert `trips` | New trip | → People tab to invite friends | 🟡 |
 | `updateTrip` | update `trips` | — | stay, refresh | ⬜ no screen (US-26) |
 | `deleteTrip` | delete `trips` | — | → My trips | ⬜ no screen (US-27) |

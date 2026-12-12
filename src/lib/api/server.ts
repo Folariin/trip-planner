@@ -5,7 +5,7 @@
  * There is no fallback: if Supabase is misconfigured or a read fails, the error propagates and
  * the page shows an error. Sample data appears only in explicit demo mode.
  *
- * Keep this module out of client components ("use client"): the Supabase reads will use the
+ * Keep this module out of client components ("use client"): the Supabase reads use the
  * cookie-based server client.
  */
 import { checkConfig, getDataSource, ConfigError } from "../config";
@@ -22,7 +22,7 @@ export function dataReads(): DataReads {
   return getDataSource() === "demo" ? demoReads : supabaseReads;
 }
 
-export { appDataStatus, type AppDataStatus } from "./status";
+export { appDataStatus, isConnected, type AppDataStatus, type Feature } from "./status";
 
 // Async, so a configuration problem is always a rejected promise, like any other failed read.
 export const getCurrentUser: DataReads["getCurrentUser"] = async () => dataReads().getCurrentUser();

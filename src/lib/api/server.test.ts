@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { sampleUser } from "./sample-data";
-import { NotConnectedError, appDataStatus, getCurrentUser, getTrip, listMyTrips } from "./server";
-import { appDataStatus as statusWith } from "./status";
+import { NotConnectedError, appDataStatus, getCurrentUser, getTrip, isConnected, listMyTrips } from "./server";
+import { featureForPath, isFeature } from "./status";
 
 const KEYS = [
   "NEXT_PUBLIC_DATA_SOURCE",
@@ -28,7 +28,6 @@ const SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supab
 describe("reads never fall back to sample data", () => {
   it("in Supabase mode, unbuilt reads fail instead of returning sample data", async () => {
     setEnv(SUPABASE);
-    await expect(getCurrentUser()).rejects.toBeInstanceOf(NotConnectedError);
     await expect(listMyTrips()).rejects.toBeInstanceOf(NotConnectedError);
     await expect(getTrip("lisbon")).rejects.toBeInstanceOf(NotConnectedError);
   });
@@ -59,15 +58,44 @@ describe("appDataStatus", () => {
     expect(appDataStatus()).toEqual({ state: "ready", dataSource: "demo" });
   });
 
-  it("is not-connected in Supabase mode until the Supabase reads exist", () => {
+  it("in Supabase mode, is ready only for connected features", () => {
     setEnv(SUPABASE);
-    expect(appDataStatus()).toEqual({ state: "not-connected" });
-    expect(statusWith(true)).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(appDataStatus("identity")).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(appDataStatus("trips")).toEqual({ state: "not-connected", feature: "trips" });
+    expect(appDataStatus("invitations")).toEqual({ state: "not-connected", feature: "invitations" });
+    expect(appDataStatus(null)).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(isConnected("identity")).toBe(true);
+    expect(isConnected("trips")).toBe(false);
+    // Flipping a feature on in a later PR is all it takes:
+    expect(appDataStatus("trips", { identity: true, trips: true, invitations: false })).toEqual({ state: "ready", dataSource: "supabase" });
+  });
+
+  it("in demo mode, every feature is available", () => {
+    setEnv({ NEXT_PUBLIC_DATA_SOURCE: "demo" });
+    expect(isConnected("trips")).toBe(true);
+    expect(isConnected("invitations")).toBe(true);
   });
 
   it("is misconfigured, with the problems, when settings are missing", () => {
     setEnv({});
-    const status = appDataStatus();
-    expect(status.state).toBe("misconfigured");
+    expect(appDataStatus().state).toBe("misconfigured");
+    expect(appDataStatus("identity").state).toBe("misconfigured");
+  });
+});
+
+describe("which feature a page belongs to", () => {
+  it("maps routes to features", () => {
+    expect(featureForPath("/")).toBe("identity");
+    expect(featureForPath("/trips/new")).toBe("trips");
+    expect(featureForPath("/trips/abc/plan")).toBe("trips");
+    expect(featureForPath("/join/lisbon-demo")).toBe("invitations");
+    expect(featureForPath("/setup")).toBeNull();
+    expect(featureForPath("/tripsy")).toBeNull();
+  });
+
+  it("accepts only known feature names (from the setup page's query)", () => {
+    expect(isFeature("trips")).toBe(true);
+    expect(isFeature("admin")).toBe(false);
+    expect(isFeature(["trips"])).toBe(false);
   });
 });

@@ -1,15 +1,41 @@
 import Link from "next/link";
-import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { YouButton } from "@/components/YouButton";
 import { isDemoMode, type TripSummary } from "@/lib/api";
 import { SAMPLE_INVITE_CODE } from "@/lib/api/sample-data";
-import { getCurrentUser, listMyTrips } from "@/lib/api/server";
+import { getCurrentUser, isConnected, listMyTrips } from "@/lib/api/server";
 import { formatDateRange, formatMoney, tripTiming } from "@/lib/format";
 
 export const dynamic = "force-dynamic"; // the countdown depends on today's date
 
 export default async function HomePage() {
-  const [me, trips] = await Promise.all([getCurrentUser(), listMyTrips()]);
+  // Trips aren't read from Supabase until they're connected (PR D). Until then this page says so,
+  // and never shows an empty or sample list in their place.
+  const tripsConnected = isConnected("trips");
+  const [me, trips] = await Promise.all([getCurrentUser(), tripsConnected ? listMyTrips() : null]);
+
+  return (
+    <main className="flex flex-1 flex-col gap-6 px-4 pb-8 pt-6">
+      <header className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-muted">{me ? `Hi ${me.displayName}` : "Hi there"}</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">My trips</h1>
+        </div>
+        <YouButton me={me} />
+      </header>
+
+      {trips ? (
+        <Trips trips={trips} />
+      ) : (
+        <EmptyState title="Trips are on their way">
+          Creating and joining trips isn’t connected to the database yet. {me ? "Your name is saved for when it is." : "You can add your name now."}
+        </EmptyState>
+      )}
+    </main>
+  );
+}
+
+function Trips({ trips }: { trips: TripSummary[] }) {
   const withTiming = trips.map((t) => ({ trip: t, timing: tripTiming(t.startDate, t.endDate) }));
   // Undated trips are still being planned, so they count as upcoming, after the dated ones.
   const upcoming = withTiming
@@ -20,15 +46,7 @@ export default async function HomePage() {
   const [next, ...later] = upcoming;
 
   return (
-    <main className="flex flex-1 flex-col gap-6 px-4 pb-8 pt-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium text-muted">Hi {me.displayName}</p>
-          <h1 className="font-display text-3xl font-bold tracking-tight">My trips</h1>
-        </div>
-        <Avatar id={me.id} name={me.displayName} size="lg" />
-      </header>
-
+    <>
       {next ? <NextTripCard trip={next} /> : (
         <EmptyState title="No trips yet">Start one, or open an invite link a friend sent you.</EmptyState>
       )}
@@ -50,7 +68,7 @@ export default async function HomePage() {
           </Link>
         )}
       </div>
-    </main>
+    </>
   );
 }
 

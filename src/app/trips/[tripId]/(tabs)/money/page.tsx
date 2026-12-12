@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
-import { getCurrentUser, getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
+import { requireCurrentUser } from "@/lib/api/require";
+import { getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
 import { computeBalances, settleUpWithPending, shareOf } from "@/lib/balances";
 import { computeBudget } from "@/lib/budget";
 import { formatMoney } from "@/lib/format";
@@ -11,7 +12,7 @@ import { PendingPayment, SettleCard, WaitingCard } from "./SettleActions";
 export default async function MoneyPage({ params }: { params: Promise<{ tripId: string }> }) {
   const { tripId } = await params;
   const [trip, items, expenses, settlements, me] = await Promise.all([
-    getTrip(tripId), listItems(tripId), listExpenses(tripId), listSettlements(tripId), getCurrentUser(),
+    getTrip(tripId), listItems(tripId), listExpenses(tripId), listSettlements(tripId), requireCurrentUser(),
   ]);
   if (!trip) notFound();
 

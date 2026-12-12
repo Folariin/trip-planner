@@ -7,7 +7,8 @@
 import type { CurrentUser, Item, Trip, TripExpense, TripPreview, TripSettlement, TripSummary } from "./types";
 
 export interface DataReads {
-  getCurrentUser(): Promise<CurrentUser>;
+  /** Who's signed in with a saved name; null for a visitor (or an account that hasn't saved a name yet). */
+  getCurrentUser(): Promise<CurrentUser | null>;
   listMyTrips(): Promise<TripSummary[]>;
   getTrip(tripId: string): Promise<Trip | null>;
   getTripPreview(inviteCode: string): Promise<TripPreview | null>;

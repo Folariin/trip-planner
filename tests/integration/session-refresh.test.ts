@@ -2,45 +2,11 @@
  * The proxy's session refresh (src/lib/supabase/proxy.ts) against the local stack's Auth:
  * an expired session in the request cookies comes back refreshed, with no-store headers.
  */
-import { createServerClient } from "@supabase/ssr";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { refreshSession } from "@/lib/supabase/proxy";
+import { expire, signedInCookies, type Jar } from "./cookies";
 import { localStack } from "./local-stack";
-
-type Jar = Map<string, string>;
-
-/** Signs in anonymously with @supabase/ssr itself, so the cookies are in the library's own format. */
-async function signedInCookies(): Promise<Jar> {
-  const { url, key } = localStack();
-  const jar: Jar = new Map();
-  const client = createServerClient(url, key, {
-    cookies: {
-      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
-      setAll: (cookies) => cookies.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
-    },
-  });
-  const { error } = await client.auth.signInAnonymously();
-  if (error) throw error;
-  return jar;
-}
-
-/** Rewrites the stored session so it looks expired, which makes the next request refresh it. */
-function expire(jar: Jar): Jar {
-  const name = [...jar.keys()].find((k) => /-auth-token(\.0)?$/.test(k));
-  if (!name) throw new Error("No auth cookie was set");
-  const base = name.replace(/\.0$/, "");
-  const chunks = [...jar.keys()].filter((k) => k === base || k.startsWith(`${base}.`)).sort();
-  const raw = chunks.map((k) => jar.get(k)!).join("");
-  const prefix = "base64-";
-  const encoded = raw.startsWith(prefix);
-  const session = JSON.parse(encoded ? Buffer.from(raw.slice(prefix.length), "base64url").toString("utf8") : raw);
-  session.expires_at = Math.floor(Date.now() / 1000) - 60;
-  const out: Jar = new Map([...jar].filter(([k]) => !chunks.includes(k)));
-  const json = JSON.stringify(session);
-  out.set(base, encoded ? prefix + Buffer.from(json, "utf8").toString("base64url") : json);
-  return out;
-}
 
 const cookieHeader = (jar: Jar) => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
 

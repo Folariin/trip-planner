@@ -1,4 +1,11 @@
-import type { AppDataStatus } from "@/lib/api/status";
+import Link from "next/link";
+import type { AppDataStatus, Feature } from "@/lib/api/status";
+
+const WHAT: Record<Feature, string> = {
+  identity: "Your profile isn’t",
+  trips: "Trips aren’t",
+  invitations: "Invite links aren’t",
+};
 
 /**
  * Shown instead of the app when it can't load data. It names the problem and never shows
@@ -24,9 +31,11 @@ export function SetupScreen({ status }: { status: Exclude<AppDataStatus, { state
         <>
           <h1 className="font-display text-2xl font-bold">Not connected to the database yet</h1>
           <p className="text-ink-soft">
-            This build reads from Supabase, but loading trips from the database isn’t built yet. It arrives in the next
-            releases.
+            {WHAT[status.feature]} connected to the database yet. That’s coming in a later release.
           </p>
+          <Link href="/" className="font-semibold text-brand underline-offset-2 hover:underline">
+            Go to the home page
+          </Link>
           <p className="text-sm text-muted">
             To try the app with sample data in the meantime, set <code>NEXT_PUBLIC_DATA_SOURCE=demo</code>. Sample data is
             never used unless that’s set.

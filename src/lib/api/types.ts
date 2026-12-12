@@ -137,7 +137,17 @@ export interface ExpenseInput {
 
 // ---------------------------------------------------------------- results
 
-export type ApiErrorCode = "not_implemented" | "not_found" | "forbidden" | "invalid";
+export type ApiErrorCode =
+  | "not_implemented"
+  | "not_found"
+  | "forbidden"
+  | "invalid"
+  /** Signing in failed, or the session is no longer valid. */
+  | "unauthenticated"
+  /** Too many attempts; try again later. */
+  | "rate_limited"
+  /** The server couldn't be reached, or failed. Nothing changed. */
+  | "unavailable";
 
 export interface ApiError {
   code: ApiErrorCode;
