@@ -13,6 +13,7 @@ create table private.item_requests (
   item_id uuid not null,
   primary key (actor_id, request_id)
 );
+create index item_requests_trip_id_idx on private.item_requests (trip_id);
 alter table private.item_requests enable row level security;
 
 create function public.write_itinerary_item(

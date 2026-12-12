@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { STATUS_LABEL } from "@/components/ui/StatusBadge";
 import type { Item, ItemInput } from "@/lib/api";
+import type { PendingItemRequest } from "@/lib/api/item-request";
+import { PendingItemChange } from "./PendingItemChange";
 import { checkItem, ITEM_STATUSES, ITEM_TYPES } from "@/lib/api/item-input";
 import { parseToCents } from "@/lib/money";
 
@@ -17,7 +19,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
   close: () => void;
   submit: (input: ItemInput | null) => void;
   busy: boolean;
-  pending: boolean;
+  pending: PendingItemRequest | null;
   failure: { message: string; conflict: boolean } | null;
   retry?: () => void;
   abandon: () => void;
@@ -65,7 +67,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
         <h2 id={titleId} className="font-display text-xl font-bold">
           {deleting ? "Delete itinerary item?" : item ? "Edit itinerary item" : "Add itinerary item"}
         </h2>
-        <fieldset disabled={busy || pending} className="flex min-w-0 flex-col gap-3">
+        <fieldset disabled={busy || !!pending} className="flex min-w-0 flex-col gap-3">
         {deleting ? (
           <p className="text-sm text-muted">Remove {latest?.title ?? item?.title} from the plan? Any linked expenses will stay in Money as standalone costs.</p>
         ) : (
@@ -105,16 +107,10 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
             {deleting ? "Use latest for deletion" : "Keep my draft against the latest version"}
           </button> : latest && <button type="button" onClick={reviewLatest} className="mt-2 min-h-11 font-semibold text-brand">Refresh latest item</button>}
         </section>}
-        {pending && <section className="rounded-xl border border-line p-3 text-sm">
-          <p role="status">{busy ? "Saving your itinerary change…" : "This change may already have been saved. Retry the same request to confirm it."}</p>
-          {!busy && <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={retry} className="min-h-11 font-semibold text-brand">Retry change</button>
-            <button type="button" onClick={abandon} className="min-h-11 font-semibold text-muted">Abandon retry</button>
-          </div>}
-        </section>}
+        {pending && <PendingItemChange pending={pending} busy={busy} retry={retry} abandon={abandon} />}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={close} disabled={busy} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Cancel</button>
-          <button type="submit" disabled={busy || pending || !!failure?.conflict} className={primary + " disabled:opacity-50"}>{busy ? "Saving…" : deleting ? "Delete item" : "Save item"}</button>
+          <button type="submit" disabled={busy || !!pending || !!failure?.conflict} className={primary + " disabled:opacity-50"}>{busy ? "Saving…" : deleting ? "Delete item" : "Save item"}</button>
         </div>
       </form>
     </dialog>

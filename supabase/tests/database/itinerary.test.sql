@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(18);
 
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000000a1');
 insert into public.profiles(id, display_name) values ('00000000-0000-0000-0000-0000000000a1', 'Organizer');
@@ -39,5 +39,10 @@ select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-0
 select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
  p_item=>jsonb_build_object('title',repeat('🍜',200),'type','food','estimatedCents',1.0,'url','https://example.com:65535/%20?a=b'))$$,
  'Code-point limit, numeric integral JSON and largest port are accepted');
+reset role;
+select has_index('private', 'item_requests', 'item_requests_trip_id_idx', 'Trip deletion can find receipts by trip ID');
+delete from public.trips where id = '10000000-0000-0000-0000-000000000001';
+select is((select count(*) from private.item_requests where trip_id = '10000000-0000-0000-0000-000000000001'),
+  0::bigint, 'Deleting the trip cascades to its request receipts');
 select * from finish();
 rollback;

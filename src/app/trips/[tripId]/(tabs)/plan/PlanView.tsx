@@ -10,9 +10,10 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useMutation } from "@/components/useMutation";
 import { setParticipation, writeItem, type Item, type ItemInput, type Trip, type TripExpense } from "@/lib/api";
 import { itineraryCalendar } from "@/lib/api/itinerary-calendar";
-import { attemptItemRequest } from "@/lib/api/item-request";
-import { safeItemUrl, type ItemMutation } from "@/lib/api/item-input";
+import { attemptItemRequest, itemRequestOperation, restorePendingItemRequest, type PendingItemRequest } from "@/lib/api/item-request";
+import { safeItemUrl } from "@/lib/api/item-input";
 import { ItemDialog } from "./ItemDialog";
+import { PendingItemChange } from "./PendingItemChange";
 import { onSuccess } from "@/lib/api/effects";
 import { shareOf, splitEvenly } from "@/lib/balances";
 import { dayParts, formatDay, formatMoney, formatTime } from "@/lib/format";
@@ -51,15 +52,10 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
     catch { return pendingFallback; }
   }, [storageKey, pendingFallback]);
   const saved = useSyncExternalStore(subscribe, snapshot, emptyPending);
-  const pending = useMemo(() => {
-    try {
-      const request = JSON.parse(saved) as ItemMutation;
-      return request.tripId === trip.id && request.actorId === meId ? request : null;
-    } catch { return null; }
-  }, [saved, trip.id, meId]);
+  const pending = useMemo(() => restorePendingItemRequest(saved, trip.id, meId), [saved, trip.id, meId]);
 
-  function keepPending(request: ItemMutation | null) {
-    const value = request ? JSON.stringify(request) : "";
+  function keepPending(change: PendingItemRequest | null) {
+    const value = change ? JSON.stringify(change) : "";
     setPendingFallback(value);
     try {
       if (value) sessionStorage.setItem(storageKey, value);
@@ -70,19 +66,20 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
     window.dispatchEvent(new Event(PENDING_EVENT));
   }
 
-  function send(request: ItemMutation, retry: boolean) {
+  function send(change: PendingItemRequest, retry: boolean) {
+    const { request } = change;
     void run(async () => {
       setFailure(null);
-      const result = await attemptItemRequest(request, retry, writeItem, keepPending);
+      const result = await attemptItemRequest(request, retry, writeItem, (value) => keepPending(value ? change : null));
       if (result.ok) {
         if (request.item) setSelected(request.item.day || UNSCHEDULED);
         setEditor(null);
       } else {
         setFailure({ message: result.error.message, conflict: !retry && result.error.code === "conflict" });
-        if (result.error.code === "conflict") router.refresh();
+        if (result.error.code === "conflict" || (retry && result.error.code === "forbidden")) router.refresh();
       }
       return result;
-    }, () => onSuccess.writeItem(request.itemId ? request.item ? "update" : "delete" : "create"));
+    }, () => onSuccess.writeItem(itemRequestOperation(request)));
   }
 
   function openEditor(item?: Item, deleting = false) {
@@ -99,11 +96,14 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   function submit(input: ItemInput | null) {
     const base = { tripId: trip.id, actorId: meId, requestId: crypto.randomUUID() };
     const item = editor?.item;
-    if (pending || failure?.conflict) return;
-    if (item && editor?.revision !== undefined) send({ ...base, itemId: item.id, revision: editor.revision, item: input }, false);
-    else if (!item && input) send({ ...base, item: input }, false);
+    if (!canManage || pending || failure?.conflict) return;
+    if (item && editor?.revision !== undefined) {
+      const title = input?.title ?? latest?.title ?? item.title;
+      send({ request: { ...base, itemId: item.id, revision: editor.revision, item: input }, title }, false);
+    } else if (!item && input) send({ request: { ...base, item: input } }, false);
   }
   const latest = editor?.item ? items.find((item) => item.id === editor.item?.id) : undefined;
+  const retryPending = pending && canManage ? () => send(pending, true) : undefined;
   const [mineOnly, setMineOnly] = useState(false);
   const [hideIdeas, setHideIdeas] = useState(false);
 
@@ -278,23 +278,15 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
         </ol>
       )}
 
-      {canManage && pending && !editor && (
-        <section aria-label="Pending itinerary change" className="rounded-xl border border-line p-3 text-sm">
-          <p role="status">{busy ? "Saving your itinerary change…" : "This change may already have been saved. Retry the same request to confirm it."}</p>
-          {!busy && <div className="mt-2 flex flex-wrap gap-3">
-            <button type="button" onClick={() => send(pending, true)} className="min-h-10 font-semibold text-brand">Retry change</button>
-            <button type="button" onClick={abandon} className="min-h-10 font-semibold text-muted">Abandon retry</button>
-          </div>}
-        </section>
-      )}
+      {pending && !editor && <PendingItemChange pending={pending} busy={busy} retry={retryPending} abandon={abandon} />}
       {canManage && <button type="button" disabled={busy || !!pending} onClick={() => openEditor()}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand disabled:opacity-50">
         <Icon name="plus" size={18} /> Add item
       </button>}
-      {editor && <ItemDialog item={editor.item} currency={trip.currency} deleting={editor.deleting}
+      {editor && (canManage || pending) && <ItemDialog item={editor.item} currency={trip.currency} deleting={editor.deleting}
         day={selected === UNSCHEDULED ? undefined : selected} close={() => setEditor(null)} submit={submit}
-        busy={busy} pending={!!pending} failure={failure}
-        retry={pending ? () => send(pending, true) : undefined} abandon={abandon}
+        busy={busy} pending={pending} failure={failure}
+        retry={retryPending} abandon={abandon}
         latest={latest} reviewLatest={() => router.refresh()}
         useLatest={latest?.revision !== undefined && latest.revision !== editor.revision ? () => {
           setEditor({ ...editor, revision: latest.revision });
