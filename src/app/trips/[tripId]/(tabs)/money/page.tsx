@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { isDemoMode } from "@/lib/api";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
+import { getTrip, isConnected, listExpenses, listItems, listSettlements } from "@/lib/api/server";
 import { computeBalances, settleUpWithPending, shareOf } from "@/lib/balances";
 import { computeBudget } from "@/lib/budget";
 import { formatMoney } from "@/lib/format";
@@ -17,6 +16,8 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
   ]);
   if (!trip) notFound();
 
+  const canSettle = isConnected("settlements");
+  const canAddCost = isConnected("expenses");
   const cur = trip.currency;
   const name = (id: string) => (id === me.id ? "You" : trip.members.find((m) => m.id === id)?.displayName ?? "Someone");
   const activeIds = trip.members.filter((m) => m.status === "active").map((m) => m.id);
@@ -44,7 +45,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
             toName={name(p.to)}
             amountCents={p.amountCents}
             amountLabel={formatMoney(p.amountCents, cur)}
-            canRecord={isDemoMode()}
+            canRecord={canSettle}
           />
         ))
       ) : mySentPending.length > 0 ? (
@@ -140,8 +141,8 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
               settlementId={s.id}
               otherName={name(s.from === me.id ? s.to : s.from)}
               label={`${name(s.from)} paid ${name(s.to)} ${formatMoney(s.amountCents, cur)}`}
-              canConfirm={isDemoMode() && s.to === me.id}
-              canCancel={isDemoMode() && (s.from === me.id || s.to === me.id)}
+              canConfirm={canSettle && s.to === me.id}
+              canCancel={canSettle && (s.from === me.id || s.to === me.id)}
             />
           ))}
         </section>
@@ -150,7 +151,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
       <section aria-labelledby="costs-heading" className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h2 id="costs-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Costs ({expenses.length})</h2>
-          {isDemoMode() && <Link href={`/trips/${trip.id}/add-cost`} className="flex h-10 items-center gap-1 text-sm font-semibold text-brand">
+          {canAddCost && <Link href={`/trips/${trip.id}/add-cost`} className="flex h-10 items-center gap-1 text-sm font-semibold text-brand">
             <Icon name="plus" size={16} /> Add a cost
           </Link>}
         </div>

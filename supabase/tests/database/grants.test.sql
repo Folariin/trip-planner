@@ -99,7 +99,7 @@ select 'authenticated', f from unnest(array[
   'private.item_trip(uuid)',
   -- the default for trips.invite_code, evaluated as the caller (returns a random code, reads nothing)
   'new_invite_code()',
-  'create_trip(uuid,text,text,text,date,date)',
+  'create_trip(uuid,text,text,text,date,date,uuid)',
   -- called by the app
   'get_trip_preview(text)',
   'join_trip(text,text)',

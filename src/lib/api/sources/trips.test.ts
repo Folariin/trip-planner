@@ -6,12 +6,11 @@ import { createSupabaseTrip } from "./trip-writes";
 
 const tripId = "00000000-0000-0000-0000-000000000001";
 const input = { name: " Porto ", currency: "EUR" };
-const auth = () => ({
-  ensureSignedIn: vi.fn().mockResolvedValue({ ok: true, data: { user: { id: "a" }, isNew: false } }),
-});
+const user = { id: "00000000-0000-0000-0000-000000000002", displayName: "Organizer", hasEmail: false };
+const readUser = () => vi.fn().mockResolvedValue(user);
 
 function writeClient(payload: unknown, status: number) {
-  const fetch = vi.fn(async () => Response.json(payload, { status }));
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(payload, { status }));
   return { client: createClient<Database>("http://localhost:54321", "test", { global: { fetch } }), fetch };
 }
 
@@ -38,10 +37,10 @@ it("keeps free vs unknown, zero shares, and pending settlement data", () => {
 
 it("validates before auth or the insert", async () => {
   const { client, fetch } = writeClient(tripId, 200);
-  const identity = auth();
-  await expect(createSupabaseTrip(client, identity, { ...input, name: " " }, tripId))
+  const identity = readUser();
+  await expect(createSupabaseTrip(client, { ...input, name: " " }, tripId, { readUser: identity }))
     .resolves.toMatchObject({ ok: false, error: { code: "invalid" } });
-  expect(identity.ensureSignedIn).not.toHaveBeenCalled();
+  expect(identity).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -49,7 +48,7 @@ it.each([[409, "PT409", "conflict"], [412, "PT412", "profile_required"], [400, "
   "maps database or gateway response %s to a safe error",
   async (status, dbCode, code) => {
     const { client } = writeClient({ code: dbCode, message: "private DB detail" }, status);
-    const result = await createSupabaseTrip(client, auth(), input, tripId);
+    const result = await createSupabaseTrip(client, input, tripId, { readUser: readUser() });
     expect(result).toMatchObject({ ok: false, error: { code } });
     expect(JSON.stringify(result)).not.toContain("private DB detail");
   },
@@ -57,10 +56,11 @@ it.each([[409, "PT409", "conflict"], [412, "PT412", "profile_required"], [400, "
 
 it("treats an ambiguous reply as unknown and uses the same ID on a retry", async () => {
   const failed = writeClient({ message: "upstream failure" }, 502);
-  await expect(createSupabaseTrip(failed.client, auth(), input, tripId)).rejects.toThrow(/outcome is unknown/);
+  await expect(createSupabaseTrip(failed.client, input, tripId, { readUser: readUser() })).rejects.toThrow(/outcome is unknown/);
   const recovered = writeClient(tripId, 200);
-  await expect(createSupabaseTrip(recovered.client, auth(), input, tripId)).resolves.toEqual({ ok: true, data: { id: tripId } });
-  expect(recovered.fetch.mock.calls).toEqual(failed.fetch.mock.calls);
+  await expect(createSupabaseTrip(recovered.client, input, tripId, { readUser: readUser() })).resolves.toEqual({ ok: true, data: { id: tripId } });
+  expect(recovered.fetch.mock.calls.map(([, request]) => request?.body))
+    .toEqual(failed.fetch.mock.calls.map(([, request]) => request?.body));
 });
 
 it("continues even if the API serves less than the requested page size", async () => {
@@ -80,4 +80,44 @@ it.each([
     .mockResolvedValueOnce({ data: ["a", "b"], count: 3, error: null })
     .mockResolvedValueOnce(later);
   await expect(readAll<string>(page, (row) => row)).rejects.toThrow(/Trip data/);
+});
+
+it("does not persist an unsent draft when a profile is missing or unreachable", async () => {
+  const { client, fetch } = writeClient(tripId, 200);
+  const onAttempt = vi.fn();
+  await expect(createSupabaseTrip(client, input, tripId, { onAttempt, readUser: async () => null }))
+    .resolves.toMatchObject({ ok: false, error: { code: "profile_required" } });
+  await expect(createSupabaseTrip(client, input, tripId, { onAttempt, readUser: async () => { throw new Error("offline"); } }))
+    .resolves.toMatchObject({ ok: false, error: { code: "unavailable" } });
+  expect(onAttempt).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("records the submitted payload and owner before sending the RPC", async () => {
+  const { client, fetch } = writeClient({}, 502);
+  const onAttempt = vi.fn(() => expect(fetch).not.toHaveBeenCalled());
+  await expect(createSupabaseTrip(client, { ...input, destination: "  Porto " }, tripId, {
+    onAttempt, readUser: readUser(),
+  })).rejects.toThrow(/outcome is unknown/);
+  expect(onAttempt).toHaveBeenCalledExactlyOnceWith({
+    id: tripId, ownerId: user.id, draft: expect.objectContaining({ name: "Porto", destination: "Porto" }),
+  });
+});
+
+it("keeps a pending request during session loss, a switched profile, or an outage", async () => {
+  const { client, fetch } = writeClient(tripId, 200);
+  const onAttempt = vi.fn();
+  for (const identity of [null, { ...user, id: tripId }]) {
+    await expect(createSupabaseTrip(client, input, tripId, {
+      ownerId: user.id, onAttempt, readUser: async () => identity,
+    })).resolves.toMatchObject({ ok: false, error: { code: "recovery_session_required" } });
+  }
+  await expect(createSupabaseTrip(client, input, tripId, {
+    ownerId: null, onAttempt, readUser: readUser(),
+  })).resolves.toMatchObject({ ok: false, error: { code: "recovery_session_required" } });
+  await expect(createSupabaseTrip(client, input, tripId, {
+    ownerId: user.id, onAttempt, readUser: async () => { throw new Error("offline"); },
+  })).resolves.toMatchObject({ ok: false, error: { code: "unavailable" } });
+  expect(onAttempt).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });

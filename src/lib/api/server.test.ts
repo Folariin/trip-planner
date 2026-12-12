@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { sampleUser } from "./sample-data";
 import { NotConnectedError, appDataStatus, getCurrentUser, getTrip, getTripPreview, isConnected, listMyTrips } from "./server";
-import { featureForPath, isFeature } from "./status";
+import { featureForPath, isFeature, SUPABASE_FEATURES } from "./status";
 
 const KEYS = [
   "NEXT_PUBLIC_DATA_SOURCE",
@@ -65,13 +65,15 @@ describe("appDataStatus", () => {
     expect(appDataStatus(null)).toEqual({ state: "ready", dataSource: "supabase" });
     expect(isConnected("identity")).toBe(true);
     expect(isConnected("trips")).toBe(true);
-    expect(appDataStatus("invitations", { identity: true, trips: true, invitations: true })).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(appDataStatus("invitations", { ...SUPABASE_FEATURES, invitations: true })).toEqual({ state: "ready", dataSource: "supabase" });
   });
 
   it("in demo mode, every feature is available", () => {
     setEnv({ NEXT_PUBLIC_DATA_SOURCE: "demo" });
     expect(isConnected("trips")).toBe(true);
     expect(isConnected("invitations")).toBe(true);
+    expect(isConnected("expenses")).toBe(true);
+    expect(isConnected("catchUp")).toBe(true);
   });
 
   it("is misconfigured, with the problems, when settings are missing", () => {

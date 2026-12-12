@@ -1,12 +1,10 @@
 import { notFound } from "next/navigation";
-import { isDemoMode } from "@/lib/api";
 import { requireCurrentUser } from "@/lib/api/require";
 import { getTrip, listExpenses, listItems } from "@/lib/api/server";
 import { planCatchUp } from "@/lib/catchUp";
 import { CatchUpFlow, type CatchUpCost } from "./CatchUpFlow";
 
 export default async function CatchUpPage({ params }: { params: Promise<{ tripId: string }> }) {
-  if (!isDemoMode()) notFound();
   const { tripId } = await params;
   const [trip, items, expenses, me] = await Promise.all([getTrip(tripId), listItems(tripId), listExpenses(tripId), requireCurrentUser()]);
   if (!trip) notFound();

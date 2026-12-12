@@ -1,8 +1,9 @@
-import { isTripId, validateTrip } from "./trip-input";
+import { isTripId } from "./trip-input";
 import type { NewTrip } from "./types";
 
 export interface TripCreationRequest {
   id: string;
+  ownerId: string | null;
   draft: NewTrip;
 }
 
@@ -11,9 +12,8 @@ const CHANGE_EVENT = "trip-planner:trip-request-changed";
 let memory: string | null = null;
 let storageUnavailable = false;
 
-export function encodeTripRequest({ id, draft }: TripCreationRequest): string {
-  // Keep the shape used in the original preview of PR D so existing requests can recover.
-  return JSON.stringify({ id, payload: JSON.stringify(draft) });
+export function encodeTripRequest({ id, ownerId, draft }: TripCreationRequest): string {
+  return JSON.stringify({ id, ownerId, payload: JSON.stringify(draft) });
 }
 
 function isDraft(value: unknown): value is NewTrip {
@@ -30,9 +30,8 @@ export function decodeTripRequest(raw: string | null): TripCreationRequest | nul
     if (typeof saved?.id !== "string" || !isTripId(saved.id) || typeof saved.payload !== "string") return null;
     const draft: unknown = JSON.parse(saved.payload);
     if (!isDraft(draft)) return null;
-    const checked = validateTrip(draft);
-    if (checked.nameError || checked.dateError || checked.currencyError) return null;
-    return { id: saved.id, draft };
+    const ownerId = typeof saved.ownerId === "string" && isTripId(saved.ownerId) ? saved.ownerId : null;
+    return { id: saved.id, ownerId, draft };
   } catch {
     return null;
   }

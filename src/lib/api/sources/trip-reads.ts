@@ -20,6 +20,7 @@ const tripFields = "id,name,destination,start_date,end_date,currency";
 const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at";
 const settlementFields = "id,trip_id,from_user,to_user,amount_cents,confirmed_at";
 const PAGE_SIZE = 200;
+const TRIP_READ_CONCURRENCY = 4;
 
 function requireRead<T>(result: { data: T; error: unknown }): T {
   if (result.error) throw new Error("Trip data could not be loaded");
@@ -167,8 +168,7 @@ export function tripReads(client: SupabaseClient<Database>) {
           .eq("user_id", me.id).order("trip_id").range(from, to),
         ({ trips }) => trips.id,
       );
-      const summaries: TripSummary[] = [];
-      for (const { status, trips: trip } of rows) {
+      async function summarize({ status, trips: trip }: (typeof rows)[number]): Promise<TripSummary> {
         const [members, expenses, settlements] = await Promise.all([
           membersFor(trip.id), expensesFor(trip.id), settlementsFor(trip.id),
         ]);
@@ -179,12 +179,17 @@ export function tripReads(client: SupabaseClient<Database>) {
         );
         const mine = balances.find((balance) => balance.memberId === me.id);
         if (!mine) throw new Error("Trip membership changed while loading. Please retry.");
-        summaries.push({
+        return {
           ...tripDetails(trip),
           memberCount: members.filter((member) => member.status === "active").length,
           myNetCents: cents(mine.netCents),
           myStatus: status,
-        });
+        };
+      }
+      const summaries: TripSummary[] = [];
+      for (let start = 0; start < rows.length; start += TRIP_READ_CONCURRENCY) {
+        const batch = rows.slice(start, start + TRIP_READ_CONCURRENCY);
+        summaries.push(...await Promise.all(batch.map(summarize)));
       }
       return summaries;
     },

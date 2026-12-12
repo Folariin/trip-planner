@@ -5,6 +5,7 @@ import {
 
 const request = {
   id: "00000000-0000-0000-0000-000000000001",
+  ownerId: "00000000-0000-0000-0000-000000000002",
   draft: { name: "Porto", destination: "Portugal", currency: "EUR", startDate: "2027-04-05", endDate: "2027-04-07" },
 };
 
@@ -30,15 +31,20 @@ it("restores the submitted payload and ID without replacing them", () => {
   saveTripRequest(null);
   expect(decodeTripRequest(tripRequestSnapshot())).toBeNull();
   expect(notify).toHaveBeenCalledTimes(2);
+  const next = { ...request, id: "00000000-0000-0000-0000-000000000003", draft: { ...request.draft, name: "New trip" } };
+  saveTripRequest(next);
+  expect(decodeTripRequest(tripRequestSnapshot())).toEqual(next);
+  expect(decodeTripRequest(tripRequestSnapshot())?.id).not.toBe(request.id);
+  saveTripRequest(null);
   unsubscribe();
 });
 
 it("accepts the original storage format and ignores invalid entries", () => {
   expect(decodeTripRequest(JSON.stringify({ id: request.id, payload: JSON.stringify(request.draft) })))
-    .toEqual(request);
+    .toEqual({ ...request, ownerId: null });
   expect(decodeTripRequest(encodeTripRequest({ ...request, id: "invalid" }))).toBeNull();
   expect(decodeTripRequest('{"id":"00000000-0000-0000-0000-000000000001","payload":"false"}')).toBeNull();
-  expect(decodeTripRequest(encodeTripRequest({ ...request, draft: { ...request.draft, currency: "JPY" } })))
-    .toBeNull();
+  const legacyPayload = { ...request, draft: { ...request.draft, destination: "A".repeat(121) } };
+  expect(decodeTripRequest(encodeTripRequest(legacyPayload))).toEqual(legacyPayload);
   expect(decodeTripRequest("{corrupt")).toBeNull();
 });

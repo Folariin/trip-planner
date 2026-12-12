@@ -5,6 +5,7 @@
  * - Identity and trip creation work in Supabase mode. Other writes remain explicit stubs.
  */
 import { isDemoMode } from "../config";
+import type { TripCreationOptions } from "./sources/trip-writes";
 import type { CurrentUser, ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
 
 export * from "./types";
@@ -38,14 +39,17 @@ export async function saveMyName(displayName: string): Promise<Result<CurrentUse
 // ------------------------------------------------------------------ trips and members
 
 /** DB: create_trip() inserts once for the draft ID. */
-export async function createTrip(input: NewTrip, requestId: string): Promise<Result<{ id: string }>> {
+export async function createTrip(
+  input: NewTrip,
+  requestId: string,
+  options: Omit<TripCreationOptions, "readUser"> = {},
+): Promise<Result<{ id: string }>> {
   if (isDemoMode()) return notImplemented("Creating a trip");
-  const [{ createClient }, { browserIdentity }, { createSupabaseTrip }] = await Promise.all([
+  const [{ createClient }, { createSupabaseTrip }] = await Promise.all([
     import("../supabase/client"),
-    import("../auth/browser"),
     import("./sources/trip-writes"),
   ]);
-  return createSupabaseTrip(createClient(), browserIdentity(), input, requestId);
+  return createSupabaseTrip(createClient(), input, requestId, options);
 }
 
 /** DB: update trips */

@@ -185,14 +185,14 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "created_at": string,"created_by": string,"creation_request_hash": string | null,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"start_date": string | null,"updated_at": string
+                    "created_at": string,"created_by": string,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"start_date": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"creation_request_hash"?: string | null,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"start_date"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"creation_request_hash"?: string | null,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"start_date"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -216,7 +216,7 @@ isOneToOne: false
 { Args: { "p_amount_cents": number,"p_item_id"?: string,"p_paid_by": string,"p_shares": Json,"p_split_type"?: Database["public"]['Enums']["split_type"],"p_title": string,"p_trip_id": string }; Returns: string
                            },
 "create_trip":
-{ Args: { "p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_name": string,"p_start_date"?: string,"p_trip_id": string }; Returns: string
+{ Args: { "p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_expected_creator"?: string,"p_name": string,"p_start_date"?: string,"p_trip_id": string }; Returns: string
                            },
 "delete_expense":
 { Args: { "p_expense_id": string }; Returns: undefined

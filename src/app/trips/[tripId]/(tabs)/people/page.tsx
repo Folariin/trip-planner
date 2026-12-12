@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { requireCurrentUser } from "@/lib/api/require";
-import { isDemoMode } from "@/lib/api";
 import { getTrip, isConnected } from "@/lib/api/server";
 import { InviteCard, LeaveTrip, LinkEmail } from "./PeopleActions";
 
@@ -22,6 +21,7 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
           tripId={trip.id}
           inviteCode={trip.inviteCode}
           isOrganizer={myRole === "organizer"}
+          canManage={isConnected("inviteManagement")}
           organizerName={organizers[0]?.displayName ?? "the organizer"}
         />
       ) : (
@@ -53,9 +53,9 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
         )}
       </section>
 
-      {isDemoMode() && !me.hasEmail && <LinkEmail />}
+      {isConnected("emailLinking") && !me.hasEmail && <LinkEmail />}
 
-      {isDemoMode() && <LeaveTrip tripId={trip.id} isOnlyOrganizer={myRole === "organizer" && organizers.length === 1} />}
+      {isConnected("leaving") && <LeaveTrip tripId={trip.id} isOnlyOrganizer={myRole === "organizer" && organizers.length === 1} />}
     </>
   );
 }

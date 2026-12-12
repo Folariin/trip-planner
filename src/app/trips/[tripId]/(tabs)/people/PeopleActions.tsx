@@ -11,11 +11,13 @@ export function InviteCard({
   tripId,
   inviteCode,
   isOrganizer,
+  canManage,
   organizerName,
 }: {
   tripId: string;
   inviteCode: string;
   isOrganizer: boolean;
+  canManage: boolean;
   organizerName: string;
 }) {
   const { show } = useToast();
@@ -38,7 +40,7 @@ export function InviteCard({
       <button type="button" onClick={copy} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-brand">
         <Icon name="link" size={18} /> Copy invite link
       </button>
-      {isOrganizer ? (
+      {canManage && (isOrganizer ? (
         <button
           type="button"
           disabled={busy}
@@ -49,7 +51,7 @@ export function InviteCard({
         </button>
       ) : (
         <p className="text-xs text-brand-tint">If the link gets shared too widely, ask {organizerName} to reset it.</p>
-      )}
+      ))}
     </section>
   );
 }

@@ -29,6 +29,8 @@ describe("proxy", () => {
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/plan")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/new")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/join/abc")))).toBe("http://localhost:3000/setup?feature=invitations");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/add-cost")))).toBe("http://localhost:3000/setup?feature=expenses");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/catch-up")))).toBe("http://localhost:3000/setup?feature=catchUp");
   });
 
   it("lets the home page through in Supabase mode (identity is connected), without signing anyone in", async () => {

@@ -7,14 +7,21 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useMutation } from "@/components/useMutation";
-import { isDemoMode, setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
+import { setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
 import { shareOf, splitEvenly } from "@/lib/balances";
 import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
 
 const IDEAS = "ideas";
 
-export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: Item[]; expenses: TripExpense[]; meId: string }) {
+export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost }: {
+  trip: Trip;
+  items: Item[];
+  expenses: TripExpense[];
+  meId: string;
+  canParticipate: boolean;
+  canAddCost: boolean;
+}) {
   const { run, busy } = useMutation();
   const days = useMemo(() => daysBetween(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
   const [selected, setSelected] = useState<string>(days[0] ?? IDEAS);
@@ -143,8 +150,8 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                     />
                   </div>
 
-                  {isDemoMode() && <div className="flex gap-2">
-                    {item.participantIds.length > 0 && (
+                  {(canParticipate || canAddCost) && <div className="flex gap-2">
+                    {canParticipate && item.participantIds.length > 0 && (
                       <button
                         type="button"
                         onClick={() => toggleIn(item, !amIn)}
@@ -154,7 +161,7 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                         {amIn ? "You’re in · Leave" : "I’m in"}
                       </button>
                     )}
-                    {linked.length === 0 && (
+                    {canAddCost && linked.length === 0 && (
                       <Link
                         href={`/trips/${trip.id}/add-cost?item=${item.id}`}
                         className="flex h-10 items-center rounded-xl border border-line px-3.5 text-sm font-semibold"
@@ -170,7 +177,7 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
         </ol>
       )}
 
-      {isDemoMode() && <Link
+      {canAddCost && <Link
         href={`/trips/${trip.id}/add-cost`}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand"
       >

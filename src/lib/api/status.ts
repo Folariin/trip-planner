@@ -7,21 +7,34 @@
  */
 import { checkConfig } from "../config";
 
-export type Feature = "identity" | "trips" | "invitations";
+export const FEATURES = [
+  "identity", "trips", "invitations", "inviteManagement", "expenses",
+  "settlements", "participation", "leaving", "emailLinking", "catchUp",
+] as const;
+
+export type Feature = (typeof FEATURES)[number];
 
 /** Which features read from Supabase so far. Flip one to true in the PR that connects it. */
 export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   identity: true, // PR C: anonymous sign-in, your name, getCurrentUser
   trips: true, // PR D: create trip, My trips, trip pages (read-only plan and money)
   invitations: false, // PR E: invite link preview and joining
+  inviteManagement: false,
+  expenses: false,
+  settlements: false,
+  participation: false,
+  leaving: false,
+  emailLinking: false,
+  catchUp: false,
 };
 
-export const FEATURES: readonly Feature[] = ["identity", "trips", "invitations"];
-export const isFeature = (value: unknown): value is Feature => FEATURES.includes(value as Feature);
+export const isFeature = (value: unknown): value is Feature => FEATURES.some((feature) => feature === value);
 
 /** The feature a page belongs to. Null for pages that read nothing (/setup, not-found). */
 export function featureForPath(pathname: string): Feature | null {
   if (pathname === "/") return "identity";
+  if (/^\/trips\/[^/]+\/add-cost\/?$/.test(pathname)) return "expenses";
+  if (/^\/trips\/[^/]+\/catch-up\/?$/.test(pathname)) return "catchUp";
   if (pathname === "/trips" || pathname.startsWith("/trips/")) return "trips";
   if (pathname === "/join" || pathname.startsWith("/join/")) return "invitations";
   return null;

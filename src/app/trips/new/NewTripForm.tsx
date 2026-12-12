@@ -14,7 +14,10 @@ import { onSuccess } from "@/lib/api/effects";
 
 const field = "h-12 w-full rounded-2xl border-2 border-line bg-surface px-4 text-base outline-none focus:border-brand";
 
-export function NewTripForm({ hasProfile, defaultCurrency }: { hasProfile: boolean; defaultCurrency: string }) {
+export function NewTripForm({ profileStatus, defaultCurrency }: {
+  profileStatus: "known" | "missing" | "unavailable";
+  defaultCurrency: string;
+}) {
   const { run, busy: saving } = useMutation();
   const [name, setName] = useState("");
   const [destination, setDestination] = useState("");
@@ -24,36 +27,44 @@ export function NewTripForm({ hasProfile, defaultCurrency }: { hasProfile: boole
   const [touched, setTouched] = useState(false);
   const [askingName, setAskingName] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
-  const [canEdit, setCanEdit] = useState(false);
+  const [confirmingAbandon, setConfirmingAbandon] = useState(false);
+  const [recoveryNote, setRecoveryNote] = useState<string | null>(null);
   const created = useRef(false);
   const rawRequest = useSyncExternalStore(subscribeToTripRequest, tripRequestSnapshot, emptyTripRequestSnapshot);
   const pending = isDemoMode() ? null : decodeTripRequest(rawRequest);
-  const { input, nameError, dateError, currencyError } = validateTrip({ name, destination, startDate, endDate, currency });
+  const { input, nameError, dateError, destinationError, currencyError } = validateTrip({ name, destination, startDate, endDate, currency });
 
-  async function submit(request: TripCreationRequest) {
+  async function submit(draft: NewTrip, saved?: TripCreationRequest) {
+    setRecoveryNote(null);
     await run(async () => {
-      const result = await createTrip(request.draft, request.id);
+      const result = await createTrip(draft, saved?.id ?? crypto.randomUUID(), {
+        ownerId: saved?.ownerId,
+        onAttempt: saveTripRequest,
+      });
       if (result.ok) {
         created.current = true;
         saveTripRequest(null);
-      } else if (result.error.code === "profile_required") {
+      } else if (!saved && result.error.code === "profile_required") {
+        saveTripRequest(null);
         setAskingName(true);
-      } else {
-        // These refusals are conclusive. Auth failures and ambiguous transport errors
-        // leave the request intact so following a reload cannot submit a different ID.
-        setCanEdit(result.error.code === "conflict" || result.error.code === "invalid");
+      } else if (!saved && result.error.code === "invalid") {
+        saveTripRequest(null);
+      } else if (saved || decodeTripRequest(tripRequestSnapshot())) {
+        setRecoveryNote(result.error.message);
       }
       return result;
     }, onSuccess.createTrip);
   }
 
-  function editDraft(draft: NewTrip) {
-    setName(draft.name);
-    setDestination(draft.destination ?? "");
-    setStartDate(draft.startDate ?? "");
-    setEndDate(draft.endDate ?? "");
-    setCurrency(draft.currency);
-    setCanEdit(false);
+  function abandonRequest() {
+    setName("");
+    setDestination("");
+    setStartDate("");
+    setEndDate("");
+    setCurrency(defaultCurrency);
+    setTouched(false);
+    setConfirmingAbandon(false);
+    setRecoveryNote(null);
     saveTripRequest(null);
   }
 
@@ -62,21 +73,20 @@ export function NewTripForm({ hasProfile, defaultCurrency }: { hasProfile: boole
     if (saving || askingName || created.current) return;
     const saved = isDemoMode() ? null : decodeTripRequest(tripRequestSnapshot());
     setTouched(true);
-    if (!saved && (nameError || dateError || currencyError)) return;
+    if (!saved && (nameError || dateError || destinationError || currencyError)) return;
     if (isDemoMode()) {
       void run(() => createTrip(input, ""), onSuccess.createTrip);
       return;
     }
-    const request = saved ?? { id: crypto.randomUUID(), draft: input };
-    saveTripRequest(request);
-    if (!hasProfile && !profileSaved) setAskingName(true);
-    else void submit(request);
+    if (saved) void submit(saved.draft, saved);
+    else if (profileStatus === "missing" && !profileSaved) setAskingName(true);
+    else void submit(input);
   }
 
   return (
     <>
       <form onSubmit={onSubmit} noValidate className="flex flex-1 flex-col gap-5">
-        <fieldset disabled={pending !== null} className="flex min-w-0 flex-col gap-5">
+        <fieldset disabled={pending !== null || saving} className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-col gap-2">
             <label htmlFor="trip-name" className="font-semibold">Trip name</label>
             <input
@@ -93,7 +103,11 @@ export function NewTripForm({ hasProfile, defaultCurrency }: { hasProfile: boole
 
           <div className="flex flex-col gap-2">
             <label htmlFor="trip-destination" className="font-semibold">Where <span className="font-normal text-muted">(optional)</span></label>
-            <input id="trip-destination" className={field} value={pending ? pending.draft.destination ?? "" : destination} onChange={(e) => setDestination(e.target.value)} placeholder="Lisbon, Portugal" />
+            <input id="trip-destination" className={field} value={pending ? pending.draft.destination ?? "" : destination}
+              onChange={(e) => setDestination(e.target.value)} placeholder="Lisbon, Portugal"
+              aria-invalid={!pending && touched && !!destinationError}
+              aria-describedby={destinationError ? "trip-destination-error" : undefined} />
+            {!pending && touched && destinationError && <p id="trip-destination-error" className="text-sm font-medium text-owe">{destinationError}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -130,18 +144,28 @@ export function NewTripForm({ hasProfile, defaultCurrency }: { hasProfile: boole
         </fieldset>
         {pending && !saving && !askingName && (
           <div className="flex flex-col gap-2 text-sm text-muted" role="status">
-            <p>Retry this saved request to recover the trip if it was already created.</p>
+            <p>{recoveryNote ?? "This trip may already exist. Retry with the original profile, or check My trips."}</p>
             <Link href="/" className="font-semibold text-brand">Check My trips</Link>
-            {canEdit && (
-              <button type="button" className="self-start font-semibold text-brand" onClick={() => editDraft(pending.draft)}>
-                Edit as a new draft
+            {confirmingAbandon ? (
+              <div className="flex flex-col gap-2">
+                <p>Clear this request from this tab? A trip that was already created will still exist.</p>
+                <button type="button" className="self-start font-semibold text-owe" onClick={abandonRequest}>
+                  Abandon and start a new draft
+                </button>
+                <button type="button" className="self-start font-semibold text-brand" onClick={() => setConfirmingAbandon(false)}>
+                  Keep the request
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="self-start font-semibold text-brand" onClick={() => setConfirmingAbandon(true)}>
+                Abandon this request
               </button>
             )}
           </div>
         )}
         <button
           type="submit"
-          disabled={saving || askingName}
+          disabled={saving || askingName || confirmingAbandon}
           className="mt-auto h-14 rounded-2xl bg-ink text-base font-semibold text-white disabled:opacity-60"
         >
           {saving ? "Creating…" : pending ? "Retry trip creation" : "Create trip"}
@@ -150,11 +174,11 @@ export function NewTripForm({ hasProfile, defaultCurrency }: { hasProfile: boole
       {askingName && (
         <NameSheet
           currentName={null}
+          cancelLabel="Cancel name entry"
           onClose={() => setAskingName(false)}
           onSaved={() => {
             setProfileSaved(true);
-            const request = decodeTripRequest(tripRequestSnapshot());
-            if (request) void submit(request);
+            void submit(input);
           }}
         />
       )}

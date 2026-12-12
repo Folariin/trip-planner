@@ -31,7 +31,7 @@ describe("real trip creation and retrieval", () => {
     expect(saved.ok).toBe(true);
     if (!saved.ok) throw new Error(saved.error.message);
     const userId = saved.data.id;
-    await expect(createSupabaseTrip(client, identity, porto, request)).resolves.toEqual({
+    await expect(createSupabaseTrip(client, porto, request)).resolves.toEqual({
       ok: true, data: { id: request },
     });
 
@@ -55,11 +55,11 @@ describe("real trip creation and retrieval", () => {
     const { client, id } = await newUser();
     const identity = supabaseIdentity(client);
     const request = randomUUID();
-    await expect(createSupabaseTrip(client, identity, porto, request))
+    await expect(createSupabaseTrip(client, porto, request))
       .resolves.toMatchObject({ ok: false, error: { code: "profile_required" } });
     await expect(identity.saveDisplayName("Returning"))
       .resolves.toMatchObject({ ok: true, data: { id } });
-    await expect(createSupabaseTrip(client, identity, porto, request))
+    await expect(createSupabaseTrip(client, porto, request))
       .resolves.toEqual({ ok: true, data: { id: request } });
   });
 
@@ -73,12 +73,12 @@ describe("real trip creation and retrieval", () => {
     const replies = await Promise.all([client.rpc("create_trip", args), otherTab.rpc("create_trip", args)]);
     for (const reply of replies) expect(successful(reply)).toBe(request);
 
-    const retry = await createSupabaseTrip(client, supabaseIdentity(client), porto, request);
+    const retry = await createSupabaseTrip(client, porto, request);
     expect(retry).toEqual({ ok: true, data: { id: request } });
-    await expect(createSupabaseTrip(client, supabaseIdentity(client), { ...porto, destination: "Lisbon" }, request))
+    await expect(createSupabaseTrip(client, { ...porto, destination: "Lisbon" }, request))
       .resolves.toMatchObject({ ok: false, error: { code: "conflict" } });
     successful(await client.from("trips").update({ name: "Edited afterwards" }).eq("id", request).select("id").single());
-    await expect(createSupabaseTrip(client, supabaseIdentity(client), porto, request))
+    await expect(createSupabaseTrip(client, porto, request))
       .resolves.toEqual({ ok: true, data: { id: request } });
     await expect(tripReads(client).getTrip(request)).resolves.toMatchObject({ name: "Edited afterwards" });
     expect(successful(await client.from("trip_members").select("trip_id, user_id, role").eq("trip_id", request)))
@@ -151,7 +151,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
   const bea = await newUser("Bea");
   const cal = await newUser("Cal");
   const id = randomUUID();
-  for (const tripId of [id, randomUUID(), randomUUID()]) {
+  for (const tripId of [id, randomUUID(), randomUUID(), randomUUID(), randomUUID()]) {
     successful(await organizer.client.rpc("create_trip", { p_trip_id: tripId, p_name: "Porto", p_currency: "EUR" }));
   }
   const { invite_code } = successful(await organizer.client.from("trips").select("invite_code").eq("id", id).single());
@@ -196,7 +196,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
   successful(await client.auth.setSession(await sessionOf(organizer.client)));
   const reads = tripReads(client);
   const summary = await reads.listMyTrips();
-  expect(summary).toHaveLength(3);
+  expect(summary).toHaveLength(5);
   expect(summary.find((trip) => trip.id === id)).toMatchObject({ memberCount: 3, myNetCents: 1780 });
   expect((await reads.getTrip(id))?.members.map((member) => member.displayName))
     .toEqual(expect.arrayContaining(["Organizer", "Bea", "Cal"]));
@@ -216,7 +216,7 @@ it("recovers a committed request after the response is lost and the draft is rel
   const { client, id: creator } = await newUser("Organizer");
   const session = await sessionOf(client);
   const { url, key } = localStack();
-  const request = { id: randomUUID(), draft: porto };
+  const request = { id: randomUUID(), ownerId: creator, draft: porto };
   const stored = encodeTripRequest(request);
   const disconnected = createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -227,13 +227,21 @@ it("recovers a committed request after the response is lost and the draft is rel
     } },
   });
   successful(await disconnected.auth.setSession(session));
-  await expect(createSupabaseTrip(disconnected, supabaseIdentity(disconnected), request.draft, request.id))
+  await expect(createSupabaseTrip(disconnected, request.draft, request.id))
     .rejects.toThrow(/outcome is unknown/);
   const reopened = anonymousVisitor();
   successful(await reopened.auth.setSession(session));
   const restored = decodeTripRequest(stored);
   if (!restored) throw new Error("The request was not restored");
-  await expect(createSupabaseTrip(reopened, supabaseIdentity(reopened), restored.draft, restored.id))
+  const lost = anonymousVisitor();
+  await expect(createSupabaseTrip(lost, restored.draft, restored.id, { ownerId: restored.ownerId }))
+    .resolves.toMatchObject({ ok: false, error: { code: "recovery_session_required" } });
+  expect((await lost.auth.getSession()).data.session).toBeNull();
+  const replacement = await newUser("Replacement profile");
+  await expect(createSupabaseTrip(replacement.client, restored.draft, restored.id, { ownerId: restored.ownerId }))
+    .resolves.toMatchObject({ ok: false, error: { code: "recovery_session_required" } });
+  await expect(tripReads(replacement.client).listMyTrips()).resolves.toEqual([]);
+  await expect(createSupabaseTrip(reopened, restored.draft, restored.id, { ownerId: restored.ownerId }))
     .resolves.toEqual({ ok: true, data: { id: request.id } });
   await expect(tripReads(reopened).listMyTrips()).resolves.toMatchObject([{ id: request.id }]);
   expect(successful(await reopened.from("trip_members").select("user_id, role").eq("trip_id", request.id)))
