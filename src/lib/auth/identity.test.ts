@@ -122,6 +122,7 @@ describe("signing in", () => {
       ["a 400 with no code", { name: "AuthApiError", status: 400 }, "unavailable"],
       ["a 401 with no code", { name: "AuthApiError", status: 401 }, "unavailable"],
       ["a code that isn't about the session", { name: "AuthApiError", status: 403, code: "user_banned" }, "unavailable"],
+      ["a hook failing", { name: "AuthApiError", status: 500, code: "hook_timeout" }, "unavailable"],
       ["an unknown Auth error", { name: "AuthUnknownError", status: 400 }, "unavailable"],
       ["a plain error", new Error("surprise"), "unavailable"],
     ];
@@ -140,6 +141,7 @@ describe("signing in", () => {
       { name: "AuthApiError", status: 400, code: "refresh_token_already_used" },
       { name: "AuthApiError", status: 403, code: "session_not_found" },
       { name: "AuthApiError", status: 404, code: "user_not_found" },
+      { name: "AuthApiError", status: 400, code: "validation_failed" }, // a malformed stored refresh token
     ]) {
       const auth = fakeAuth({ sessionError: error });
       const result = await createIdentity(auth, fakeProfiles(), fakeLock()).ensureSignedIn();

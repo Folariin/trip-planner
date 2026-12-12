@@ -27,6 +27,12 @@ export const SESSION_INVALID_CODES: ReadonlySet<string> = new Set([
   "refresh_token_already_used",
   "user_not_found",
   "bad_jwt",
+  // Auth's refresh endpoint answers a malformed refresh token with validation_failed ("Refresh
+  // token is not valid", supabase/auth internal/api/token_refresh.go). That code is broad
+  // elsewhere, but here it can only be about the stored token: the session calls this module
+  // classifies (getSession, getClaims) send Auth nothing else to validate. Such a token can never
+  // be refreshed; failing closed on it would leave the person on the error page on every visit.
+  "validation_failed",
 ]);
 
 /**

@@ -17,7 +17,7 @@ import type { Lock } from "@/lib/auth/locks";
 import { DISPLAY_NAME_MAX, NAME_TRIM_CHARS } from "@/lib/displayName";
 import { readCurrentUser, supabaseIdentity } from "@/lib/auth/supabase";
 import { refreshSession } from "@/lib/supabase/proxy";
-import { clientFor, expire, hasAuthCookie, revoke, type Jar } from "./cookies";
+import { clientFor, expire, hasAuthCookie, malformRefreshToken, type Jar } from "./cookies";
 import { localStack } from "./local-stack";
 
 const PERMISSION_DENIED = "42501";
@@ -118,9 +118,9 @@ describe("sessions over time", () => {
     expect((await readCurrentUser(clientFor(expire(jar))))?.id).toBe(id);
   });
 
-  it("an expired session whose refresh token Auth refuses reads as signed out, not as an error", async () => {
+  it("an expired session with a malformed refresh token reads as signed out, not as an error", async () => {
     const { jar } = await personNamed("Hal");
-    expect(await readCurrentUser(clientFor(revoke(jar)))).toBeNull();
+    expect(await readCurrentUser(clientFor(malformRefreshToken(jar)))).toBeNull();
   });
 
   it("after signing out everywhere, the session ends at its next refresh", async () => {

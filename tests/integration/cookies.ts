@@ -51,8 +51,8 @@ export const expire = (jar: Jar): Jar =>
     s.expires_at = Math.floor(Date.now() / 1000) - 60;
   });
 
-/** An expired session whose refresh token Auth will refuse (revoked, or already used). */
-export const revoke = (jar: Jar): Jar =>
+/** An expired session with a malformed refresh token, which Auth refuses (validation_failed). */
+export const malformRefreshToken = (jar: Jar): Jar =>
   rewriteSession(jar, (s) => {
     s.expires_at = Math.floor(Date.now() / 1000) - 60;
     s.refresh_token = "not-a-real-refresh-token";

@@ -50,7 +50,7 @@ describe("readCurrentUser", () => {
       { name: "AuthApiError", status: 400 },
       { name: "AuthApiError", status: 401 },
       { name: "AuthApiError", status: 403, code: "user_banned" },
-      { name: "AuthApiError", status: 422, code: "validation_failed" },
+      { name: "AuthApiError", status: 422, code: "unexpected_failure" },
       { name: "AuthUnknownError", status: 400 },
       new Error("something unexpected"),
     ]) {
