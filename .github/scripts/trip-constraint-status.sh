@@ -3,30 +3,34 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-json="$(mktemp)"
-trap 'rm -f "$json"' EXIT
+pooler_file="${SUPABASE_POOLER_FILE:-supabase/.temp/pooler-url}"
 
 fail() {
   echo "::error title=Trip constraint audit::$1"
   exit 1
 }
 
-if ! "${SUPABASE_BIN:-supabase}" db query --remote --read-only --output-format json \
-  --file "$script_dir/trip-constraint-status.sql" > "$json" 2>/dev/null; then
-  fail 'Could not run the read-only trip audit. Check the linked target and database_read access.'
+[[ -s "$pooler_file" && -n "${SUPABASE_DB_PASSWORD:-}" ]] ||
+  fail 'The linked pooler or database credential is missing.'
+pooler=$(< "$pooler_file")
+[[ "$pooler" =~ ^postgres(ql)?://[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[0-9]+/[A-Za-z0-9_-]+(\?sslmode=require)?$ ]] ||
+  fail 'Unexpected linked pooler URL. Expected a URL without credentials in the password field.'
+
+# Reuse the linked pooler and the existing database credential. Keep credentials
+# out of command arguments and raw client output out of the workflow log.
+if ! counts=$(PGPASSWORD="$SUPABASE_DB_PASSWORD" PGSSLMODE=require PGCONNECT_TIMEOUT=10 \
+  "${PSQL_BIN:-psql}" --no-psqlrc --quiet --tuples-only --no-align --field-separator='|' \
+    --set=ON_ERROR_STOP=1 --dbname "$pooler" \
+    --command='BEGIN READ ONLY; SET LOCAL statement_timeout = 15000' \
+    --file "$script_dir/trip-constraint-status.sql" --command='ROLLBACK' 2>/dev/null); then
+  fail 'Could not run the read-only trip audit through the linked pooler.'
 fi
 
-if ! counts=$(jq -ers '
-  if length == 1 and (.[0].rows | type == "array" and length == 1) then
-    .[0].rows[0] | [.trips, .invalid_names, .invalid_currencies, .invalid_destinations, .unvalidated]
-    | if all(.[]; type == "number" and . >= 0 and floor == .) then @tsv else error("counts") end
-  else error("shape") end
-' "$json" 2>/dev/null); then
+[[ "$counts" =~ ^(0|[1-9][0-9]*)(\|(0|[1-9][0-9]*)){4}$ ]] ||
   fail 'Unexpected response from the read-only trip audit.'
-fi
-read -r trips names currencies destinations unvalidated <<< "$counts"
+IFS='|' read -r trips names currencies destinations unvalidated <<< "$counts"
 printf '| Trip constraint audit | %s trips, %s invalid names, %s unsupported currencies, %s invalid destinations, %s unvalidated constraints |\n' \
   "$trips" "$names" "$currencies" "$destinations" "$unvalidated" | tee -a "${CHECKS_FILE:-checks.md}"
-if (( unvalidated > 0 || names > 0 || currencies > 0 || destinations > 0 )); then
+if [[ "$unvalidated" != 0 || "$names" != 0 || "$currencies" != 0 || "$destinations" != 0 ]]; then
   fail 'Legacy values or unvalidated trip constraints require review. See the counts in the job summary.'
 fi

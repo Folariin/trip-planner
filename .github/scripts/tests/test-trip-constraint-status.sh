@@ -1,37 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 export CHECKS_FILE="$temp/checks.md"
-export SUPABASE_BIN="$temp/supabase"
+export PSQL_BIN="$temp/psql"
+export SUPABASE_POOLER_FILE="$temp/pooler-url"
+export SUPABASE_DB_PASSWORD='test-password'
+printf '%s' 'postgres://test-user@test-host:5432/test-db' > "$SUPABASE_POOLER_FILE"
 
-cat > "$SUPABASE_BIN" <<'BASH'
+cat > "$PSQL_BIN" <<'BASH'
 #!/usr/bin/env bash
 set -eu
-[[ $# == 8 && $1 == db && $2 == query && $3 == --remote && $4 == --read-only \
-  && $5 == --output-format && $6 == json && $7 == --file && -f $8 ]] || exit 1
-printf '%s\n' 'SECRET_FROM_CLI_ERROR' >&2
+[[ $# == 12 && $1 == --no-psqlrc && $2 == --quiet && $3 == --tuples-only && $4 == --no-align \
+  && $5 == '--field-separator=|' && $6 == --set=ON_ERROR_STOP=1 \
+  && $7 == --dbname && $8 == 'postgres://test-user@test-host:5432/test-db' \
+  && $9 == '--command=BEGIN READ ONLY; SET LOCAL statement_timeout = 15000' \
+  && ${10} == --file && -f ${11} && ${12} == '--command=ROLLBACK' ]]
+[[ $PGPASSWORD == 'test-password' && $PGSSLMODE == require ]]
+printf '%s\n' 'SECRET_FROM_CLIENT_ERROR' >&2
 [[ ${SCENARIO:-} != command-error ]] || exit 1
 printf '%s\n' "$RESPONSE"
 BASH
-chmod +x "$SUPABASE_BIN"
+chmod +x "$PSQL_BIN"
 
 run() {
   local name="$1" expected="$2" output rc=0
   export RESPONSE="$3"
-  output=$(bash "$here/../trip-constraint-status.sh") || rc=$?
-  if [[ $rc != "$expected" || $output == *SECRET_FROM_CLI_ERROR* || $output == *SECRET_FROM_JSON* ]]; then
+  output=$(bash "$scripts/trip-constraint-status.sh") || rc=$?
+  if [[ $rc != "$expected" || $output == *SECRET_FROM_CLIENT_ERROR* || $output == *SECRET_FROM_RESPONSE* ]]; then
     printf 'FAIL - %s\n' "$name"
     exit 1
   fi
   printf 'ok   - %s\n' "$name"
 }
 
-run 'clean audit succeeds' 0 '{"rows":[{"trips":2,"invalid_names":0,"invalid_currencies":0,"invalid_destinations":0,"unvalidated":0}]}'
-run 'unvalidated check fails even on clean data' 1 '{"rows":[{"trips":2,"invalid_names":0,"invalid_currencies":0,"invalid_destinations":0,"unvalidated":1}]}'
-run 'legacy values fail even before constraints are installed' 1 '{"rows":[{"trips":2,"invalid_names":1,"invalid_currencies":0,"invalid_destinations":0,"unvalidated":0}]}'
-run 'unexpected shape stays private' 1 '{"rows":[{"trips":"SECRET_FROM_JSON"}]}'
-SCENARIO=command-error run 'query errors stay private' 1 '{}'
+run 'clean audit succeeds' 0 '2|0|0|0|0'
+run 'unvalidated check fails even on clean data' 1 '2|0|0|0|1'
+run 'legacy values fail even before constraints are installed' 1 '2|1|0|0|0'
+run 'unexpected shape stays private' 1 '2|0|SECRET_FROM_RESPONSE'
+SCENARIO=command-error run 'query errors stay private' 1 '2|0|0|0|0'
 grep -Fq '1 unvalidated constraints' "$CHECKS_FILE"
 echo "trip-constraint-status: 5 passed"
