@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser, getTrip, listExpenses, listItems } from "@/lib/api";
+import { getCurrentUser, getTrip, listExpenses, listItems } from "@/lib/api/server";
 import { PlanView } from "./PlanView";
 
 export default async function PlanPage({ params }: { params: Promise<{ tripId: string }> }) {

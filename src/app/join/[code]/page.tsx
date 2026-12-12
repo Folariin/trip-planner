@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
-import { getTripPreview } from "@/lib/api";
+import { getTripPreview } from "@/lib/api/server";
 import { formatDateRange } from "@/lib/format";
 import { JoinForm } from "./JoinForm";
 

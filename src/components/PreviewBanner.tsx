@@ -1,11 +1,11 @@
-import { IS_PREVIEW } from "@/lib/api";
+import { isDemoMode } from "@/lib/config";
 
-/** Reminds testers that they're looking at sample data. Disappears once the API is connected. */
+/** Shown only in explicit demo mode (NEXT_PUBLIC_DATA_SOURCE=demo), so sample data is never mistaken for real data. */
 export function PreviewBanner() {
-  if (!IS_PREVIEW) return null;
+  if (!isDemoMode()) return null;
   return (
     <p className="bg-ink px-4 py-2 text-center text-xs font-medium text-white">
-      Preview: sample data. Saving isn’t connected yet.
+      Demo mode: sample data. Nothing is saved.
     </p>
   );
 }

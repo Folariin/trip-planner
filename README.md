@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-**Frontend preview.** The main screens are built and run on sample data; saving isn't connected to Supabase yet (every save shows "not connected yet"). See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md) for exactly what works and what's stubbed.
+**Supabase foundations.** The screens are built. Typed Supabase clients, session refresh and explicit API grants are in place, with integration tests against a local stack. Reads and writes are connected in the next PRs. Until then, Supabase mode (the default) shows "Not connected to the database yet", and `NEXT_PUBLIC_DATA_SOURCE=demo` runs the app on sample data. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
 
 ## Tech stack
 
@@ -78,7 +78,9 @@ Open http://localhost:3000.
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Run unit tests |
-| `npm run db:test` | Run database permission tests (needs `npx supabase start`) |
+| `npm run db:test` | Run database permission and privilege tests (needs `npm run db:start`) |
+| `npm run db:types` | Regenerate `src/lib/supabase/database.types.ts` from the local database |
+| `npm run test:integration` | Integration tests against the local stack (set `SUPABASE_TEST_URL` / `SUPABASE_TEST_KEY` from `npx supabase status -o env`) |
 
 ## Project structure
 

@@ -56,6 +56,28 @@ Guard rails:
 - **Mix-ups fail.** A job fails if `SUPABASE_TARGET` names a different environment than the one it runs in.
 - **CI keeps it that way.** `.github/scripts/tests/test-workflow-isolation.sh` fails CI if any job-level `env:` references a secret, or if a step uses one target's names without that target's guard.
 
+### In the app
+
+The app checks its own Supabase settings against where it's running (`src/lib/config.ts`), so a wrong variable in Vercel or `.env.local` shows the `/setup` screen instead of reaching the wrong project:
+
+| Running as | Decided by | May use | Refused |
+| --- | --- | --- | --- |
+| Production | `NEXT_PUBLIC_VERCEL_ENV=production` (set by Vercel) | the production project only | any other project, or a local stack |
+| Preview | `NEXT_PUBLIC_VERCEL_ENV=preview`, or a custom Vercel environment | the development project | the production project, or a local stack |
+| Development | Vercel's `development`, or not on Vercel at all (`npm run dev`, CI, self-hosted) | the development project or the local stack | the production project |
+
+- The app knows which project is production from **`NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF`**, set in every Vercel environment and in `.env.local`. It isn't needed for the local stack. Without it, a hosted URL is refused.
+- `NEXT_PUBLIC_SUPABASE_URL` must be `https://<project-ref>.supabase.co` or the local stack, because the project has to be identifiable. A custom domain is refused.
+- A legacy anon key names its project. If that isn't the URL's project, the app refuses it.
+- Anything not on Vercel counts as development, so a production build can only reach production on Vercel. It relies on Vercel's system environment variables, which are exposed by default (Project → Settings → Environment Variables → "Automatically expose System Environment Variables"). If that's turned off, production shows `/setup` rather than guessing.
+
+### Supabase keys in the app
+
+Only **publishable** (`sb_publishable_…`) or **legacy anon** keys may be in `NEXT_PUBLIC_*` variables, because Next.js copies those into the JavaScript every browser downloads.
+- `next build` fails if any `NEXT_PUBLIC_*` variable holds a secret (`sb_secret_…`) or service-role key, naming the variable but not the value (`next.config.ts`, using `src/lib/supabase/keys.ts`).
+- At runtime, the app also refuses such a key and anything it doesn't recognise as a public key, even in the key variable it isn't using.
+- If a secret key was ever in a `NEXT_PUBLIC_*` variable, rotate it in the Supabase dashboard: an earlier build may have shipped it.
+
 ### Migration strategy
 
 1. Write a new file in `supabase/migrations/`. CI applies every migration to a throwaway database and runs the permission tests.
@@ -133,21 +155,69 @@ Adding yourself to a cost only lowers everyone else's share, and the payer is st
 - `is_active_member()`: still in the trip. Can plan, and can be added to new costs.
 - Only the organizer can delete a trip, reset its invite code or change roles; a trip always keeps at least one organizer.
 - Members can add or remove themselves from an item; the item's creator and the organizer can manage anyone.
-- The browser only ever has the **anon key**. The service role key is never used in the app.
+- The browser only ever has the **publishable (anon) key**. The service role key is never used in the app.
 
 These rules are tested in [`supabase/tests/database/permissions.test.sql`](../supabase/tests/database/permissions.test.sql) (36 checks), which runs in CI on every PR. Add tests there with every new table, policy or function.
+
+### API privileges
+
+RLS decides which rows a user sees; **grants** decide whether the API role can touch a table or call a function at all. Supabase projects differ: the development project doesn't grant new tables to the API roles automatically, and older projects grant everything. So privileges are explicit (migration `20261212000000_explicit_api_grants.sql`), and every environment is identical:
+
+| Role | Tables | Functions |
+| --- | --- | --- |
+| `anon` (no session) | none | none (invite previews open up in PR E) |
+| `authenticated` | `profiles` select/insert/update · `trips`, `items` all · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …), `new_invite_code()` (the invite code default), and the RLS helpers in `private` (see below) |
+| `PUBLIC` | — | none |
+
+**RLS helpers aren't API functions.** The policies need security definer helpers: `is_trip_member`, `is_active_member`, `is_trip_organizer`, `shares_a_trip_with` and `item_trip`. These must not be callable over the API, or any signed-in user could ask whether someone is in a trip, or which trip an item belongs to. Migration `20261212010000_private_rls_helpers.sql` handles this:
+- **The helpers live in a `private` schema.** The API roles may execute them, because policies run as the caller, but they have **no usage on the schema**. So PostgREST and GraphQL can't resolve them, and policies still call them because a stored policy doesn't look names up.
+- **`public` keeps wrappers with the old names.** Only the database owner can execute them, for the database functions that call the helpers (`join_trip`, `create_expense`, …).
+- **`can_manage_expense` isn't callable through the API.** Only database functions use it.
+
+`grants.test.sql` checks this, and the integration tests call each helper over the API as an outsider and as a member, expecting an error both times.
+
+Rules for new migrations:
+- **Grant explicitly.** A new table or function has no API access until the migration grants it.
+- **Revoke PUBLIC on every new function** (`revoke execute on function … from public`). Postgres lets every role execute a new function by default, and that can't be switched off per schema.
+- **Put new RLS helpers in `private`**, granted to `authenticated` only, never in `public`. If another database function needs one by name, add an owner-only wrapper in `public`.
+- **Update [`grants.test.sql`](../supabase/tests/database/grants.test.sql).** It lists every expected privilege in `public` and `private` and fails on anything missing or extra, including a forgotten PUBLIC execute.
+- **Never edit a deployed migration.** Fix things in a new one.
 
 ## Frontend and the data API
 
 Screens never call Supabase directly. Everything goes through [`src/lib/api/`](../src/lib/api/), which is the app's contract with the database:
 
 - `types.ts`: the shapes screens use (`Trip`, `Item`, `TripExpense`, `Result<T>`, …)
-- `index.ts`: one function per read or write. Each write names the database function it maps to, e.g. `createExpense()` → `create_expense()`
-- Writes never throw; they return `Result<T>`, and screens show `result.error.message` with `useToast().showResult()`
+- `server.ts`: **reads**, for server components only (they'll use the cookie-based server client)
+- `index.ts`: **writes**, safe to import from client components. Each write names the database function it maps to, e.g. `createExpense()` → `create_expense()`. Writes never throw; they return `Result<T>`, and screens show `result.error.message`.
+- `sources/demo.ts` and `sources/supabase.ts`: the two data sources behind the reads
 
-**Current status: preview.** Reads return the sample trips in `sample-data.ts` (an upcoming Lisbon trip and a settled Banff trip, each complete, so the trip list and trip pages always agree). Every write returns `{ ok: false, error: { code: "not_implemented" } }`, and a banner says so (`IS_PREVIEW`). See [PREVIEW_STATUS.md](PREVIEW_STATUS.md) for the status of every interface.
+### Data source and demo mode
 
-**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting Supabase means replacing one function body at a time, then setting `IS_PREVIEW = false`. Screens don't change.
+| `NEXT_PUBLIC_DATA_SOURCE` | Reads come from | Shown |
+| --- | --- | --- |
+| unset or `supabase` (default) | the Supabase project in `NEXT_PUBLIC_SUPABASE_URL` | the app |
+| `demo` | the built-in sample trips (`sample-data.ts`) | the app, with a "Demo mode" banner |
+| anything else | nothing | `/setup`, naming the problem |
+
+**There is no fallback to sample data.** If Supabase is misconfigured, or a read isn't connected or fails, the app shows an error. Sample data appears only when `demo` is set explicitly.
+
+The proxy (`src/proxy.ts`) checks this before any page renders. If the app can't load data, it rewrites every request to `/setup`, which says why: missing or invalid settings, a privileged key, the wrong project for this environment (see [In the app](#in-the-app)), or "not connected yet". Messages name the variable and the problem, never a value. No page runs its reads in that state.
+
+**Current status: foundations.** The Supabase source exists, but every read throws `NotConnectedError` until it's implemented: `getCurrentUser` in PR C, the trip reads in PR D, `getTripPreview` in PR E. While `SUPABASE_READS_CONNECTED` is false, Supabase mode shows "Not connected to the database yet". To keep a deployment usable in the meantime, set `NEXT_PUBLIC_DATA_SOURCE=demo` on it. Every write still returns `not_implemented` in both modes. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
+
+### Supabase clients and sessions
+
+- `src/lib/supabase/client.ts` (browser) and `server.ts` (server components, actions, route handlers): both typed with the generated `Database` type, and both throw `ConfigError` rather than guess at missing settings.
+- `src/lib/supabase/proxy.ts`: `refreshSession()` refreshes an expired session on every request in Supabase mode, and passes the new cookies to the page and back to the browser. When it does, it also copies `@supabase/ssr`'s `Cache-Control: no-store` headers onto the response, so a CDN can never serve one user's session to another.
+
+### Database types
+
+`src/lib/supabase/database.types.ts` is generated from the migrations by the pinned CLI (`npm run db:start`, then `npm run db:types`). Commit it with every schema change. CI regenerates it and fails if the committed file differs. The generated file is attached to the failed run as `database-types`.
+
+### Writes and success effects
+
+**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting a write means replacing one function body. Screens don't change.
 
 **Screens don't do their own money maths.** Balances and suggestions come from `balances.ts` (`settleUpWithPending()` stops a sender being asked to pay twice, without acting on unconfirmed money), budgets from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
@@ -155,7 +225,8 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 | --- | --- |
 | `/` | My trips, with a countdown to the next one |
 | `/trips/new` | Create a trip |
-| `/join/[code]` | Invite link (try `/join/lisbon-demo`) |
+| `/join/[code]` | Invite link (in demo mode, try `/join/lisbon-demo`) |
+| `/setup` | Why the app can't load data (misconfigured, or not connected yet) |
 | `/trips/[id]/plan` | Day picker and timeline: statuses, participants, estimates |
 | `/trips/[id]/money` | What I owe, budget, everyone's balance, pending payments, costs |
 | `/trips/[id]/people` | Invite link, members, link an email, leave |
@@ -190,7 +261,11 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 1. Install dependencies (`npm ci`) and check the Supabase CLI is pinned consistently (`npm run check:cli`)
 2. Lint (ESLint), typecheck (`tsc --noEmit`), unit tests (Vitest), production build (`next build`)
 3. Workflows and scripts: `shellcheck` and the script tests in `.github/scripts/tests/`, plus `actionlint` on the workflow files
-4. Database: start a throwaway Postgres with the pinned CLI, apply every migration, lint the functions, and run the permission tests (`supabase test db`)
+4. Database, on a throwaway local Supabase stack (Postgres, Auth, PostgREST, gateway) started by the pinned CLI with every migration applied:
+   - lint the database functions
+   - pgTAP tests: permissions, money rules and the exact API privilege matrix (`supabase test db`)
+   - **type drift:** regenerate `database.types.ts` and fail if the committed file differs
+   - **integration tests** (`npm run test:integration`): sign in through Auth and use the API as the app will. They check what the anonymous role is denied, what RLS hides, direct writes refused, joining, money functions, and the proxy's session refresh with its no-store headers. They refuse to run against anything but localhost, so they can never touch the development or production projects.
 
 ### `db-migrate.yml`: applies migrations
 
@@ -242,9 +317,11 @@ Vercel (Project → Settings → Environment variables). Use different values pe
 | Variable | Production | Preview and Development |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | production project URL | development project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | production anon (publishable) key | development anon (publishable) key |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the older `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | production key | development key |
+| `NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF` | production project ref | production project ref (the same value, so previews can recognise and refuse it) |
+| `NEXT_PUBLIC_DATA_SOURCE` | unset (Supabase), or `demo` until the Supabase reads exist | same |
 
-Both values are public by design; Row Level Security protects the data. Never put a service role or secret key in Vercel or in the app.
+`NEXT_PUBLIC_VERCEL_ENV` comes from Vercel itself; keep "Automatically expose System Environment Variables" on. The URL, key and production ref are public by design; Row Level Security and the grants protect the data. Never put a service role or secret key in Vercel or in the app: the build fails if one is in a `NEXT_PUBLIC_*` variable. If both keys are set, the publishable key wins.
 
 ## Cost
 

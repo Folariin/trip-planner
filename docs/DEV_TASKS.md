@@ -30,14 +30,14 @@ Done:
 - [x] Fix the migration workflow for CLI 3.x, pin the CLI, add *Verify infrastructure*
 
 Needed before migrations can reach production:
-- [ ] **S** Give the Supabase access token permission to read the project's database (pooler) and auth configuration, then run *Verify infrastructure* (see [ARCHITECTURE.md](ARCHITECTURE.md#verify-inframyml-checks-a-projects-setup-read-only))
+- [x] Give the Supabase access token permission to read the project's database (pooler) and auth configuration, then run *Verify infrastructure* (see [ARCHITECTURE.md](ARCHITECTURE.md#verify-inframyml-checks-a-projects-setup-read-only))
 
 To do by hand:
-- [ ] **S** Turn on anonymous sign-ins in the production project (checked by *Verify infrastructure*)
+- [x] Turn on anonymous sign-ins in both projects (checked by *Verify infrastructure*)
 - [x] Set `SUPABASE_TARGET=production` on the `production` GitHub environment
-- [ ] **S** Set the repository variable `SUPABASE_PRODUCTION_PROJECT_REF` to the production project ref
-- [ ] **S** Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel (Production)
-- [ ] **S** Create the development Supabase project, add the `development` GitHub environment with `SUPABASE_TARGET`, `SUPABASE_DEV_PROJECT_REF`, `SUPABASE_DEV_DB_PASSWORD` and `SUPABASE_DEV_ACCESS_TOKEN` (see [ARCHITECTURE.md](ARCHITECTURE.md#environments)), and point Vercel Preview at it
+- [x] Set the repository variable `SUPABASE_PRODUCTION_PROJECT_REF` to the production project ref
+- [x] Set `NEXT_PUBLIC_SUPABASE_URL` and the key in Vercel (Production)
+- [x] Create the development Supabase project, add the `development` GitHub environment with `SUPABASE_TARGET`, `SUPABASE_DEV_PROJECT_REF`, `SUPABASE_DEV_DB_PASSWORD` and `SUPABASE_DEV_ACCESS_TOKEN` (see [ARCHITECTURE.md](ARCHITECTURE.md#environments)), and point Vercel Preview at it
 - [ ] **S** Protect `main`: require PRs and the CI checks to pass
 
 **Done when:** a merge to `main` deploys the app to Vercel and the schema to Supabase, with all checks green.
@@ -50,8 +50,12 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 
 - [ ] **M** App shell: mobile-first layout, trip navigation (Plan / Money / People) and base components (button, input, card, sheet, avatar)
 - [ ] **S** Loading, empty and error state components
-- [ ] **S** Next.js proxy that refreshes the Supabase session on each request
-- [ ] **S** Generate Supabase TypeScript types (`npm run db:types`)
+- [x] Next.js proxy that refreshes the Supabase session on each request
+- [x] Typed browser and server Supabase clients
+- [x] Explicit demo mode; Supabase by default, never a silent fallback to sample data
+- [x] Explicit API grants (automatic grants are off on the development project), tested in pgTAP and through the API
+- [x] Integration tests against the local Supabase stack in CI
+- [x] Generate Supabase TypeScript types (`npm run db:types`), with a drift check in CI
 - [ ] **M** Anonymous sign-in and name prompt (US-04)
 - [ ] **M** Create trip form with validation (US-01)
 - [ ] **S** My trips page (US-02)

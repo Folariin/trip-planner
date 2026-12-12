@@ -39,7 +39,7 @@ describe("what happens after a successful write", () => {
   it("defines an effect for every write in the API", async () => {
     const api = await import("./index");
     const writes = Object.keys(api).filter(
-      (k) => !["IS_PREVIEW", "notImplemented"].includes(k) && !/^(get|list)/.test(k) && typeof (api as Record<string, unknown>)[k] === "function",
+      (k) => !["isDemoMode", "notImplemented"].includes(k) && typeof (api as Record<string, unknown>)[k] === "function",
     );
     expect(writes.length).toBeGreaterThan(15);
     for (const w of writes) expect(Object.keys(onSuccess)).toContain(w);

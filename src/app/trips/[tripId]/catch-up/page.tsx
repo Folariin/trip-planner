@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser, getTrip, listExpenses, listItems } from "@/lib/api";
+import { getCurrentUser, getTrip, listExpenses, listItems } from "@/lib/api/server";
 import { planCatchUp } from "@/lib/catchUp";
 import { CatchUpFlow, type CatchUpCost } from "./CatchUpFlow";
 

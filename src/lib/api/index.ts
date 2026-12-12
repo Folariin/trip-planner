@@ -1,34 +1,14 @@
 /**
- * The data API every screen uses.
+ * The data API every screen uses. Safe to import from client components.
  *
- * Status: PREVIEW. Reads return sample data; writes return a "not_implemented"
- * error. Each write names the database function it will call, so connecting
- * Supabase means replacing one function body at a time without touching screens.
+ * - Reads live in ./server.ts (server components only) and go to the configured data source.
+ * - Writes are below. Each names the database function it will call. They all return a
+ *   "not_implemented" error until they're connected in later PRs, in both data sources.
  */
-import { computeBalances } from "../balances";
-import { sampleTrips, sampleUser } from "./sample-data";
-import type {
-  CurrentUser,
-  ExpenseInput,
-  Item,
-  ItemInput,
-  ItemStatus,
-  MemberId,
-  NewTrip,
-  Result,
-  Trip,
-  TripExpense,
-  TripPreview,
-  TripSettlement,
-  TripSummary,
-} from "./types";
+import type { ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
 
 export * from "./types";
-
-/** True while the app shows sample data and can't save. */
-export const IS_PREVIEW = true;
-
-const copy = <T>(value: T): T => structuredClone(value);
+export { isDemoMode } from "../config";
 
 /** Every write returns this until it's connected. */
 export function notImplemented<T = never>(action: string): Promise<Result<T>> {
@@ -36,69 +16,6 @@ export function notImplemented<T = never>(action: string): Promise<Result<T>> {
     ok: false,
     error: { code: "not_implemented", message: `${action} isn’t connected yet` },
   });
-}
-
-// ------------------------------------------------------------------ reads
-
-export async function getCurrentUser(): Promise<CurrentUser> {
-  return copy(sampleUser);
-}
-
-/** Every trip I'm or was in, with my balance from confirmed payments. */
-export async function listMyTrips(): Promise<TripSummary[]> {
-  return copy(
-    Object.values(sampleTrips)
-      .filter(({ trip }) => trip.members.some((m) => m.id === sampleUser.id))
-      .map(({ trip, expenses, settlements }) => {
-        const balances = computeBalances(
-          trip.members.map((m) => m.id),
-          expenses,
-          settlements.filter((s) => s.confirmedAt),
-        );
-        return {
-          id: trip.id,
-          name: trip.name,
-          destination: trip.destination,
-          startDate: trip.startDate,
-          endDate: trip.endDate,
-          currency: trip.currency,
-          memberCount: trip.members.filter((m) => m.status === "active").length,
-          myNetCents: balances.find((b) => b.memberId === sampleUser.id)?.netCents ?? 0,
-          myStatus: trip.members.find((m) => m.id === sampleUser.id)!.status,
-        };
-      }),
-  );
-}
-
-export async function getTrip(tripId: string): Promise<Trip | null> {
-  return sampleTrips[tripId] ? copy(sampleTrips[tripId].trip) : null;
-}
-
-/** What someone sees on an invite link before joining. DB: get_trip_preview() */
-export async function getTripPreview(inviteCode: string): Promise<TripPreview | null> {
-  const found = Object.values(sampleTrips).find(({ trip }) => trip.inviteCode === inviteCode);
-  if (!found) return null;
-  const { trip } = found;
-  return {
-    tripId: trip.id,
-    name: trip.name,
-    destination: trip.destination,
-    startDate: trip.startDate,
-    endDate: trip.endDate,
-    memberNames: trip.members.filter((m) => m.status === "active" && m.id !== sampleUser.id).map((m) => m.displayName),
-  };
-}
-
-export async function listItems(tripId: string): Promise<Item[]> {
-  return copy(sampleTrips[tripId]?.items ?? []);
-}
-
-export async function listExpenses(tripId: string): Promise<TripExpense[]> {
-  return copy(sampleTrips[tripId]?.expenses ?? []);
-}
-
-export async function listSettlements(tripId: string): Promise<TripSettlement[]> {
-  return copy(sampleTrips[tripId]?.settlements ?? []);
 }
 
 // ------------------------------------------------------------------ trips and members

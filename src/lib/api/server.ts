@@ -1,0 +1,34 @@
+/**
+ * Reads, for server components only. They go to the configured data source:
+ * Supabase by default, or the sample trips when NEXT_PUBLIC_DATA_SOURCE=demo.
+ *
+ * There is no fallback: if Supabase is misconfigured or a read fails, the error propagates and
+ * the page shows an error. Sample data appears only in explicit demo mode.
+ *
+ * Keep this module out of client components ("use client"): the Supabase reads will use the
+ * cookie-based server client.
+ */
+import { checkConfig, getDataSource, ConfigError } from "../config";
+import type { DataReads } from "./reads";
+import { demoReads } from "./sources/demo";
+import { supabaseReads } from "./sources/supabase";
+
+export { NotConnectedError } from "./reads";
+
+/** The reads for the configured data source. Throws ConfigError if the configuration is invalid. */
+export function dataReads(): DataReads {
+  const status = checkConfig();
+  if (!status.ok) throw new ConfigError(status.problems);
+  return getDataSource() === "demo" ? demoReads : supabaseReads;
+}
+
+export { appDataStatus, type AppDataStatus } from "./status";
+
+// Async, so a configuration problem is always a rejected promise, like any other failed read.
+export const getCurrentUser: DataReads["getCurrentUser"] = async () => dataReads().getCurrentUser();
+export const listMyTrips: DataReads["listMyTrips"] = async () => dataReads().listMyTrips();
+export const getTrip: DataReads["getTrip"] = async (tripId) => dataReads().getTrip(tripId);
+export const getTripPreview: DataReads["getTripPreview"] = async (code) => dataReads().getTripPreview(code);
+export const listItems: DataReads["listItems"] = async (tripId) => dataReads().listItems(tripId);
+export const listExpenses: DataReads["listExpenses"] = async (tripId) => dataReads().listExpenses(tripId);
+export const listSettlements: DataReads["listSettlements"] = async (tripId) => dataReads().listSettlements(tripId);

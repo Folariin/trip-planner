@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { TabBar } from "@/components/TabBar";
-import { getTrip } from "@/lib/api";
+import { getTrip } from "@/lib/api/server";
 import { formatDateRange } from "@/lib/format";
 
 export default async function TripTabsLayout({
