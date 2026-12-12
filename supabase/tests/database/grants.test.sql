@@ -24,7 +24,7 @@ insert into expected_table_privs
 select 'authenticated', t, p
 from (values
   ('profiles',          array['SELECT']),  -- writes are column grants, below
-  ('trips',             array['SELECT', 'INSERT', 'UPDATE', 'DELETE']),
+  ('trips',             array['DELETE']),
   ('trip_members',      array['SELECT']),
   ('items',             array['SELECT', 'INSERT', 'UPDATE', 'DELETE']),
   ('item_participants', array['SELECT', 'INSERT', 'DELETE']),
@@ -61,6 +61,17 @@ insert into expected_column_privs values
   ('authenticated', 'profiles', 'id',           'INSERT'),  -- migration 20261212020000
   ('authenticated', 'profiles', 'display_name', 'INSERT'),
   ('authenticated', 'profiles', 'display_name', 'UPDATE');
+
+insert into expected_column_privs
+select 'authenticated', 'trips', column_name, privilege
+from unnest(array['id', 'name', 'destination', 'start_date', 'end_date', 'currency',
+                  'created_by', 'created_at', 'updated_at']) column_name
+cross join unnest(array['SELECT']) privilege;
+
+insert into expected_column_privs
+select 'authenticated', 'trips', column_name, privilege
+from unnest(array['name', 'destination', 'start_date', 'end_date', 'currency']) column_name
+cross join unnest(array['INSERT', 'UPDATE']) privilege;
 
 select is(
   (select string_agg(format('%s %s %s.%s', role, priv, tbl, col), ', ' order by tbl, col, priv)
@@ -102,7 +113,9 @@ select 'authenticated', f from unnest(array[
   'create_trip(uuid,text,text,text,date,date,uuid)',
   -- called by the app
   'get_trip_preview(text)',
-  'join_trip(text,text)',
+  'get_trip_invite_code(uuid)',
+  'get_invite_membership(text)',
+  'join_trip(text,text,uuid)',
   'leave_trip(uuid)',
   'set_member_role(uuid,uuid,member_role)',
   'reset_invite_code(uuid)',
@@ -115,6 +128,8 @@ select 'authenticated', f from unnest(array[
   'confirm_settlement(uuid)',
   'cancel_settlement(uuid)'
 ]) f;
+
+insert into expected_function_privs values ('anon', 'get_trip_preview(text)');
 
 select is(
   (select string_agg(format('%s → %s', role, fn), ', ' order by fn)

@@ -26,8 +26,8 @@ export function supabaseIdentity(client: Client, lock: Lock = browserLock): Iden
 }
 
 /**
- * Who's signed in, from the session cookies: null for a visitor (no session, or one that's
- * definitely invalid) and for an account that hasn't saved a name yet. Throws AuthUnavailableError
+ * Verify the session cookies. Returns null for a visitor or a definitely invalid session.
+ * Throws AuthUnavailableError
  * for anything else (Auth unreachable, rate limiting, an error it doesn't recognise), rather than
  * treating it as signed out.
  *
@@ -37,7 +37,7 @@ export function supabaseIdentity(client: Client, lock: Lock = browserLock): Iden
  * may keep returning the user until the access token expires (the project's JWT expiry, 1 hour by
  * default) and the refresh is refused. The database (PostgREST) also accepts an unexpired token.
  */
-export async function readCurrentUser(client: Client): Promise<CurrentUser | null> {
+export async function readSessionClaims(client: Client) {
   let result: Awaited<ReturnType<Client["auth"]["getClaims"]>>;
   try {
     result = await client.auth.getClaims();
@@ -49,9 +49,14 @@ export async function readCurrentUser(client: Client): Promise<CurrentUser | nul
     if (sessionIsInvalid(error)) return null;
     throw new AuthUnavailableError();
   }
-  if (!data) return null;
+  return data?.claims ?? null;
+}
 
-  const { sub, email, is_anonymous } = data.claims;
+/** A verified session with a saved profile, or null if either is missing. */
+export async function readCurrentUser(client: Client): Promise<CurrentUser | null> {
+  const claims = await readSessionClaims(client);
+  if (!claims) return null;
+  const { sub, email, is_anonymous } = claims;
   const profile = await client.from("profiles").select("display_name").eq("id", sub).maybeSingle();
   if (profile.error) throw new AuthUnavailableError();
   if (!profile.data) return null;

@@ -88,7 +88,7 @@ describe("sample data", () => {
   });
 
   it("finds invite links for sample trips and nothing for unknown ones", async () => {
-    expect((await demoReads.getTripPreview("lisbon-demo"))?.tripId).toBe("lisbon");
+    expect((await demoReads.getTripPreview("lisbon-demo"))?.demoTripId).toBe("lisbon");
     expect(await demoReads.getTrip("nope")).toBeNull();
     expect(await demoReads.getTripPreview("nope")).toBeNull();
   });
@@ -97,7 +97,7 @@ describe("sample data", () => {
 describe("writes", () => {
   it("unfinished writes return not_implemented", async () => {
     const results = await Promise.all([
-      api.joinTrip("lisbon-demo", "Kim"),
+      api.resetInviteCode("lisbon"),
       api.createExpense("lisbon", { title: "x", amountCents: 1, paidBy: "kim", shares: [], splitType: "equal" }),
       api.joinExpenses(["e-taxi"]),
       api.recordSettlement("lisbon", "alex", 100),
@@ -117,6 +117,7 @@ describe("writes", () => {
       for (const result of [
         await api.saveMyName("Kim"),
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
+        await api.joinTrip("lisbon-demo", "Kim"),
       ]) {
         expect(result).toMatchObject({ ok: false, error: { code: "not_implemented" } });
       }

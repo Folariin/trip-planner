@@ -34,7 +34,7 @@ select is(
 with t as (insert into public.items (trip_id, title, status, estimated_cost_cents)
   values (test_get('trip'), 'Alfama apartment', 'booked', 100000) returning id)
 select set_config('test.item', id::text, true) from t;
-select set_config('test.code', (select invite_code from public.trips where id = test_get('trip')), true);
+select set_config('test.code', public.get_trip_invite_code(test_get('trip')), true);
 
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
 select lives_ok($$ select public.join_trip(current_setting('test.code'), 'Bea') $$, 'Bea joins with the invite code');
@@ -58,7 +58,7 @@ select is((select name from public.trips where id = test_get('trip')), 'Lisbon',
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
 select throws_like($$ select public.reset_invite_code(test_get('trip')) $$, '%Only the organizer%',
   'A member cannot reset the invite link');
-select throws_like($$ update public.trips set invite_code = 'mine' where id = test_get('trip') $$, '%reset_invite_code%',
+select throws_ok($$ update public.trips set invite_code = 'mine' where id = test_get('trip') $$, '42501', null,
   'Nobody can set the invite code by hand');
 
 -- ---------------------------------------------------------------- expenses

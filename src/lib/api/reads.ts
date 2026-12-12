@@ -4,7 +4,7 @@
  * - sources/supabase.ts: the real database
  * Screens never import either directly; they use the functions in ../api/server.ts.
  */
-import type { CurrentUser, Item, Trip, TripExpense, TripPreview, TripSettlement, TripSummary } from "./types";
+import type { CurrentUser, InviteMembership, Item, Trip, TripExpense, TripPreview, TripSettlement, TripSummary } from "./types";
 
 export interface DataReads {
   /** Who's signed in with a saved name; null for a visitor (or an account that hasn't saved a name yet). */
@@ -12,17 +12,9 @@ export interface DataReads {
   listMyTrips(): Promise<TripSummary[]>;
   getTrip(tripId: string): Promise<Trip | null>;
   getTripPreview(inviteCode: string): Promise<TripPreview | null>;
+  getInviteMembership(inviteCode: string): Promise<InviteMembership | null>;
+  getInviteCode(tripId: string): Promise<string | null>;
   listItems(tripId: string): Promise<Item[]>;
   listExpenses(tripId: string): Promise<TripExpense[]>;
   listSettlements(tripId: string): Promise<TripSettlement[]>;
-}
-
-/** A read the Supabase source doesn't implement yet. Thrown, never answered with sample data. */
-export class NotConnectedError extends Error {
-  readonly read: keyof DataReads;
-  constructor(read: keyof DataReads, plannedFor: string) {
-    super(`${read}() isn’t connected to the database yet (planned for ${plannedFor}).`);
-    this.name = "NotConnectedError";
-    this.read = read;
-  }
 }

@@ -48,13 +48,21 @@ export const demoReads: DataReads = {
     if (!found) return null;
     const { trip } = found;
     return {
-      tripId: trip.id,
+      demoTripId: trip.id,
       name: trip.name,
       destination: trip.destination,
       startDate: trip.startDate,
       endDate: trip.endDate,
       memberNames: trip.members.filter((m) => m.status === "active" && m.id !== sampleUser.id).map((m) => m.displayName),
     };
+  },
+
+  async getInviteMembership() {
+    return null;
+  },
+
+  async getInviteCode(tripId) {
+    return sampleTrips[tripId]?.trip.inviteCode ?? null;
   },
 
   async listItems(tripId) {

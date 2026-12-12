@@ -56,8 +56,14 @@ export interface TripSummary {
   myStatus: MemberStatus;
 }
 
-export interface TripPreview {
+export interface InviteMembership {
   tripId: string;
+  status: MemberStatus;
+}
+
+export interface TripPreview {
+  /** Sample trip ID for the demo catch-up link only. */
+  demoTripId?: string;
   name: string;
   destination: string | null;
   startDate: string | null;
@@ -148,6 +154,7 @@ export type ApiErrorCode =
   | "rate_limited"
   | "profile_required"
   | "recovery_session_required"
+  | "recovery_account_deleted"
   | "conflict"
   /** The server couldn't be reached, or failed. Nothing changed. */
   | "unavailable";

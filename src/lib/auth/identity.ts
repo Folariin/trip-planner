@@ -41,7 +41,7 @@ export interface ProfileWrites {
 
 export type { Lock } from "./locks";
 
-const LOCK_NAME = "trip-planner:sign-in";
+export const SIGN_IN_LOCK = "trip-planner:sign-in";
 
 export interface Identity {
   /** The signed-in user, signing in anonymously first if there's no session. Never throws. */
@@ -58,7 +58,7 @@ export function createIdentity(auth: IdentityAuth, profiles: ProfileWrites, lock
 
   async function signIn(): Promise<Result<{ user: AuthUser; isNew: boolean }>> {
     try {
-      return await lock(LOCK_NAME, async () => {
+      return await lock(SIGN_IN_LOCK, async () => {
         let existing = await auth.getSession();
         // Another tab changed the session while this one was refreshing it: read it again.
         if (nameOf(existing.error) === "AuthRefreshDiscardedError") existing = await auth.getSession();

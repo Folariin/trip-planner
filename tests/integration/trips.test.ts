@@ -99,7 +99,7 @@ describe("real trip creation and retrieval", () => {
     const bea = await newUser("Bea");
     const id = randomUUID();
     successful(await alex.client.rpc("create_trip", { p_trip_id: id, p_name: "Porto", p_currency: "EUR" }));
-    const { invite_code } = successful(await alex.client.from("trips").select("invite_code").eq("id", id).single());
+    const invite_code = successful(await alex.client.rpc("get_trip_invite_code", { p_trip_id: id }));
     successful(await bea.client.rpc("join_trip", { p_invite_code: invite_code, p_display_name: "Bea" }));
     const item = successful(await alex.client.from("items").insert({
       trip_id: id, title: "Lunch", status: "planned", estimated_cost_cents: 0,
@@ -154,7 +154,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
   for (const tripId of [id, randomUUID(), randomUUID(), randomUUID(), randomUUID()]) {
     successful(await organizer.client.rpc("create_trip", { p_trip_id: tripId, p_name: "Porto", p_currency: "EUR" }));
   }
-  const { invite_code } = successful(await organizer.client.from("trips").select("invite_code").eq("id", id).single());
+  const invite_code = successful(await organizer.client.rpc("get_trip_invite_code", { p_trip_id: id }));
   for (const [member, name] of [[bea, "Bea"], [cal, "Cal"]] as const) {
     successful(await member.client.rpc("join_trip", { p_invite_code: invite_code, p_display_name: name }));
   }

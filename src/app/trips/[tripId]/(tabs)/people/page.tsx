@@ -1,12 +1,14 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getTrip, isConnected } from "@/lib/api/server";
+import { getInviteCode, getTrip, isConnected } from "@/lib/api/server";
 import { InviteCard, LeaveTrip, LinkEmail } from "./PeopleActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {
   const { tripId } = await params;
-  const [trip, me] = await Promise.all([getTrip(tripId), requireCurrentUser()]);
+  const [trip, me, inviteCode] = await Promise.all([
+    getTrip(tripId), requireCurrentUser(), isConnected("invitations") ? getInviteCode(tripId) : null,
+  ]);
   if (!trip) notFound();
 
   const myRole = trip.members.find((m) => m.id === me.id)?.role;
@@ -16,18 +18,14 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
 
   return (
     <>
-      {isConnected("invitations") && trip.inviteCode ? (
+      {inviteCode && (
         <InviteCard
           tripId={trip.id}
-          inviteCode={trip.inviteCode}
+          inviteCode={inviteCode}
           isOrganizer={myRole === "organizer"}
           canManage={isConnected("inviteManagement")}
           organizerName={organizers[0]?.displayName ?? "the organizer"}
         />
-      ) : (
-        <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
-          Trip invitations are coming soon.
-        </p>
       )}
 
       <section aria-labelledby="members-heading" className="flex flex-col gap-2">

@@ -30,7 +30,8 @@ describe("anonymous visitors (no session)", () => {
     const join = await visitor.rpc("join_trip", { p_invite_code: "x", p_display_name: "x" });
     expect(join.error).not.toBeNull();
     const preview = await visitor.rpc("get_trip_preview", { p_invite_code: "x" });
-    expect(preview.error).not.toBeNull(); // opened to visitors, with limited fields, in PR E
+    expect(preview.error).toBeNull();
+    expect(preview.data).toEqual([]);
   });
 });
 
@@ -46,10 +47,12 @@ describe("signed-in users", () => {
     alex = await newUser("Alex");
     bea = await newUser("Bea");
     cal = await newUser("Cal");
-    const { data, error } = await alex.client.from("trips").insert({ name: "Integration trip" }).select("id, invite_code").single();
+    const { data, error } = await alex.client.from("trips").insert({ name: "Integration trip" }).select("id").single();
     if (error) throw error;
     tripId = data.id;
-    inviteCode = data.invite_code;
+    const invitation = await alex.client.rpc("get_trip_invite_code", { p_trip_id: tripId });
+    if (invitation.error || !invitation.data) throw invitation.error ?? new Error("Missing invite");
+    inviteCode = invitation.data;
   });
 
   it("the creator sees the trip and is its organizer", async () => {
