@@ -247,7 +247,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 - **Tests, and what they don't cover:**
   - Unit tests (`identity.test.ts`, `locks.test.ts`) use fakes: a fake Auth for the shared session, and a fake lock or shared fake storage for tabs.
   - Integration tests (`tests/integration/auth-lifecycle.test.ts`) use real local Auth and Postgres through `@supabase/ssr` cookie jars. Their "tabs" are two clients on one jar with an in-process lock.
-  - **Nothing yet runs in a real browser.** So `navigator.locks`, the `localStorage` lease between real tabs, and cookies written by the browser client are covered by the specs and the simulations, not by a test. A browser end-to-end suite (Playwright) is the follow-up.
+  - **Nothing yet runs in a real browser.** So `navigator.locks`, the `localStorage` lease between real tabs, and cookies written by the browser client are covered by the specs and the simulations, not by a test. A browser end-to-end suite (Playwright, #74) is the follow-up.
 - **Abuse:** local Auth allows 30 anonymous sign-ins an hour per IP. The hosted projects have their own limits under Authentication → Rate limits. A CAPTCHA can be added there if anonymous sign-ups are abused.
 
 ### Supabase clients and sessions
