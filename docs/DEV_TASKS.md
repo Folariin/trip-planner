@@ -62,7 +62,7 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [ ] **S** Edit trip details (US-26)
 - [ ] **S** Delete trip with confirmation (US-27)
 - [x] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
-- [ ] **S** Reset invite link (US-05)
+- [ ] **S** Reset invite link (US-05). Organizer-controlled revocation is required before public launch. [#56](https://github.com/Folariin/trip-planner/issues/56)
 - [ ] **S** Members list, with organizer handover (`set_member_role()`)
 - [ ] **S** Link an email to an anonymous account (US-06)
 

@@ -27,18 +27,12 @@ export async function readTripPreview(client: Client, code: string): Promise<Tri
 
 export async function readInviteMembership(client: Client, code: string, me: CurrentUser | null): Promise<InviteMembership | null> {
   if (!me || !isInviteCode(code)) return null;
-  const trip = inviteRead(await client.from("trips")
-    .select("id,trip_members!inner(status)")
-    .eq("invite_code", code).eq("trip_members.user_id", me.id).maybeSingle());
-  const membership = trip?.trip_members[0];
-  return trip && membership ? { tripId: trip.id, status: membership.status } : null;
+  const membership = inviteRead(await client.rpc("get_invite_membership", { p_invite_code: code }).maybeSingle());
+  return membership ? { tripId: membership.trip_id, status: membership.status } : null;
 }
 
 /** Load the code only for the People page of an active member, under trip RLS. */
 export async function readInviteCode(client: Client, tripId: string, me: CurrentUser | null): Promise<string | null> {
   if (!me || !isTripId(tripId)) return null;
-  const trip = inviteRead(await client.from("trips")
-    .select("invite_code,trip_members!inner(status)")
-    .eq("id", tripId).eq("trip_members.user_id", me.id).eq("trip_members.status", "active").maybeSingle());
-  return trip?.invite_code ?? null;
+  return inviteRead(await client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
 }

@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
+import { isInviteCode } from "../invite-code";
 import type { Database } from "../../supabase/database.types";
 import { readTripPreview } from "./invite-reads";
 import { joinSupabaseTrip } from "./invite-writes";
@@ -87,4 +88,12 @@ it.each([[404, "PT404", "not_found"], [412, "PT412", "profile_required"], [403, 
 it("leaves an ambiguous response for the shared mutation recovery flow", async () => {
   const { client } = response({ message: "bad gateway" }, 502);
   await expect(joinSupabaseTrip(client, identity(), code)).rejects.toThrow(/^Join outcome is unknown$/);
+});
+
+it("accepts legacy and new database codes, while rejecting other lengths", () => {
+  expect(isInviteCode("a".repeat(16))).toBe(true);
+  expect(isInviteCode("a".repeat(32))).toBe(true);
+  for (const code of ["a".repeat(15), "a".repeat(17), "b".repeat(31), "a".repeat(33), "q".repeat(32)]) {
+    expect(isInviteCode(code)).toBe(false);
+  }
 });

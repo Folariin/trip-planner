@@ -25,7 +25,7 @@ async function createTrip() {
   data(await organizer.client.rpc("create_trip", {
     p_trip_id: tripId, p_name: "Porto weekend", p_destination: "Porto", p_currency: "EUR",
   }));
-  const { invite_code: code } = data(await organizer.client.from("trips").select("invite_code").eq("id", tripId).single());
+  const code = data(await organizer.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
   return { organizer, tripId, code };
 }
 
@@ -50,6 +50,8 @@ it("allows a visitor to see exactly the invite projection without returning IDs 
   expect(JSON.stringify(projection)).not.toContain(organizer.id);
   expect(JSON.stringify(projection)).not.toContain(code);
   expect((await visitor.from("trips").select("id").eq("id", tripId)).error?.code).toBe("42501");
+  expect((await visitor.rpc("get_trip_invite_code", { p_trip_id: tripId })).error?.code).toBe("42501");
+  expect((await visitor.rpc("get_invite_membership", { p_invite_code: code })).error?.code).toBe("42501");
   expect((await visitor.from("profiles").select("display_name")).error?.code).toBe("42501");
   expect((await visitor.rpc("join_trip", { p_invite_code: code, p_display_name: "Stranger" })).error?.code).toBe("42501");
   await expect(readTripPreview(visitor, "0000000000000000")).resolves.toBeNull();
@@ -61,7 +63,12 @@ it("allows a visitor to see exactly the invite projection without returning IDs 
   await expect(readInviteMembership(outsider.client, code, account)).resolves.toBeNull();
   await expect(readInviteCode(outsider.client, tripId, account)).resolves.toBeNull();
   await expect(readInviteCode(former.client, tripId, await readCurrentUser(former.client))).resolves.toBeNull();
+  expect(data(await former.client.from("trips").select("name").eq("id", tripId).single())).toEqual({ name: "Porto weekend" });
+  expect((await former.client.from("trips").select("invite_code").eq("id", tripId)).error?.code).toBe("42501");
+  expect((await former.client.from("trips").select("id").eq("invite_code", code)).error?.code).toBe("42501");
+  expect((await organizer.client.from("trips").select("invite_code").eq("id", tripId)).error?.code).toBe("42501");
   await expect(readInviteCode(organizer.client, tripId, await readCurrentUser(organizer.client))).resolves.toBe(code);
+  expect(code).toMatch(/^[0-9a-f]{32}$/);
 });
 
 it("signs in a first-time joiner on submit and connects My Trips, People, and the existing-member lookup", async () => {
@@ -156,4 +163,22 @@ it("recovers a committed join after a dropped response and refuses a retry from 
   await expect(joinSupabaseTrip(client, supabaseIdentity(client), code, undefined, { expectedUser: id }))
     .resolves.toEqual({ ok: true, data: { tripId } });
   expect(data(await client.from("trip_members").select("user_id").eq("trip_id", tripId).eq("user_id", id))).toEqual([{ user_id: id }]);
+});
+
+it("lets only the organizer explicitly rotate the link and leaves existing membership intact", async () => {
+  const { organizer, tripId, code } = await createTrip();
+  const member = await newUser("Member");
+  data(await member.client.rpc("join_trip", { p_invite_code: code }));
+  expect((await member.client.rpc("reset_invite_code", { p_trip_id: tripId })).error).not.toBeNull();
+  expect((await organizer.client.from("trips").insert({ name: "Chosen code", invite_code: code })).error?.code).toBe("42501");
+  expect((await organizer.client.from("trips").update({ invite_code: code }).eq("id", tripId)).error?.code).toBe("42501");
+  const replacement = data(await organizer.client.rpc("reset_invite_code", { p_trip_id: tripId }));
+  expect(replacement).toMatch(/^[0-9a-f]{32}$/);
+  expect(replacement).not.toBe(code);
+  await expect(readTripPreview(anonymousVisitor(), code)).resolves.toBeNull();
+  await expect(readTripPreview(anonymousVisitor(), replacement)).resolves.toMatchObject({ name: "Porto weekend" });
+  expect((await member.client.rpc("join_trip", { p_invite_code: code })).error?.code).toBe("PT404");
+  await expect(readInviteMembership(member.client, replacement, await readCurrentUser(member.client)))
+    .resolves.toEqual({ tripId, status: "active" });
+  await expect(tripReads(member.client).listMyTrips()).resolves.toMatchObject([{ id: tripId, memberCount: 2 }]);
 });

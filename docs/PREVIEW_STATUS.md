@@ -30,8 +30,8 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ✅ |
 | `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ✅ |
 | `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ✅ public, limited fields |
-| `getInviteCode()` | `trips` + active membership | sample codes | ✅ active member only in the app |
-| `getInviteMembership()` | `trips` + caller’s membership | — | ✅ active or left |
+| `getInviteCode()` | `get_trip_invite_code()` | sample codes | ✅ active-member RPC |
+| `getInviteMembership()` | `get_invite_membership()` | — | ✅ caller’s active or left membership |
 | `listItems()` | `items` + `item_participants` | sample data | ✅ read-only |
 | `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
 | `listSettlements()` | `settlements` | sample data | ✅ read-only |

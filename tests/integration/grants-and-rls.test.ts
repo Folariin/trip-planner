@@ -47,10 +47,12 @@ describe("signed-in users", () => {
     alex = await newUser("Alex");
     bea = await newUser("Bea");
     cal = await newUser("Cal");
-    const { data, error } = await alex.client.from("trips").insert({ name: "Integration trip" }).select("id, invite_code").single();
+    const { data, error } = await alex.client.from("trips").insert({ name: "Integration trip" }).select("id").single();
     if (error) throw error;
     tripId = data.id;
-    inviteCode = data.invite_code;
+    const invitation = await alex.client.rpc("get_trip_invite_code", { p_trip_id: tripId });
+    if (invitation.error || !invitation.data) throw invitation.error ?? new Error("Missing invite");
+    inviteCode = invitation.data;
   });
 
   it("the creator sees the trip and is its organizer", async () => {

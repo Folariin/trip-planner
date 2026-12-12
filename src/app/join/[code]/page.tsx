@@ -35,7 +35,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
             <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="mb-2 text-muted">
               <path d="M2 12h34M28 4l8 8-8 8" />
             </svg>
-            <TicketField label="To" value={city.slice(0, 3).toUpperCase()} big alignEnd />
+            <TicketField label="To" value={city.slice(0, 3).toUpperCase()} detail={preview.destination} big alignEnd />
           </div>
           <div className="grid grid-cols-3 gap-2">
             <TicketField label="Dates" value={formatDateRange(preview.startDate, preview.endDate)} />
@@ -58,11 +58,18 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   );
 }
 
-function TicketField({ label, value, big, alignEnd }: { label: string; value: string; big?: boolean; alignEnd?: boolean }) {
+function TicketField({ label, value, detail, big, alignEnd }: {
+  label: string;
+  value: string;
+  detail?: string | null;
+  big?: boolean;
+  alignEnd?: boolean;
+}) {
   return (
-    <div className={`flex min-w-0 flex-col ${alignEnd ? "items-end" : ""}`}>
+    <div className={`flex min-w-0 flex-col ${alignEnd ? "items-end text-right" : ""}`}>
       <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">{label}</span>
       <span className={big ? "font-display text-4xl font-bold tracking-tight" : "truncate text-[15px] font-bold"}>{value}</span>
+      {detail && <span className="mt-1 max-w-full break-words text-sm font-medium text-ink-soft">{detail}</span>}
     </div>
   );
 }

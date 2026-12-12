@@ -38,7 +38,7 @@ export function InviteCard({
   return (
     <section className="flex flex-col gap-3 rounded-3xl bg-brand p-5 text-white">
       <h2 className="font-display text-xl font-bold">Invite friends</h2>
-      <p className="text-sm text-brand-tint">Anyone with the link can join. No account needed.</p>
+      <p className="text-sm text-brand-tint">Anyone with this link can see the trip name, destination, dates, and active members’ display names, and can join. Share it only with people you want to invite.</p>
       <button type="button" onClick={copy} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-brand">
         <Icon name="link" size={18} /> Copy invite link
       </button>

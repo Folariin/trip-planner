@@ -1,3 +1,72 @@
+-- Historical members keep the ordinary trip and financial columns. Only the
+-- dedicated RPC shares the current credential, and only with active members.
+revoke select, insert, update on public.trips from public, anon, authenticated;
+grant select (id, name, destination, start_date, end_date, currency, created_by, created_at, updated_at)
+  on public.trips to authenticated;
+grant insert (id, name, destination, start_date, end_date, currency, created_by, created_at, updated_at)
+  on public.trips to authenticated;
+grant update (id, name, destination, start_date, end_date, currency, created_by, created_at, updated_at)
+  on public.trips to authenticated;
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- The existing default and organizer-only reset both call this function.
+-- Keep existing codes unchanged. A new or explicitly reset code has 128 random bits.
+create or replace function public.new_invite_code()
+returns text
+language sql
+volatile
+set search_path = ''
+as $$
+  select encode(extensions.gen_random_bytes(16), 'hex');
+$$;
+
+create function private.is_invite_code(p_code text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_code ~ '^([0-9a-f]{16}|[0-9a-f]{32})$';
+$$;
+revoke all on function private.is_invite_code(text) from public, anon, authenticated;
+
+-- Validate in place. If a privileged caller ever installed a nonstandard
+-- credential, stop the migration without rewriting or disabling that link.
+alter table public.trips add constraint trips_invite_code_format
+  check (invite_code ~ '^[0-9a-f]{16}([0-9a-f]{16})?$');
+
+create function public.get_trip_invite_code(p_trip_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.invite_code from public.trips t
+  where t.id = p_trip_id and private.is_active_member(t.id, auth.uid());
+$$;
+revoke all on function public.get_trip_invite_code(uuid) from public, anon, authenticated;
+grant execute on function public.get_trip_invite_code(uuid) to authenticated;
+
+-- Only look up the caller's own membership, including a historical left row.
+-- The caller must already know the code to use this interface.
+create function public.get_invite_membership(p_invite_code text)
+returns table (trip_id uuid, status public.member_status)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.id, m.status
+  from public.trips t
+  join public.trip_members m on m.trip_id = t.id
+  where private.is_invite_code(p_invite_code) and t.invite_code = p_invite_code
+    and m.user_id = auth.uid();
+$$;
+revoke all on function public.get_invite_membership(text) from public, anon, authenticated;
+grant execute on function public.get_invite_membership(text) to authenticated;
+
 -- A link is a bearer credential. The public projection shows trip context and
 -- active display names. It contains no internal IDs, contact details, or trip records.
 drop function public.get_trip_preview(text);
@@ -24,7 +93,7 @@ as $$
            order by m.joined_at, m.user_id
          )
   from public.trips t
-  where p_invite_code ~ '^[0-9a-f]{16}$' and t.invite_code = p_invite_code;
+  where private.is_invite_code(p_invite_code) and t.invite_code = p_invite_code;
 $$;
 
 revoke all on function public.get_trip_preview(text) from public, anon, authenticated;
@@ -55,7 +124,7 @@ begin
 
   -- A shared lock allows parallel joins and orders them with code changes and deletion.
   select id into v_trip_id from public.trips
-  where p_invite_code ~ '^[0-9a-f]{16}$' and invite_code = p_invite_code
+  where private.is_invite_code(p_invite_code) and invite_code = p_invite_code
   for share;
   if not found then
     raise exception 'Invite link is not valid' using errcode = 'PT404';

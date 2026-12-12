@@ -226,6 +226,14 @@ isOneToOne: false
               "share_cents": number,"user_id": string
             }[]
                            },
+"get_invite_membership":
+{ Args: { "p_invite_code": string }; Returns: {
+              "status": Database["public"]['Enums']["member_status"],"trip_id": string
+            }[]
+                           },
+"get_trip_invite_code":
+{ Args: { "p_trip_id": string }; Returns: string
+                           },
 "get_trip_preview":
 { Args: { "p_invite_code": string }; Returns: {
               "destination": string,"end_date": string,"member_names": (string)[],"name": string,"start_date": string
