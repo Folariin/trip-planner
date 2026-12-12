@@ -110,7 +110,7 @@ As a **member**, I want to add a stay, activity, transport or food item, so that
 
 As a **member**, I want to see items grouped by day, so that I know what's happening when.
 
-- [ ] Days run from trip start to end, sorted by time within each day
+- [x] Days run from trip start to end, sorted by time within each day
 - [x] Items with no day appear under "Unscheduled"
 - [x] Each item shows its status, so proposed ideas look different from booked plans
 

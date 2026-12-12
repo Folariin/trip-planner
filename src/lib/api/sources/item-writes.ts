@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { trimName } from "../../displayName";
 import type { Database, Json } from "../../supabase/database.types";
 import { checkItem, type ItemMutation } from "../item-input";
 import type { Result } from "../types";
@@ -11,10 +12,10 @@ export async function writeSupabaseItem(client: SupabaseClient<Database>, mutati
   }
   const payload: Json | undefined = item ? {
     ...item,
-    title: item.title.trim(),
-    location: item.location?.trim() || null,
-    notes: item.notes?.trim() || null,
-    url: item.url?.trim() || null,
+    title: trimName(item.title),
+    location: trimName(item.location ?? "") || null,
+    notes: trimName(item.notes ?? "") || null,
+    url: trimName(item.url ?? "") || null,
     day: item.day || null,
     startTime: item.startTime || null,
   } : undefined;

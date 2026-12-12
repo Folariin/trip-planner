@@ -9,11 +9,13 @@ import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useMutation } from "@/components/useMutation";
 import { setParticipation, writeItem, type Item, type ItemInput, type Trip, type TripExpense } from "@/lib/api";
+import { itineraryCalendar } from "@/lib/api/itinerary-calendar";
+import { attemptItemRequest } from "@/lib/api/item-request";
 import { safeItemUrl, type ItemMutation } from "@/lib/api/item-input";
 import { ItemDialog } from "./ItemDialog";
 import { onSuccess } from "@/lib/api/effects";
 import { shareOf, splitEvenly } from "@/lib/balances";
-import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
+import { dayParts, formatDay, formatMoney, formatTime } from "@/lib/format";
 
 const UNSCHEDULED = "unscheduled";
 const PENDING_EVENT = "itinerary-pending";
@@ -33,14 +35,14 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   canManage: boolean;
 }) {
   const { run, busy } = useMutation();
-  const days = useMemo(() => [...new Set([
-    ...daysBetween(trip.startDate, trip.endDate),
-    ...items.flatMap((item) => item.day ? [item.day] : []),
-  ])].sort(), [trip.startDate, trip.endDate, items]);
   const [selectedDay, setSelected] = useState<string | null>(null);
+  const calendar = useMemo(() => itineraryCalendar(trip.startDate, trip.endDate, items.map((item) => item.day), selectedDay),
+    [trip.startDate, trip.endDate, items, selectedDay]);
+  const { days } = calendar;
   const selected = selectedDay && (selectedDay === UNSCHEDULED || days.includes(selectedDay))
     ? selectedDay : days[0] ?? UNSCHEDULED;
-  const [editor, setEditor] = useState<{ item?: Item; deleting: boolean } | null>(null);
+  const [editor, setEditor] = useState<{ item?: Item; revision?: number; deleting: boolean } | null>(null);
+  const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
   const [pendingFallback, setPendingFallback] = useState("");
   const router = useRouter();
   const storageKey = "trip-planner:itinerary:" + trip.id + ":" + meId;
@@ -68,26 +70,40 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
     window.dispatchEvent(new Event(PENDING_EVENT));
   }
 
-  function send(request: ItemMutation) {
+  function send(request: ItemMutation, retry: boolean) {
     void run(async () => {
-      keepPending(request);
-      const result = await writeItem(request);
-      keepPending(null);
-      if (!result.ok && result.error.code === "conflict") router.refresh();
+      setFailure(null);
+      const result = await attemptItemRequest(request, retry, writeItem, keepPending);
+      if (result.ok) {
+        if (request.item) setSelected(request.item.day || UNSCHEDULED);
+        setEditor(null);
+      } else {
+        setFailure({ message: result.error.message, conflict: !retry && result.error.code === "conflict" });
+        if (result.error.code === "conflict") router.refresh();
+      }
       return result;
     }, () => onSuccess.writeItem(request.itemId ? request.item ? "update" : "delete" : "create"));
+  }
+
+  function openEditor(item?: Item, deleting = false) {
+    setFailure(null);
+    setEditor({ item, revision: item?.revision, deleting });
+  }
+
+  function abandon() {
+    setFailure(null);
+    keepPending(null);
+    router.refresh();
   }
 
   function submit(input: ItemInput | null) {
     const base = { tripId: trip.id, actorId: meId, requestId: crypto.randomUUID() };
     const item = editor?.item;
-    if (item && item.revision === undefined) return;
-    if (input?.day) setSelected(input.day);
-    else if (input) setSelected(UNSCHEDULED);
-    setEditor(null);
-    if (item && item.revision !== undefined) send({ ...base, itemId: item.id, revision: item.revision, item: input });
-    else if (input) send({ ...base, item: input });
+    if (pending || failure?.conflict) return;
+    if (item && editor?.revision !== undefined) send({ ...base, itemId: item.id, revision: editor.revision, item: input }, false);
+    else if (!item && input) send({ ...base, item: input }, false);
   }
+  const latest = editor?.item ? items.find((item) => item.id === editor.item?.id) : undefined;
   const [mineOnly, setMineOnly] = useState(false);
   const [hideIdeas, setHideIdeas] = useState(false);
 
@@ -118,6 +134,19 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
 
   return (
     <>
+      {(calendar.previous || calendar.next) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
+        <button type="button" disabled={!calendar.previous} onClick={() => setSelected(calendar.previous)}
+          className="min-h-10 text-brand disabled:text-muted">Previous days</button>
+        <button type="button" disabled={!calendar.next} onClick={() => setSelected(calendar.next)}
+          className="min-h-10 text-brand disabled:text-muted">Next days</button>
+        <label className="flex items-center gap-2">Jump to date
+          <input type="date" min={calendar.first ?? undefined} max={calendar.last ?? undefined}
+            className="min-h-10 rounded-xl border border-line bg-surface px-2"
+            onChange={(event) => {
+              if (event.target.value && event.target.validity.valid) setSelected(event.target.value);
+            }} />
+        </label>
+      </div>}
       <div className="-mx-4 overflow-x-auto px-4">
         <div role="tablist" aria-label="Days" className="flex gap-2">
           {[...days, UNSCHEDULED].map((d) => {
@@ -217,9 +246,9 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                   </div>
 
                   {canManage && <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={busy || !!pending} onClick={() => setEditor({ item, deleting: false })}
+                    <button type="button" disabled={busy || !!pending} onClick={() => openEditor(item)}
                       aria-label={"Edit " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Edit</button>
-                    <button type="button" disabled={busy || !!pending} onClick={() => setEditor({ item, deleting: true })}
+                    <button type="button" disabled={busy || !!pending} onClick={() => openEditor(item, true)}
                       aria-label={"Delete " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold text-owe disabled:opacity-50">Delete</button>
                   </div>}
                   {(canParticipate || canAddCost) && <div className="flex gap-2">
@@ -249,21 +278,28 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
         </ol>
       )}
 
-      {canManage && pending && (
+      {canManage && pending && !editor && (
         <section aria-label="Pending itinerary change" className="rounded-xl border border-line p-3 text-sm">
           <p role="status">{busy ? "Saving your itinerary change…" : "This change may already have been saved. Retry the same request to confirm it."}</p>
           {!busy && <div className="mt-2 flex flex-wrap gap-3">
-            <button type="button" onClick={() => send(pending)} className="min-h-10 font-semibold text-brand">Retry change</button>
-            <button type="button" onClick={() => { keepPending(null); router.refresh(); }} className="min-h-10 font-semibold text-muted">Dismiss and refresh</button>
+            <button type="button" onClick={() => send(pending, true)} className="min-h-10 font-semibold text-brand">Retry change</button>
+            <button type="button" onClick={abandon} className="min-h-10 font-semibold text-muted">Abandon retry</button>
           </div>}
         </section>
       )}
-      {canManage && <button type="button" disabled={busy || !!pending} onClick={() => setEditor({ deleting: false })}
+      {canManage && <button type="button" disabled={busy || !!pending} onClick={() => openEditor()}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand disabled:opacity-50">
         <Icon name="plus" size={18} /> Add item
       </button>}
       {editor && <ItemDialog item={editor.item} currency={trip.currency} deleting={editor.deleting}
-        day={selected === UNSCHEDULED ? undefined : selected} close={() => setEditor(null)} submit={submit} />}
+        day={selected === UNSCHEDULED ? undefined : selected} close={() => setEditor(null)} submit={submit}
+        busy={busy} pending={!!pending} failure={failure}
+        retry={pending ? () => send(pending, true) : undefined} abandon={abandon}
+        latest={latest} reviewLatest={() => router.refresh()}
+        useLatest={latest?.revision !== undefined && latest.revision !== editor.revision ? () => {
+          setEditor({ ...editor, revision: latest.revision });
+          setFailure(null);
+        } : undefined} />}
       {canAddCost && <Link
         href={`/trips/${trip.id}/add-cost`}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand"

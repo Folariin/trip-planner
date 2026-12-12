@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
+import { attemptItemRequest } from "@/lib/api/item-request";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { writeSupabaseItem } from "@/lib/api/sources/item-writes";
 import type { ItemMutation } from "@/lib/api/item-input";
@@ -73,26 +74,39 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
   await expect(writeSupabaseItem(unauthenticated, next)).resolves.toMatchObject({ ok: false, error: { code: "forbidden" } });
 });
 
-it("recovers a server commit after a lost response and permits only one concurrent edit", async () => {
+it("recovers a committed create after a lost response and a rate-limited retry, then permits only one concurrent edit", async () => {
   const organizer = await newUser("Organizer");
   const tripId = randomUUID();
   requireData(await organizer.client.rpc("create_trip", { p_trip_id: tripId, p_name: "Weekend", p_currency: "CAD" }));
   const { data: { session }, error } = await organizer.client.auth.getSession();
   if (error || !session) throw new Error(error?.message ?? "Expected a test session");
   const { url, key } = localStack();
+  let attempts = 0;
   const disconnected = createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: async (input, init) => {
+      if (!String(input).endsWith("/rpc/write_itinerary_item")) return fetch(input, init);
+      attempts += 1;
+      if (attempts === 2) return Response.json({ message: "Rate limited" }, { status: 429 });
       const response = await fetch(input, init);
-      if (String(input).endsWith("/rpc/write_itinerary_item") && response.ok) throw new Error("Lost response after commit");
+      if (attempts === 1 && response.ok) throw new Error("Lost response after commit");
       return response;
     } },
   });
   requireData(await disconnected.auth.setSession(session));
   const request = { actorId: organizer.id, tripId, requestId: randomUUID(),
     item: { title: "Hike", type: "activity", status: "proposed" } } satisfies ItemMutation;
-  await expect(writeSupabaseItem(disconnected, request)).rejects.toThrow(/outcome is unknown/);
-  const retried = await writeSupabaseItem(organizer.client, request);
+  let saved: ItemMutation | null = null;
+  const store = (value: ItemMutation | null) => { saved = value; };
+  const submit = (value: ItemMutation) => writeSupabaseItem(disconnected, value);
+  await expect(attemptItemRequest(request, false, submit, store)).rejects.toThrow(/outcome is unknown/);
+  expect(saved).toEqual(request);
+  expect((await tripReads(organizer.client).listItems(tripId))).toHaveLength(1);
+  await expect(attemptItemRequest(saved!, true, submit, store))
+    .resolves.toMatchObject({ ok: false, error: { code: "rate_limited" } });
+  expect(saved).toEqual(request);
+  const retried = await attemptItemRequest(saved!, true, submit, store);
+  expect(saved).toBeNull();
   if (!retried.ok) throw new Error(retried.error.message);
   expect(await tripReads(organizer.client).listItems(tripId)).toHaveLength(1);
   const replies = await Promise.all(["Early hike", "Late hike"].map((title) => writeSupabaseItem(organizer.client, {

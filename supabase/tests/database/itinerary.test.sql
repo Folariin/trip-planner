@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(16);
 
 insert into auth.users(id) values ('00000000-0000-0000-0000-0000000000a1');
 insert into public.profiles(id, display_name) values ('00000000-0000-0000-0000-0000000000a1', 'Organizer');
@@ -26,5 +26,18 @@ select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-00
 select is((select status::text from public.items limit 1), 'proposed', 'Omitted status defaults to proposed');
 select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',auth.uid(),
  p_item=>'{"title":"Different","type":"food"}')$$, 'PT409', null, 'Reusing a request with changed details is refused');
+select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
+ p_item=>'{"title":"Bad port","type":"food","url":"https://example.com:65536/"}')$$, '22023', null, 'Oversize port is invalid');
+select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
+ p_item=>'{"title":"Bad host","type":"food","url":"https://example..com/"}')$$, '22023', null, 'Empty host labels are invalid');
+select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
+ p_item=>'{"title":"Bad escape","type":"food","url":"https://example.com/%no"}')$$, '22023', null, 'Malformed percent escape is invalid');
+select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
+ p_item=>'{"title":"\u00a0\u200b\u2060","type":"food"}')$$, '22023', null, 'Unicode-only whitespace is invalid');
+select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
+ p_item=>'{"title":"JSON coercion","type":"food","location":{"wrong":"type"},"estimatedCents":"1"}')$$, '22023', null, 'RPC rejects mismatched JSON types');
+select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
+ p_item=>jsonb_build_object('title',repeat('🍜',200),'type','food','estimatedCents',1.0,'url','https://example.com:65535/%20?a=b'))$$,
+ 'Code-point limit, numeric integral JSON and largest port are accepted');
 select * from finish();
 rollback;
