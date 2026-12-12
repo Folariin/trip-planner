@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { createIdentity, type AuthUser, type IdentityAuth, type Lock, type ProfileWrites } from "./identity";
 
+/*
+ * These are unit tests with fakes. "Tabs" and "concurrency" here are simulated: a fake Auth
+ * whose session stands in for the shared cookies, and a fake exclusive lock standing in for
+ * Web Locks. They test this module's logic, not a browser. See locks.test.ts for the fallback
+ * lock, and docs/ARCHITECTURE.md for what isn't covered by a real browser test.
+ */
+
 /** A fake Auth that counts sign-ins and keeps one session, like the cookie storage every tab shares. */
-function fakeAuth(options: { sessionError?: unknown; signInError?: unknown; delayMs?: number } = {}) {
+function fakeAuth(options: { sessionError?: unknown; sessionErrors?: unknown[]; signInError?: unknown; delayMs?: number } = {}) {
   let session: { user: AuthUser } | null = null;
   let n = 0;
   const auth: IdentityAuth & { signIns: () => number; session: () => typeof session; drop: () => void } = {
     async getSession() {
+      const queued = options.sessionErrors?.shift();
+      if (queued) return { data: { session: null }, error: queued };
       if (options.sessionError) return { data: { session: null }, error: options.sessionError };
       return { data: { session }, error: null };
     },
@@ -86,7 +95,7 @@ describe("signing in", () => {
     expect(new Set(ids).size).toBe(1);
   });
 
-  it("makes one account when two tabs act at once (they share the lock and the cookies)", async () => {
+  it("makes one account when two simulated tabs act at once (a shared fake lock and session)", async () => {
     const auth = fakeAuth({ delayMs: 20 });
     const lock = fakeLock();
     const tabA = createIdentity(auth, fakeProfiles(), lock);
@@ -105,23 +114,62 @@ describe("signing in", () => {
     expect(next.ok && next.data).toEqual({ user: { id: "user-2", is_anonymous: true }, isNew: true });
   });
 
-  it("doesn't replace a session it couldn't check (Auth unreachable)", async () => {
-    const auth = fakeAuth({ sessionError: { name: "AuthRetryableFetchError", status: 0 } });
-    const result = await createIdentity(auth, fakeProfiles(), fakeLock()).ensureSignedIn();
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe("unavailable");
-    expect(auth.signIns()).toBe(0);
+  it("fails closed when the existing session can't be checked: no new account", async () => {
+    const unknowns: [string, unknown, string][] = [
+      ["Auth unreachable", { name: "AuthRetryableFetchError", status: 0 }, "unavailable"],
+      ["Auth failing", { name: "AuthRetryableFetchError", status: 503 }, "unavailable"],
+      ["rate limited", { name: "AuthApiError", status: 429, code: "over_request_rate_limit" }, "rate_limited"],
+      ["a 400 with no code", { name: "AuthApiError", status: 400 }, "unavailable"],
+      ["a 401 with no code", { name: "AuthApiError", status: 401 }, "unavailable"],
+      ["a code that isn't about the session", { name: "AuthApiError", status: 403, code: "user_banned" }, "unavailable"],
+      ["an unknown Auth error", { name: "AuthUnknownError", status: 400 }, "unavailable"],
+      ["a plain error", new Error("surprise"), "unavailable"],
+    ];
+    for (const [, error, code] of unknowns) {
+      const auth = fakeAuth({ sessionError: error });
+      const result = await createIdentity(auth, fakeProfiles(), fakeLock()).saveDisplayName("Kim");
+      expect(!result.ok && result.error.code).toBe(code);
+      expect(auth.signIns()).toBe(0);
+    }
   });
 
-  it("signs in again when Auth says the stored session is invalid", async () => {
-    const auth = fakeAuth({ sessionError: { name: "AuthApiError", status: 400, code: "refresh_token_not_found" } });
+  it("signs in again only when Auth says the stored session is definitely over", async () => {
+    for (const error of [
+      { name: "AuthSessionMissingError", status: 400 },
+      { name: "AuthApiError", status: 400, code: "refresh_token_not_found" },
+      { name: "AuthApiError", status: 400, code: "refresh_token_already_used" },
+      { name: "AuthApiError", status: 403, code: "session_not_found" },
+      { name: "AuthApiError", status: 404, code: "user_not_found" },
+    ]) {
+      const auth = fakeAuth({ sessionError: error });
+      const result = await createIdentity(auth, fakeProfiles(), fakeLock()).ensureSignedIn();
+      expect(result.ok).toBe(true);
+      expect(auth.signIns()).toBe(1);
+    }
+  });
+
+  it("looks again when another tab changed the session mid-refresh, instead of failing or signing in", async () => {
+    let reads = 0;
+    let signIns = 0;
+    const auth: IdentityAuth = {
+      async getSession() {
+        reads++;
+        return reads === 1
+          ? { data: { session: null }, error: { name: "AuthRefreshDiscardedError", status: 409 } }
+          : { data: { session: { user: { id: "from-other-tab" } } }, error: null };
+      },
+      async signInAnonymously() {
+        signIns++;
+        return { data: { user: { id: "duplicate" } }, error: null };
+      },
+    };
     const result = await createIdentity(auth, fakeProfiles(), fakeLock()).ensureSignedIn();
-    expect(result.ok).toBe(true);
-    expect(auth.signIns()).toBe(1);
+    expect(result.ok && result.data).toEqual({ user: { id: "from-other-tab" }, isNew: false });
+    expect(signIns).toBe(0);
   });
 });
 
-describe("failed sign-ins", () => {
+describe("failed sign-ins (no session to start with)", () => {
   const cases: [string, unknown, string][] = [
     ["rate limited", { name: "AuthApiError", status: 429, code: "over_request_rate_limit" }, "rate_limited"],
     ["anonymous sign-ins turned off", { name: "AuthApiError", status: 422, code: "anonymous_provider_disabled" }, "unavailable"],

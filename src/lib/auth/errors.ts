@@ -15,13 +15,29 @@ interface AuthErrorLike {
 
 const asAuthError = (e: unknown): AuthErrorLike => (e && typeof e === "object" ? (e as AuthErrorLike) : {});
 
-/** The session is gone or no longer valid: the person is signed out. */
-export function meansSignedOut(error: unknown): boolean {
-  const { name, status } = asAuthError(error);
+/**
+ * Auth error codes that mean the stored session is definitely over: Auth no longer recognises it,
+ * its refresh token, or its user. Matched on Auth's explicit error code, never on HTTP status:
+ * a 400 or 403 for another reason (a bad request, a ban, a hook failing) is not "signed out".
+ */
+export const SESSION_INVALID_CODES: ReadonlySet<string> = new Set([
+  "session_not_found",
+  "session_expired",
+  "refresh_token_not_found",
+  "refresh_token_already_used",
+  "user_not_found",
+  "bad_jwt",
+]);
+
+/**
+ * The stored session is definitely invalid: the library found none to use (AuthSessionMissingError),
+ * the token failed verification (AuthInvalidJwtError), or Auth refused it with one of the codes
+ * above. Anything else, including errors this code doesn't recognise, means "couldn't tell".
+ */
+export function sessionIsInvalid(error: unknown): boolean {
+  const { name, code } = asAuthError(error);
   if (name === "AuthSessionMissingError" || name === "AuthInvalidJwtError") return true;
-  // Auth rejected the token or refresh token (bad_jwt, session_not_found, user_not_found,
-  // refresh_token_not_found, refresh_token_already_used, …). Not 429: that's "try later".
-  return name === "AuthApiError" && typeof status === "number" && [400, 401, 403, 404].includes(status);
+  return name === "AuthApiError" && typeof code === "string" && SESSION_INVALID_CODES.has(code);
 }
 
 /** Auth couldn't be reached or failed on its side: nothing is known about the session. */
@@ -30,6 +46,15 @@ export function isTemporary(error: unknown): boolean {
   if (name === "AuthRetryableFetchError") return true;
   if (error instanceof TypeError) return true; // fetch itself failed
   return typeof status === "number" && (status === 0 || status === 429 || status >= 500);
+}
+
+/** A message for when the existing session couldn't be checked, so no new account was made. */
+export function sessionCheckFailure(error: unknown): ApiError {
+  const { status, code } = asAuthError(error);
+  if (status === 429 || code === "over_request_rate_limit") {
+    return { code: "rate_limited", message: "Too many attempts from this network. Wait a few minutes and try again." };
+  }
+  return { code: "unavailable", message: "We couldn’t check whether you’re already signed in. Please try again." };
 }
 
 /** A message a person can act on, for a failed sign-in. Never includes server text. */

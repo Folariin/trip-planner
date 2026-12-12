@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useMutation } from "@/components/useMutation";
 import { saveMyName } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
-import { checkDisplayName } from "@/lib/displayName";
+import { DISPLAY_NAME_INPUT_MAX, checkDisplayName } from "@/lib/displayName";
 
 /**
  * Asks for your name. Saving it is an intentional action, so it's where a new visitor gets an
@@ -56,7 +56,7 @@ export function NameSheet({ currentName, onClose }: { currentName: string | null
           onChange={(e) => setName(e.target.value)}
           placeholder="What should everyone call you?"
           autoComplete="given-name"
-          maxLength={60}
+          maxLength={DISPLAY_NAME_INPUT_MAX}
           className="h-12 border-b-2 border-ink bg-transparent font-display text-2xl font-bold outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted"
           aria-invalid={tried && !check.ok}
           aria-describedby="your-name-error"

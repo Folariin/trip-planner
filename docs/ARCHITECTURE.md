@@ -212,22 +212,41 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 
 - **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Today that's saving their name (home page: "Add your name"). In PR D and E it's also creating or joining a trip, which will call the same step first.
 - **The step** is `ensureSignedIn()` / `saveDisplayName()` in `src/lib/auth/identity.ts`, used by the `saveMyName()` write:
-  1. Check the name (`src/lib/displayName.ts`: trimmed, 1 to 50 characters, not blank). The database enforces the same rules.
-  2. Reuse the session if there is one. Otherwise sign in anonymously.
+  1. Check the name (`src/lib/displayName.ts`). The database applies the same rules:
+     - Whitespace is trimmed from both ends: tabs, newlines, Unicode spaces and zero-width spaces (`NAME_TRIM_CHARS`). A trigger in migration `20261212020000` uses the same set, character for character, so names arriving through the API or `join_trip()` are trimmed too.
+     - What's left must be 1 to 50 characters, counted as code points (an emoji counts once).
+     - Name fields accept up to 200 UTF-16 units as typed (`DISPLAY_NAME_INPUT_MAX`), so `maxLength` never blocks a valid name.
+  2. Reuse the session if there is one. Sign in anonymously only if there's no session and no error, or Auth says the old session is definitely over. **Any other error fails closed**: "couldn't check" is reported, and no account is made.
   3. Insert the profile. If it exists, update the name.
 - **One account per device.**
   - An existing session is always reused; it lives in cookies, so every tab shares it.
   - Overlapping calls in one tab share one in-flight sign-in.
-  - Across tabs, a Web Lock makes the second tab wait and then find the first tab's session.
-  - Buttons also ignore repeat taps while saving (`useMutation`).
+  - Buttons ignore repeat taps while saving (`useMutation`).
+  - Across tabs, a lock makes the second tab wait and then find the first tab's session (`src/lib/auth/locks.ts`):
+
+    | The browser has | Lock | Guarantee |
+    | --- | --- | --- |
+    | Web Locks (every current browser, in a secure context: HTTPS or `localhost`) | `navigator.locks` | A real mutex across tabs |
+    | No Web Locks (an old browser, or plain http on a LAN address in development) | A lease in `localStorage`: write a claim, pause, read it back; claims expire after 10 s | Best effort. Two tabs could both win only if one stalled between reading the slot and writing it, which are back-to-back synchronous calls |
+    | Neither (storage blocked) | None | Only tabs acting within the same moment can each make an account. The extra one is left unused, since the tabs share one cookie session |
 - **Who's signed in, on the server:** `getCurrentUser()` → `readCurrentUser()` in `src/lib/auth/supabase.ts`. It verifies the session (`auth.getClaims()`), then reads your profile. It returns null for a visitor, a session Auth no longer accepts, or an account with no name yet. Trip pages use `requireCurrentUser()`, which sends a visitor home.
 - **Expired sessions** are refreshed by the proxy on every request, so reloading or reopening the app keeps you signed in while the refresh token is valid.
 - **If the refresh token is refused** (revoked, or used up), that anonymous identity is gone. You're a visitor again, and your next action creates a new account. Linking an email (US-06, #71) is how an account will survive this and move between devices.
+- **Revocation isn't instant.** `getClaims()` checks the access token:
+  - With asymmetric signing keys, it verifies the token locally and doesn't ask Auth whether the session was revoked.
+  - With legacy symmetric keys, it asks Auth.
+  - The database (PostgREST) accepts any unexpired, correctly signed token.
+
+  So after a sign-out on another device, or a session deleted on the server, the app and the database may keep treating the user as signed in until the access token expires (the project's JWT expiry; 1 hour by default) and the refresh is refused. A shorter JWT expiry shortens that window. The integration tests check that revocation takes effect at the next refresh, not before.
 - **Signed out versus can't tell** (`src/lib/auth/errors.ts`):
-  - Only Auth refusing the session counts as signed out.
+  - Only a definite answer counts as signed out: the library has no session, the token fails verification, or Auth refuses with an explicit code (`SESSION_INVALID_CODES`: `session_not_found`, `session_expired`, `refresh_token_not_found`, `refresh_token_already_used`, `user_not_found`, `bad_jwt`). An HTTP status on its own never counts: a 400 or 403 for another reason (a ban, a validation error, a hook) fails closed.
   - If Auth can't be reached, it's rate-limiting, or it fails, reads throw `AuthUnavailableError` (the error page offers a retry), and sign-in returns `unavailable` or `rate_limited`.
   - An outage never looks like "signed out", which would make the next action create a second account.
 - **Profiles are private.** You can read your own profile and those of people you share a trip with. You can create only your own, change only its name (column grants, migration `20261212020000`), and delete none. `join_trip()` also sets your name when you join.
+- **Tests, and what they don't cover:**
+  - Unit tests (`identity.test.ts`, `locks.test.ts`) use fakes: a fake Auth for the shared session, and a fake lock or shared fake storage for tabs.
+  - Integration tests (`tests/integration/auth-lifecycle.test.ts`) use real local Auth and Postgres through `@supabase/ssr` cookie jars. Their "tabs" are two clients on one jar with an in-process lock.
+  - **Nothing yet runs in a real browser.** So `navigator.locks`, the `localStorage` lease between real tabs, and cookies written by the browser client are covered by the specs and the simulations, not by a test. A browser end-to-end suite (Playwright) is the follow-up.
 - **Abuse:** local Auth allows 30 anonymous sign-ins an hour per IP. The hosted projects have their own limits under Authentication → Rate limits. A CAPTCHA can be added there if anonymous sign-ups are abused.
 
 ### Supabase clients and sessions

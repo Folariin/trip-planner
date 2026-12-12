@@ -3,13 +3,18 @@
  * the first intentional action, a returning user, an expired or revoked session, Auth being
  * unreachable, overlapping actions, and who can touch which profile.
  *
- * Each "device" is a cookie jar used through @supabase/ssr (see ./cookies.ts). Local Auth allows
- * 30 anonymous sign-ins an hour per IP, so these tests sign in sparingly.
+ * Each "device" is a cookie jar used through @supabase/ssr (see ./cookies.ts). Auth and the
+ * database are real; the browser isn't. "Tabs" are two clients on one jar with an in-process lock
+ * standing in for Web Locks, so the cross-tab tests are simulated. No test here runs in a real
+ * browser (see docs/ARCHITECTURE.md).
+ *
+ * Local Auth allows 30 anonymous sign-ins an hour per IP, so these tests sign in sparingly.
  */
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { AuthUnavailableError } from "@/lib/auth/errors";
-import type { Lock } from "@/lib/auth/identity";
+import type { Lock } from "@/lib/auth/locks";
+import { DISPLAY_NAME_MAX, NAME_TRIM_CHARS } from "@/lib/displayName";
 import { readCurrentUser, supabaseIdentity } from "@/lib/auth/supabase";
 import { refreshSession } from "@/lib/supabase/proxy";
 import { clientFor, expire, hasAuthCookie, revoke, type Jar } from "./cookies";
@@ -17,7 +22,7 @@ import { localStack } from "./local-stack";
 
 const PERMISSION_DENIED = "42501";
 
-/** An exclusive lock shared by "tabs", standing in for the browser's Web Locks. */
+/** An exclusive lock shared by simulated tabs, standing in for the browser's Web Locks. */
 function sharedLock(): Lock {
   let tail: Promise<unknown> = Promise.resolve();
   return (_name, task) => {
@@ -78,7 +83,7 @@ describe("one account per device", () => {
     expect((await readCurrentUser(clientFor(jar)))?.id).toBe(ids[0]);
   });
 
-  it("two tabs acting at once make one account", async () => {
+  it("two simulated tabs acting at once make one account", async () => {
     const jar: Jar = new Map(); // tabs share the site's cookies
     const lock = sharedLock(); // and the browser's Web Locks
     const [a, b] = await Promise.all([
@@ -113,9 +118,19 @@ describe("sessions over time", () => {
     expect((await readCurrentUser(clientFor(expire(jar))))?.id).toBe(id);
   });
 
-  it("a session Auth no longer accepts reads as signed out, not as an error", async () => {
+  it("an expired session whose refresh token Auth refuses reads as signed out, not as an error", async () => {
     const { jar } = await personNamed("Hal");
     expect(await readCurrentUser(clientFor(revoke(jar)))).toBeNull();
+  });
+
+  it("after signing out everywhere, the session ends at its next refresh", async () => {
+    const { jar } = await personNamed("Lee");
+    const elsewhere: Jar = new Map(jar); // the same session on another device
+    const { error } = await clientFor(elsewhere).auth.signOut({ scope: "global" });
+    expect(error).toBeNull();
+    // Not asserted: whether an unexpired access token is refused before then. With asymmetric
+    // signing keys it's verified locally and stays valid until it expires (see readCurrentUser).
+    expect(await readCurrentUser(clientFor(expire(jar)))).toBeNull();
   });
 
   it("when Auth can't be reached, you're not treated as signed out and no account is made", async () => {
@@ -128,6 +143,34 @@ describe("sessions over time", () => {
     const result = await supabaseIdentity(clientFor(fresh, unreachable), noLock).saveDisplayName("Ivy");
     expect(!result.ok && result.error.code).toBe("unavailable");
     expect(hasAuthCookie(fresh)).toBe(false);
+  });
+});
+
+describe("names: the app and the database agree", () => {
+  it("the database trims each whitespace character the app trims, and refuses names made only of them", async () => {
+    const { jar, id } = await personNamed("Max");
+    const api = clientFor(jar);
+    const notRefused: string[] = [];
+    const notTrimmed: string[] = [];
+    for (const [i, c] of [...NAME_TRIM_CHARS].entries()) {
+      const label = `U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+      // Straight to the API, skipping the app's own check.
+      const blank = await api.from("profiles").update({ display_name: c.repeat(3) }).eq("id", id);
+      if (blank.error?.code !== "23514") notRefused.push(label);
+      const saved = await api.from("profiles").update({ display_name: `${c}${c}Max ${i}${c}` }).eq("id", id).select("display_name").single();
+      if (saved.error || saved.data?.display_name !== `Max ${i}`) notTrimmed.push(label);
+    }
+    expect(notRefused).toEqual([]);
+    expect(notTrimmed).toEqual([]);
+  });
+
+  it("the database counts characters like the app: 50 emoji fit, 51 don't, padding doesn't count", async () => {
+    const { jar, id } = await personNamed("Ned");
+    const api = clientFor(jar);
+    const fits = await api.from("profiles").update({ display_name: `\u3000${"😀".repeat(DISPLAY_NAME_MAX)}\t` }).eq("id", id);
+    expect(fits.error).toBeNull();
+    const tooLong = await api.from("profiles").update({ display_name: "😀".repeat(DISPLAY_NAME_MAX + 1) }).eq("id", id);
+    expect(tooLong.error?.code).toBe("23514");
   });
 });
 

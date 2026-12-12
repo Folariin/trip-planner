@@ -2,7 +2,7 @@
 -- Everything runs in one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(26);
 
 -- Ana and Ben are strangers until Ben joins Ana's trip. Neither has a profile yet.
 insert into auth.users (id) values
@@ -43,6 +43,18 @@ select throws_ok($$ update public.profiles set display_name = '   ' where id = '
   '23514'::char(5), null::text, 'A blank name is refused');
 select throws_ok($$ update public.profiles set display_name = repeat('x', 51) where id = '00000000-0000-0000-0000-00000000a0a0' $$,
   '23514'::char(5), null::text, 'A name over 50 characters is refused');
+select throws_ok($$ update public.profiles set display_name = E'\t\n\r' where id = '00000000-0000-0000-0000-00000000a0a0' $$,
+  '23514'::char(5), null::text, 'A name of only tabs and newlines is refused');
+select throws_ok($$ update public.profiles set display_name = E'\u3000\u00A0\u2003' where id = '00000000-0000-0000-0000-00000000a0a0' $$,
+  '23514'::char(5), null::text, 'A name of only Unicode spaces is refused');
+select throws_ok($$ update public.profiles set display_name = E'\u200B\u2060\uFEFF' where id = '00000000-0000-0000-0000-00000000a0a0' $$,
+  '23514'::char(5), null::text, 'A name of only zero-width characters is refused');
+update public.profiles set display_name = E' \t\u3000Ana\u200B\n' where id = '00000000-0000-0000-0000-00000000a0a0';
+select is((select display_name from public.profiles where id = '00000000-0000-0000-0000-00000000a0a0'), 'Ana',
+  'Whitespace at either end is trimmed before saving');
+select lives_ok($$ update public.profiles set display_name = E'  ' || repeat('é', 50) || E'\t' where id = '00000000-0000-0000-0000-00000000a0a0' $$,
+  'A 50-character name with padding is accepted (counted after trimming)');
+update public.profiles set display_name = 'Ana' where id = '00000000-0000-0000-0000-00000000a0a0';
 
 select public.profiles_test_as('00000000-0000-0000-0000-00000000b0b0');
 insert into public.profiles (id, display_name) values ('00000000-0000-0000-0000-00000000b0b0', 'Ben');
@@ -70,9 +82,11 @@ select is((select display_name from public.profiles where id = '00000000-0000-00
 with t as (insert into public.trips (name) values ('Porto') returning invite_code)
 select set_config('test.code', invite_code, true) from t;
 select public.profiles_test_as('00000000-0000-0000-0000-00000000b0b0');
-select public.join_trip(current_setting('test.code'), 'Ben');
+select public.join_trip(current_setting('test.code'), E'\tBen\u3000');
 select is((select display_name from public.profiles where id = '00000000-0000-0000-0000-00000000a0a0'), 'Ana B',
   'Once you share a trip, you can read each other''s profile');
+select is((select display_name from public.profiles where id = '00000000-0000-0000-0000-00000000b0b0'), 'Ben',
+  'A name set by join_trip() is trimmed the same way');
 update public.profiles set display_name = 'Hijacked' where id = '00000000-0000-0000-0000-00000000a0a0';
 select public.profiles_test_as('00000000-0000-0000-0000-00000000a0a0');
 select is((select display_name from public.profiles where id = '00000000-0000-0000-0000-00000000a0a0'), 'Ana B',

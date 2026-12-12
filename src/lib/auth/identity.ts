@@ -7,15 +7,19 @@
  * One account per device, even when actions overlap:
  * - an existing session is always reused (it lives in cookies, shared by every tab)
  * - concurrent calls in this tab share one in-flight sign-in
- * - across tabs, a Web Lock makes the second tab wait and then find the first tab's session
- * - if Auth can't be reached, it fails instead of signing in again
+ * - across tabs, a lock makes the second tab wait and then find the first tab's session: Web
+ *   Locks where available, otherwise a best-effort lease in localStorage (see locks.ts for what
+ *   each guarantees, and what happens when neither is available)
+ * - it fails closed: if the existing session can't be checked, it reports an error instead of
+ *   signing in again
  *
  * Dependency-free (the Supabase client is passed in) so the same logic is unit-tested with
  * fakes and integration-tested against the local stack.
  */
 import type { ApiError, CurrentUser, Result } from "../api/types";
 import { checkDisplayName } from "../displayName";
-import { isTemporary, signInFailure } from "./errors";
+import { sessionCheckFailure, sessionIsInvalid, signInFailure } from "./errors";
+import { browserLock, type Lock } from "./locks";
 
 export interface AuthUser {
   id: string;
@@ -35,13 +39,7 @@ export interface ProfileWrites {
   update(id: string, displayName: string): PromiseLike<{ error: { code?: string } | null }>;
 }
 
-export type Lock = <T>(name: string, task: () => Promise<T>) => Promise<T>;
-
-/** A Web Lock shared by every tab of this site, where the browser has them; otherwise none. */
-export const browserLock: Lock = (name, task) => {
-  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-  return locks ? (locks.request(name, task) as Promise<Awaited<ReturnType<typeof task>>>) : task();
-};
+export type { Lock } from "./locks";
 
 const LOCK_NAME = "trip-planner:sign-in";
 
@@ -53,6 +51,7 @@ export interface Identity {
 }
 
 const fail = <T>(error: ApiError): Result<T> => ({ ok: false, error });
+const nameOf = (e: unknown) => (e && typeof e === "object" ? (e as { name?: unknown }).name : undefined);
 
 export function createIdentity(auth: IdentityAuth, profiles: ProfileWrites, lock: Lock = browserLock): Identity {
   let inflight: Promise<Result<{ user: AuthUser; isNew: boolean }>> | null = null;
@@ -60,11 +59,14 @@ export function createIdentity(auth: IdentityAuth, profiles: ProfileWrites, lock
   async function signIn(): Promise<Result<{ user: AuthUser; isNew: boolean }>> {
     try {
       return await lock(LOCK_NAME, async () => {
-        const existing = await auth.getSession();
+        let existing = await auth.getSession();
+        // Another tab changed the session while this one was refreshing it: read it again.
+        if (nameOf(existing.error) === "AuthRefreshDiscardedError") existing = await auth.getSession();
         if (existing.data.session) return { ok: true, data: { user: existing.data.session.user, isNew: false } };
-        // A session that couldn't be checked (network, Auth down) may still be valid: don't
-        // replace it with a new account. A session Auth rejected is gone, so carry on.
-        if (existing.error && isTemporary(existing.error)) return fail(signInFailure(existing.error));
+        // Fail closed: only sign in when there's no session and no error, or the old session is
+        // definitely invalid. Any other error (network, Auth down, rate limiting, something
+        // unrecognised) may hide a session that's still good, so don't make a second account.
+        if (existing.error && !sessionIsInvalid(existing.error)) return fail(sessionCheckFailure(existing.error));
 
         const created = await auth.signInAnonymously();
         if (created.error || !created.data.user) return fail(signInFailure(created.error));

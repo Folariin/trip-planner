@@ -44,8 +44,10 @@ In Supabase mode a read that isn't connected throws `NotConnectedError`, and the
 | Anonymous sign-in at the first intentional action (saving your name; creating or joining a trip in PR D and E) | ✅ |
 | Your name: asked once, saved in `profiles`, changeable (tap your avatar) | ✅ |
 | Reload or reopen: still you while the session is valid; expired sessions are refreshed | ✅ integration-tested |
-| One account per device, even with double taps, overlapping actions or two tabs | ✅ unit- and integration-tested |
-| Auth unreachable: an error, never "signed out" and never a second account | ✅ unit- and integration-tested |
+| One account per device, even with double taps, overlapping actions or two tabs | ✅ unit- and integration-tested with simulated tabs; no real-browser test yet. Without Web Locks, cross-tab is best effort |
+| Can't check the session (Auth unreachable, an unrecognised error): fails closed, never "signed out" and never a second account | ✅ unit- and integration-tested |
+| Revoked sessions: end at the next refresh (up to the JWT expiry, 1 hour by default), not instantly | ✅ integration-tested; documented |
+| Names: same whitespace and length rules in the app and the database | ✅ unit-, pgTAP- and integration-tested |
 | Only you can create or rename your profile; strangers can't read it | ✅ pgTAP-tested, and through the API |
 | Keeping your account on a new device (link an email, US-06) | ⬜ not built (#71) |
 
