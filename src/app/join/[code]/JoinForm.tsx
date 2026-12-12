@@ -5,18 +5,20 @@ import { useState } from "react";
 import { useMutation } from "@/components/useMutation";
 import { joinTrip } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
+import { DISPLAY_NAME_INPUT_MAX, checkDisplayName } from "@/lib/displayName";
 
 export function JoinForm({ code, tripId }: { code: string; tripId: string }) {
   const { run, busy: saving } = useMutation();
   const [name, setName] = useState("");
   const [tried, setTried] = useState(false);
-  const error = name.trim().length === 0 ? "Tell everyone what to call you" : name.length > 50 ? "Keep it under 50 characters" : null;
+  const check = checkDisplayName(name);
+  const error = check.ok ? null : check.message;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setTried(true);
-    if (error) return;
-    await run(() => joinTrip(code, name.trim()), onSuccess.joinTrip);
+    if (!check.ok) return;
+    await run(() => joinTrip(code, check.name), onSuccess.joinTrip);
   }
 
   return (
@@ -30,6 +32,7 @@ export function JoinForm({ code, tripId }: { code: string; tripId: string }) {
         onChange={(e) => setName(e.target.value)}
         placeholder="What should everyone call you?"
         autoComplete="given-name"
+        maxLength={DISPLAY_NAME_INPUT_MAX}
         className="h-12 border-b-2 border-ink bg-transparent font-display text-2xl font-bold outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted"
         aria-invalid={tried && !!error}
         aria-describedby="join-name-error"

@@ -6,7 +6,7 @@
 -- this test fails on anything missing *or* anything extra.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(17);
 
 -- Actual table privileges for the API roles, read from the ACLs (not information_schema, which
 -- only shows grants involving the current role).
@@ -23,7 +23,7 @@ create temporary table expected_table_privs (role text, tbl text, priv text);
 insert into expected_table_privs
 select 'authenticated', t, p
 from (values
-  ('profiles',          array['SELECT', 'INSERT', 'UPDATE']),
+  ('profiles',          array['SELECT']),  -- writes are column grants, below
   ('trips',             array['SELECT', 'INSERT', 'UPDATE', 'DELETE']),
   ('trip_members',      array['SELECT']),
   ('items',             array['SELECT', 'INSERT', 'UPDATE', 'DELETE']),
@@ -45,6 +45,34 @@ select is(
    from (select * from actual_table_privs except select * from expected_table_privs) extra),
   null,
   'No API role has a table privilege it shouldn''t (anon has none at all)');
+
+-- Column privileges (granted on single columns, so not in the table ACLs above).
+create temporary view actual_column_privs as
+  select r.rolname as role, c.relname as tbl, att.attname::text as col, a.privilege_type as priv
+  from pg_attribute att
+  join pg_class c on c.oid = att.attrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  cross join lateral aclexplode(att.attacl) a
+  join pg_roles r on r.oid = a.grantee
+  where n.nspname = 'public' and att.attacl is not null and r.rolname in ('anon', 'authenticated');
+
+create temporary table expected_column_privs (role text, tbl text, col text, priv text);
+insert into expected_column_privs values
+  ('authenticated', 'profiles', 'id',           'INSERT'),  -- migration 20261212020000
+  ('authenticated', 'profiles', 'display_name', 'INSERT'),
+  ('authenticated', 'profiles', 'display_name', 'UPDATE');
+
+select is(
+  (select string_agg(format('%s %s %s.%s', role, priv, tbl, col), ', ' order by tbl, col, priv)
+   from (select * from expected_column_privs except select * from actual_column_privs) missing),
+  null,
+  'Every expected column privilege is granted');
+
+select is(
+  (select string_agg(format('%s %s %s.%s', role, priv, tbl, col), ', ' order by tbl, col, priv)
+   from (select * from actual_column_privs except select * from expected_column_privs) extra),
+  null,
+  'No API role has a column privilege it shouldn''t');
 
 -- Function privileges in `public` and `private`, including the implicit EXECUTE for PUBLIC that a
 -- function has when its ACL is NULL (acldefault), which every role inherits. Functions in

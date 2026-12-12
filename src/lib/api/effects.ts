@@ -19,6 +19,9 @@ const stay = (message: string): SuccessEffect => ({ message, refresh: true });
 const go = (message: string, navigate: string): SuccessEffect => ({ message, navigate, refresh: true });
 
 export const onSuccess = {
+  // You
+  saveMyName: ({ displayName }: { displayName: string }) => stay(`Saved. Hi, ${displayName}!`),
+
   // Trips and members
   createTrip: ({ id }: { id: string }) => go("Trip created. Now invite your friends.", `/trips/${id}/people`),
   updateTrip: () => stay("Trip updated"),

@@ -24,10 +24,18 @@ describe("proxy", () => {
     expect(rewriteOf(res)).toBe("http://localhost:3000/setup");
   });
 
-  it("sends every page to /setup while Supabase reads aren't built", async () => {
+  it("sends pages of unconnected features to /setup, naming the feature", async () => {
+    setEnv({ NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF: "prodprodprodprodprod" });
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/plan")))).toBe("http://localhost:3000/setup?feature=trips");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/new")))).toBe("http://localhost:3000/setup?feature=trips");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/join/abc")))).toBe("http://localhost:3000/setup?feature=invitations");
+  });
+
+  it("lets the home page through in Supabase mode (identity is connected), without signing anyone in", async () => {
     setEnv({ NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF: "prodprodprodprodprod" });
     const res = await proxy(new NextRequest("http://localhost:3000/"));
-    expect(rewriteOf(res)).toBe("http://localhost:3000/setup");
+    expect(rewriteOf(res)).toBeNull();
+    expect(res.cookies.getAll().filter((c) => c.name.includes("auth-token"))).toEqual([]);
   });
 
   it("doesn't rewrite /setup itself", async () => {

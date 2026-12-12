@@ -1,23 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "@/lib/config";
-import { appDataStatus } from "@/lib/api/status";
+import { appDataStatus, featureForPath } from "@/lib/api/status";
 import { refreshSession } from "@/lib/supabase/proxy";
 
 /**
  * Runs before every page (Next.js 16 "proxy", formerly middleware).
  *
- * 1. If the app can't load data (misconfigured, or Supabase reads not built yet), every page is
- *    rewritten to /setup, which explains why. No page runs its reads, and nothing falls back to
- *    sample data.
+ * 1. If a page can't load its data (the app is misconfigured, or the page's feature isn't connected
+ *    to Supabase yet), it's rewritten to /setup, which explains why. That page's reads never run,
+ *    and nothing falls back to sample data. Connected features (see SUPABASE_FEATURES) work.
  * 2. In demo mode there's no session to refresh.
  * 3. In Supabase mode, the session is refreshed so pages always see a valid one.
  */
 export async function proxy(request: NextRequest) {
-  const status = appDataStatus();
+  const { pathname } = request.nextUrl;
+  const status = appDataStatus(featureForPath(pathname));
 
   if (status.state !== "ready") {
-    if (request.nextUrl.pathname === "/setup") return NextResponse.next();
-    return NextResponse.rewrite(new URL("/setup", request.url));
+    if (pathname === "/setup") return NextResponse.next();
+    const setup = new URL("/setup", request.url);
+    if (status.state === "not-connected") setup.searchParams.set("feature", status.feature);
+    return NextResponse.rewrite(setup);
   }
 
   if (status.dataSource === "demo") return NextResponse.next();

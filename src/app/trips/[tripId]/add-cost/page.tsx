@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser, getTrip, listItems } from "@/lib/api/server";
+import { requireCurrentUser } from "@/lib/api/require";
+import { getTrip, listItems } from "@/lib/api/server";
 import { AddCostForm } from "./AddCostForm";
 
 export default async function AddCostPage({
@@ -10,7 +11,7 @@ export default async function AddCostPage({
   searchParams: Promise<{ item?: string }>;
 }) {
   const [{ tripId }, { item: itemId }] = await Promise.all([params, searchParams]);
-  const [trip, items, me] = await Promise.all([getTrip(tripId), listItems(tripId), getCurrentUser()]);
+  const [trip, items, me] = await Promise.all([getTrip(tripId), listItems(tripId), requireCurrentUser()]);
   if (!trip) notFound();
   const item = itemId ? items.find((i) => i.id === itemId) ?? null : null;
   const active = trip.members.filter((m) => m.status === "active");

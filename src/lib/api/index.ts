@@ -5,10 +5,11 @@
  * - Writes are below. Each names the database function it will call. They all return a
  *   "not_implemented" error until they're connected in later PRs, in both data sources.
  */
-import type { ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
+import { isDemoMode } from "../config";
+import type { CurrentUser, ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
 
 export * from "./types";
-export { isDemoMode } from "../config";
+export { isDemoMode };
 
 /** Every write returns this until it's connected. */
 export function notImplemented<T = never>(action: string): Promise<Result<T>> {
@@ -16,6 +17,23 @@ export function notImplemented<T = never>(action: string): Promise<Result<T>> {
     ok: false,
     error: { code: "not_implemented", message: `${action} isn’t connected yet` },
   });
+}
+
+// ------------------------------------------------------------------ you
+
+/**
+ * Auth + DB: signs you in anonymously if this is your first action, then creates or renames your
+ * profile (insert into / update profiles). Never signs in twice on one device; see auth/identity.ts.
+ */
+export async function saveMyName(displayName: string): Promise<Result<CurrentUser>> {
+  if (isDemoMode()) return notImplemented("Saving your name");
+  try {
+    const { browserIdentity } = await import("../auth/browser");
+    return await browserIdentity().saveDisplayName(displayName);
+  } catch {
+    // Only reachable if the app is misconfigured (the browser client couldn't be created).
+    return { ok: false, error: { code: "unavailable", message: "Saving isn’t available: the app isn’t configured correctly." } };
+  }
 }
 
 // ------------------------------------------------------------------ trips and members

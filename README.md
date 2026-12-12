@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-**Supabase foundations.** The screens are built. Typed Supabase clients, session refresh and explicit API grants are in place, with integration tests against a local stack. Reads and writes are connected in the next PRs. Until then, Supabase mode (the default) shows "Not connected to the database yet", and `NEXT_PUBLIC_DATA_SOURCE=demo` runs the app on sample data. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
+**Identity connected.** The screens are built, on typed Supabase clients, session refresh and explicit API grants. Anonymous sign-in and profiles work: you get an account when you first save your name, and the app remembers you. Trips and invite links are connected in the next PRs. Until then their pages show "Not connected to the database yet" in Supabase mode (the default), and `NEXT_PUBLIC_DATA_SOURCE=demo` runs the whole app on sample data. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
 
 ## Tech stack
 

@@ -56,7 +56,7 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [x] Explicit API grants (automatic grants are off on the development project), tested in pgTAP and through the API
 - [x] Integration tests against the local Supabase stack in CI
 - [x] Generate Supabase TypeScript types (`npm run db:types`), with a drift check in CI
-- [ ] **M** Anonymous sign-in and name prompt (US-04)
+- [x] **M** Anonymous sign-in and name prompt (US-04). Sign-in at the first intentional action; joining with a name is in the invite link task below
 - [ ] **M** Create trip form with validation (US-01)
 - [ ] **S** My trips page (US-02)
 - [ ] **S** Edit trip details (US-26)

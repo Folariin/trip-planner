@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
-import { getCurrentUser, getTrip } from "@/lib/api/server";
+import { requireCurrentUser } from "@/lib/api/require";
+import { getTrip } from "@/lib/api/server";
 import { InviteCard, LeaveTrip, LinkEmail } from "./PeopleActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {
   const { tripId } = await params;
-  const [trip, me] = await Promise.all([getTrip(tripId), getCurrentUser()]);
+  const [trip, me] = await Promise.all([getTrip(tripId), requireCurrentUser()]);
   if (!trip) notFound();
 
   const myRole = trip.members.find((m) => m.id === me.id)?.role;

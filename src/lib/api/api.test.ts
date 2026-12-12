@@ -111,4 +111,16 @@ describe("writes", () => {
       if (!r.ok) expect(r.error.code).toBe("not_implemented");
     }
   });
+  it("saving your name saves nothing in demo mode", async () => {
+    const saved = process.env.NEXT_PUBLIC_DATA_SOURCE;
+    process.env.NEXT_PUBLIC_DATA_SOURCE = "demo";
+    try {
+      const r = await api.saveMyName("Kim");
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error.code).toBe("not_implemented");
+    } finally {
+      if (saved === undefined) delete process.env.NEXT_PUBLIC_DATA_SOURCE;
+      else process.env.NEXT_PUBLIC_DATA_SOURCE = saved;
+    }
+  });
 });
