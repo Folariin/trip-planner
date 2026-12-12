@@ -27,7 +27,8 @@ from (values
   ('trips',             array['DELETE']),
   ('trip_members',      array['SELECT']),
   ('items',             array['SELECT']),
-  ('item_participants', array['SELECT', 'INSERT', 'DELETE']),
+  ('item_participants', array['SELECT']),
+  ('itinerary_items',   array['SELECT']),
   ('expenses',          array['SELECT']),
   ('expense_shares',    array['SELECT']),
   ('settlements',       array['SELECT']),
@@ -125,6 +126,7 @@ select 'authenticated', f from unnest(array[
   'join_expense(uuid)',
   'remove_from_expense(uuid,uuid)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
+  'set_item_participation(uuid,boolean,uuid)',
   'record_settlement(uuid,uuid,bigint)',
   'confirm_settlement(uuid)',
   'cancel_settlement(uuid)'

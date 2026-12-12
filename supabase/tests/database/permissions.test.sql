@@ -120,10 +120,8 @@ select is((select item_id from public.expenses where id = test_get('expense')), 
 select set_config('test.hike', public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(),
   p_item => '{"title":"Free hike","type":"activity"}')::text, true);
 select public.test_as('00000000-0000-0000-0000-0000000000d4');
-select lives_ok($$ insert into public.item_participants (item_id, user_id)
-  values (test_get('hike'), auth.uid()) $$, 'A member can say they''re in');
-select throws_ok($$ insert into public.item_participants (item_id, user_id)
-  values (test_get('hike'), '00000000-0000-0000-0000-0000000000b2') $$, '42501'::char(5), null::text,
+select lives_ok($$ select public.set_item_participation(test_get('hike'), true, auth.uid()) $$, 'A member can say they''re in');
+select throws_ok($$ select public.set_item_participation(test_get('hike'), true, '00000000-0000-0000-0000-0000000000b2') $$, '42501'::char(5), null::text,
   'A member cannot sign someone else up');
 
 -- ---------------------------------------------------------------- leaving

@@ -136,7 +136,7 @@ describe("real trip creation and retrieval", () => {
     const { url, key } = localStack();
     const client = createClient<Database>(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: (input, init) => String(input).includes("/rest/v1/items?")
+      global: { fetch: (input, init) => String(input).includes("/rest/v1/itinerary_items?")
         ? Promise.resolve(Response.json({ message: "private database detail" }, { status: 503 }))
         : fetch(input, init) },
     });
@@ -167,9 +167,9 @@ it("paginates every trip collection and calculates balances beyond a two-row API
       p_item: { title: "Meal " + index, type: "food" },
     })) };
     itemIds.push(item.id);
-    expect((await organizer.client.from("item_participants").insert(
-      participants.map((user_id) => ({ item_id: item.id, user_id })),
-    )).error).toBeNull();
+    for (const p_taking_part of [false, true]) {
+      successful(await organizer.client.rpc("set_item_participation", { p_item_id: item.id, p_user_id: organizer.id, p_taking_part }));
+    }
     successful(await organizer.client.rpc("create_expense", {
       p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_item_id: item.id,
       p_shares: participants.map((user_id) => ({ user_id, share_cents: 300 })),

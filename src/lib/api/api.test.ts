@@ -102,7 +102,6 @@ describe("writes", () => {
       api.joinExpenses(["e-taxi"]),
       api.recordSettlement("lisbon", "alex", 100),
       api.confirmSettlement("s-sam-alex"),
-      api.setParticipation("walk", "kim", true),
       api.leaveTrip("lisbon"),
     ]);
     for (const r of results) {
@@ -118,6 +117,7 @@ describe("writes", () => {
         await api.saveMyName("Kim"),
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
         await api.joinTrip("lisbon-demo", "Kim"),
+        await api.setParticipation("walk", "kim", true),
       ]) {
         expect(result).toMatchObject({ ok: false, error: { code: "not_implemented" } });
       }

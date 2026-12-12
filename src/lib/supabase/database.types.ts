@@ -82,6 +82,12 @@ isOneToOne: false
       referencedRelation: "items"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "expenses_item_id_fkey"
+      columns: ["item_id"]
+isOneToOne: false
+      referencedRelation: "itinerary_items"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "expenses_trip_id_fkey"
       columns: ["trip_id"]
 isOneToOne: false
@@ -107,18 +113,24 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "items"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "item_participants_item_id_fkey"
+      columns: ["item_id"]
+isOneToOne: false
+      referencedRelation: "itinerary_items"
+      referencedColumns: ["id"]
     }
                   ]
                 },"items": {
                   Row: {
-                    "created_at": string,"created_by": string,"day": string | null,"estimated_cost_cents": number | null,"id": string,"location": string | null,"notes": string | null,"revision": number,"start_time": string | null,"status": Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string,"url": string | null
+                    "created_at": string,"created_by": string,"day": string | null,"estimated_cost_cents": number | null,"everyone_participates": boolean,"id": string,"location": string | null,"notes": string | null,"revision": number,"start_time": string | null,"status": Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string,"url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"id"?: string,"location"?: string | null,"notes"?: string | null,"revision"?: number,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
+                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"everyone_participates"?: boolean,"id"?: string,"location"?: string | null,"notes"?: string | null,"revision"?: number,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"id"?: string,"location"?: string | null,"notes"?: string | null,"revision"?: number,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title"?: string,"trip_id"?: string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
+                    "created_at"?: string,"created_by"?: string,"day"?: string | null,"estimated_cost_cents"?: number | null,"everyone_participates"?: boolean,"id"?: string,"location"?: string | null,"notes"?: string | null,"revision"?: number,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"],"title"?: string,"trip_id"?: string,"type"?: Database["public"]['Enums']["item_type"],"updated_at"?: string,"url"?: string | null
                   }
                   Relationships: [
                     {
@@ -200,7 +212,27 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "itinerary_items": {
+                  Row: {
+                    "created_at": string,"created_by": string,"day": string | null,"estimated_cost_cents": number | null,"everyone_participates": boolean,"id": string,"location": string | null,"notes": string | null,"participant_ids": (string)[] | null,"revision": number,"start_time": string | null,"status": Database["public"]['Enums']["item_status"],"title": string,"trip_id": string,"type": Database["public"]['Enums']["item_type"],"updated_at": string,"url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "created_at"?: string | null,"created_by"?: string | null,"day"?: string | null,"estimated_cost_cents"?: number | null,"everyone_participates"?: boolean | null,"id"?: string | null,"location"?: string | null,"notes"?: string | null,"participant_ids"?: never,"revision"?: number | null,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"] | null,"title"?: string | null,"trip_id"?: string | null,"type"?: Database["public"]['Enums']["item_type"] | null,"updated_at"?: string | null,"url"?: string | null
+                         }
+                        Update: {
+                           "created_at"?: string | null,"created_by"?: string | null,"day"?: string | null,"estimated_cost_cents"?: number | null,"everyone_participates"?: boolean | null,"id"?: string | null,"location"?: string | null,"notes"?: string | null,"participant_ids"?: never,"revision"?: number | null,"start_time"?: string | null,"status"?: Database["public"]['Enums']["item_status"] | null,"title"?: string | null,"trip_id"?: string | null,"type"?: Database["public"]['Enums']["item_type"] | null,"updated_at"?: string | null,"url"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "items_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "can_manage_expense":
@@ -271,6 +303,9 @@ isOneToOne: false
                            },
 "reset_invite_code":
 { Args: { "p_trip_id": string }; Returns: string
+                           },
+"set_item_participation":
+{ Args: { "p_item_id": string,"p_taking_part": boolean,"p_user_id"?: string }; Returns: boolean
                            },
 "set_member_role":
 { Args: { "p_role": Database["public"]['Enums']["member_role"],"p_trip_id": string,"p_user_id": string }; Returns: undefined

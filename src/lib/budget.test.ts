@@ -99,3 +99,17 @@ describe("computeBudget", () => {
     expect(b.estimatedTotalCents).toBe(4000);
   });
 });
+
+it("keeps Nobody distinct from Everyone and preserves remainder cents and past obligations", () => {
+  const items: BudgetItem[] = [
+    { id: "none", status: "planned", estimatedCents: 201, participantIds: [], everyoneParticipates: false },
+    { id: "selected", status: "booked", estimatedCents: 101, participantIds: ["kim", "alex", "former"], everyoneParticipates: false },
+    { id: "paid", status: "booked", estimatedCents: 999, participantIds: [], everyoneParticipates: false },
+    { id: "all", status: "planned", estimatedCents: 5, participantIds: [], everyoneParticipates: true },
+    { id: "idea", status: "proposed", estimatedCents: 55, participantIds: [], everyoneParticipates: true },
+  ];
+  const budget = computeBudget("kim", crew, items, [paid("expense", "paid", 7, ["former"])]);
+  expect(budget).toMatchObject({ estimatedTotalCents: 314, spentCents: 7, unallocatedEstimateCents: 201,
+    myEstimateCents: 51, proposedCents: 55 });
+  expect(Object.fromEntries(budget.estimateByMember)).toEqual({ former: 7, alex: 53, kim: 51, sam: 1, jo: 1 });
+});
