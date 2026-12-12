@@ -26,8 +26,8 @@ describe("proxy", () => {
 
   it("sends pages of unconnected features to /setup, naming the feature", async () => {
     setEnv({ NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF: "prodprodprodprodprod" });
-    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/plan")))).toBe("http://localhost:3000/setup?feature=trips");
-    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/new")))).toBe("http://localhost:3000/setup?feature=trips");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/plan")))).toBeNull();
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/new")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/join/abc")))).toBe("http://localhost:3000/setup?feature=invitations");
   });
 

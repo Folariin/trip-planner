@@ -12,7 +12,7 @@ export type Feature = "identity" | "trips" | "invitations";
 /** Which features read from Supabase so far. Flip one to true in the PR that connects it. */
 export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   identity: true, // PR C: anonymous sign-in, your name, getCurrentUser
-  trips: false, // PR D: create trip, My trips, trip pages (read-only plan and money)
+  trips: true, // PR D: create trip, My trips, trip pages (read-only plan and money)
   invitations: false, // PR E: invite link preview and joining
 };
 

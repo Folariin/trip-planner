@@ -39,7 +39,7 @@ export interface Trip {
   endDate: string | null;
   /** ISO 4217, e.g. "USD" */
   currency: string;
-  inviteCode: string;
+  inviteCode?: string;
   members: Member[];
 }
 
@@ -146,6 +146,7 @@ export type ApiErrorCode =
   | "unauthenticated"
   /** Too many attempts; try again later. */
   | "rate_limited"
+  | "profile_required"
   /** The server couldn't be reached, or failed. Nothing changed. */
   | "unavailable";
 

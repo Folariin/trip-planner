@@ -204,13 +204,13 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 The proxy (`src/proxy.ts`) checks this before any page renders, **feature by feature**. Each page belongs to a feature (`featureForPath()` in `src/lib/api/status.ts`): `/` is identity, `/trips/**` is trips, `/join/**` is invitations. In Supabase mode, a feature whose reads aren't connected yet (`SUPABASE_FEATURES`) has its pages rewritten to `/setup?feature=…`, which says so. A misconfigured app sends every page there, with the problems. Messages name the variable and the problem, never a value. Those pages' reads never run, and nothing falls back to sample data.
 
-**Current status: identity connected.** `getCurrentUser` reads from Supabase. The trip reads (PR D) and `getTripPreview` (PR E) still throw `NotConnectedError`, and their pages stay behind `/setup`. The home page is available: it shows who you are, and says trips are on their way instead of listing any. Connecting a feature means implementing its reads and setting its flag in `SUPABASE_FEATURES`. Every write except `saveMyName` still returns `not_implemented`. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
+**Identity and trips are connected.** Supabase serves My trips, People, Plan, and Money. The invitation gate keeps invite routes behind `/setup`, and `getTripPreview` still throws `NotConnectedError`. `saveMyName` and `createTrip` are connected. Other writes return `not_implemented` and their controls are available only in the explicit demo. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
 
 ### Identity: anonymous accounts and profiles
 
 Friends shouldn't need to sign up. Each person gets an **anonymous Supabase account**, kept in cookies on their device, and a **profile** (`profiles.display_name`) with the name the trip sees.
 
-- **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Today that's saving their name (home page: "Add your name"). In PR D and E it's also creating or joining a trip, which will call the same step first.
+- **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Saving a name from home or as part of trip creation starts that session. A creator's trip form stays mounted while the name prompt is open. Joining will reuse the identity flow when invitations are connected.
 - **The step** is `ensureSignedIn()` / `saveDisplayName()` in `src/lib/auth/identity.ts`, used by the `saveMyName()` write:
   1. Check the name (`src/lib/displayName.ts`). The database applies the same rules:
      - Whitespace is trimmed from both ends: tabs, newlines, Unicode spaces and zero-width spaces (`NAME_TRIM_CHARS`). A trigger in migration `20261212020000` uses the same set, character for character, so names arriving through the API or `join_trip()` are trimmed too.
@@ -249,6 +249,13 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
   - Integration tests (`tests/integration/auth-lifecycle.test.ts`) use real local Auth and Postgres through `@supabase/ssr` cookie jars. Their "tabs" are two clients on one jar with an in-process lock.
   - **Nothing yet runs in a real browser.** So `navigator.locks`, the `localStorage` lease between real tabs, and cookies written by the browser client are covered by the specs and the simulations, not by a test. A browser end-to-end suite (Playwright, #74) is the follow-up.
 - **Abuse:** local Auth allows 30 anonymous sign-ins an hour per IP. The hosted projects have their own limits under Authentication → Rate limits. A CAPTCHA can be added there if anonymous sign-ups are abused.
+
+### Trip creation and retrieval
+
+- The form validates and normalizes the trip before triggering sign-in. It uses browser language preferences for the initial currency and falls back to USD. The user can select any supported currency.
+- A valid profile is required for a trip insert, through the API or the app. The database enforces the trimmed name, its 100-code-point limit, supported currencies, and date ordering. Existing rows remain readable.
+- `create_trip` runs with the caller's grants and RLS. The draft UUID is the trip's primary key. Requests for the same draft insert at most one row, and the organizer trigger runs in the same transaction. If the response is lost, retry returns the creator's existing trip. The open form keeps the submitted fields and UUID. If the tab reloads, resubmitting the same fields can recover the UUID from session storage.
+- My trips is scoped to the current user's membership, including left members, and uses confirmed settlements with the shared balance engine. Plan and Money query real items, expenses, and settlements. Trip reads omit invite codes until invitations are enabled.
 
 ### Supabase clients and sessions
 

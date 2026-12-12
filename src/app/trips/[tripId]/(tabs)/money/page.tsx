@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isDemoMode } from "@/lib/api";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
@@ -43,6 +44,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
             toName={name(p.to)}
             amountCents={p.amountCents}
             amountLabel={formatMoney(p.amountCents, cur)}
+            canRecord={isDemoMode()}
           />
         ))
       ) : mySentPending.length > 0 ? (
@@ -138,8 +140,8 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
               settlementId={s.id}
               otherName={name(s.from === me.id ? s.to : s.from)}
               label={`${name(s.from)} paid ${name(s.to)} ${formatMoney(s.amountCents, cur)}`}
-              canConfirm={s.to === me.id}
-              canCancel={s.from === me.id || s.to === me.id}
+              canConfirm={isDemoMode() && s.to === me.id}
+              canCancel={isDemoMode() && (s.from === me.id || s.to === me.id)}
             />
           ))}
         </section>
@@ -148,9 +150,9 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
       <section aria-labelledby="costs-heading" className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h2 id="costs-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Costs ({expenses.length})</h2>
-          <Link href={`/trips/${trip.id}/add-cost`} className="flex h-10 items-center gap-1 text-sm font-semibold text-brand">
+          {isDemoMode() && <Link href={`/trips/${trip.id}/add-cost`} className="flex h-10 items-center gap-1 text-sm font-semibold text-brand">
             <Icon name="plus" size={16} /> Add a cost
-          </Link>
+          </Link>}
         </div>
         <ul className="divide-y divide-line-soft rounded-2xl border border-line bg-surface px-4">
           {expenses.map((e) => {

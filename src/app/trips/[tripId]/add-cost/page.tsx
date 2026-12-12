@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isDemoMode } from "@/lib/api";
 import { requireCurrentUser } from "@/lib/api/require";
 import { getTrip, listItems } from "@/lib/api/server";
 import { AddCostForm } from "./AddCostForm";
@@ -10,6 +11,7 @@ export default async function AddCostPage({
   params: Promise<{ tripId: string }>;
   searchParams: Promise<{ item?: string }>;
 }) {
+  if (!isDemoMode()) notFound();
   const [{ tripId }, { item: itemId }] = await Promise.all([params, searchParams]);
   const [trip, items, me] = await Promise.all([getTrip(tripId), listItems(tripId), requireCurrentUser()]);
   if (!trip) notFound();

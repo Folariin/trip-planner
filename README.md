@@ -20,14 +20,14 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-**Identity connected.** The screens are built, on typed Supabase clients, session refresh and explicit API grants. Anonymous sign-in and profiles work: you get an account when you first save your name, and the app remembers you. Trips and invite links are connected in the next PRs. Until then their pages show "Not connected to the database yet" in Supabase mode (the default), and `NEXT_PUBLIC_DATA_SOURCE=demo` runs the whole app on sample data. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
+**Identity and trips are connected.** Save your name, create a trip, and reopen it from My trips. People, Plan, and Money read real trip data in Supabase mode. Invitations and other trip actions are still gated. Set `NEXT_PUBLIC_DATA_SOURCE=demo` to browse the sample trips and preview screens. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
 
 ## Tech stack
 
 | Part | Choice |
 | --- | --- |
 | App | Next.js (App Router) + TypeScript |
-| Styling | Tailwind CSS (+ shadcn/ui components) |
+| Styling | Tailwind CSS and local UI components |
 | Database, auth, realtime | Supabase (Postgres, anonymous sign-in, Realtime, Row Level Security) |
 | Hosting | Vercel |
 | Tests | Vitest |
@@ -49,14 +49,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 git clone <your-repo-url>
 cd trip-planner
 npm install
-cp .env.example .env.local   # then fill in your Supabase URL and anon key
+cp .env.example .env.local   # then fill in the settings for the local or development stack
 ```
 
-Apply the database schema to your Supabase project:
+For a personal hosted development project, link and explicitly target that project. For the shared development project, use the Deploy database migrations workflow. For a local stack, use `npm run db:start` instead.
 
 ```bash
 npx supabase link --project-ref <your-project-ref>
-npx supabase db push
+npx supabase db push --remote
 ```
 
 In the Supabase dashboard, turn on **Authentication → Sign In / Providers → Anonymous sign-ins** so friends can join without an account.

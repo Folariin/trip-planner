@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getTrip } from "@/lib/api/server";
+import { isDemoMode } from "@/lib/api";
+import { getTrip, isConnected } from "@/lib/api/server";
 import { InviteCard, LeaveTrip, LinkEmail } from "./PeopleActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {
@@ -16,12 +17,18 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
 
   return (
     <>
-      <InviteCard
-        tripId={trip.id}
-        inviteCode={trip.inviteCode}
-        isOrganizer={myRole === "organizer"}
-        organizerName={organizers[0]?.displayName ?? "the organizer"}
-      />
+      {isConnected("invitations") && trip.inviteCode ? (
+        <InviteCard
+          tripId={trip.id}
+          inviteCode={trip.inviteCode}
+          isOrganizer={myRole === "organizer"}
+          organizerName={organizers[0]?.displayName ?? "the organizer"}
+        />
+      ) : (
+        <p className="rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
+          Trip invitations are coming soon.
+        </p>
+      )}
 
       <section aria-labelledby="members-heading" className="flex flex-col gap-2">
         <h2 id="members-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">
@@ -46,9 +53,9 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
         )}
       </section>
 
-      {!me.hasEmail && <LinkEmail />}
+      {isDemoMode() && !me.hasEmail && <LinkEmail />}
 
-      <LeaveTrip tripId={trip.id} isOnlyOrganizer={myRole === "organizer" && organizers.length === 1} />
+      {isDemoMode() && <LeaveTrip tripId={trip.id} isOnlyOrganizer={myRole === "organizer" && organizers.length === 1} />}
     </>
   );
 }

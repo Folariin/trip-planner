@@ -10,7 +10,7 @@ import { DISPLAY_NAME_INPUT_MAX, checkDisplayName } from "@/lib/displayName";
  * Asks for your name. Saving it is an intentional action, so it's where a new visitor gets an
  * (anonymous) account: nothing is created by just visiting. Saving again renames you.
  */
-export function NameSheet({ currentName, onClose }: { currentName: string | null; onClose: () => void }) {
+export function NameSheet({ currentName, onClose, onSaved }: { currentName: string | null; onClose: () => void; onSaved?: () => void }) {
   const { run, busy: saving } = useMutation();
   const [name, setName] = useState(currentName ?? "");
   const [tried, setTried] = useState(false);
@@ -29,7 +29,10 @@ export function NameSheet({ currentName, onClose }: { currentName: string | null
     e.preventDefault();
     setTried(true);
     if (!check.ok || saving) return;
-    if (await run(() => saveMyName(check.name), onSuccess.saveMyName)) onClose();
+    if (await run(() => saveMyName(check.name), onSuccess.saveMyName)) {
+      onClose();
+      onSaved?.();
+    }
   }
 
   return (

@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useMutation } from "@/components/useMutation";
-import { setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
+import { isDemoMode, setParticipation, type Item, type Trip, type TripExpense } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
 import { shareOf, splitEvenly } from "@/lib/balances";
 import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib/format";
@@ -143,7 +143,7 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                     />
                   </div>
 
-                  <div className="flex gap-2">
+                  {isDemoMode() && <div className="flex gap-2">
                     {item.participantIds.length > 0 && (
                       <button
                         type="button"
@@ -162,7 +162,7 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                         Record what was paid
                       </Link>
                     )}
-                  </div>
+                  </div>}
                 </article>
               </li>
             );
@@ -170,12 +170,12 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
         </ol>
       )}
 
-      <Link
+      {isDemoMode() && <Link
         href={`/trips/${trip.id}/add-cost`}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand"
       >
         <Icon name="plus" size={18} /> Add a cost
-      </Link>
+      </Link>}
     </>
   );
 }
