@@ -10,12 +10,14 @@ export function SettleCard({
   toName,
   amountCents,
   amountLabel,
+  canRecord,
 }: {
   tripId: string;
   toId: string;
   toName: string;
   amountCents: number;
   amountLabel: string;
+  canRecord: boolean;
 }) {
   const { run, busy } = useMutation();
 
@@ -24,16 +26,16 @@ export function SettleCard({
       <div>
         <p className="text-sm font-semibold text-owe">You owe {toName}</p>
         <p className="font-display text-5xl font-bold tracking-tight text-ink">{amountLabel}</p>
-        <p className="mt-1 text-sm text-ink-soft">Pay them however you usually do, then let them know here.</p>
+        {canRecord && <p className="mt-1 text-sm text-ink-soft">Pay them however you usually do, then let them know here.</p>}
       </div>
-      <button
+      {canRecord && <button
         type="button"
         onClick={() => run(() => recordSettlement(tripId, toId, amountCents), () => onSuccess.recordSettlement(toName))}
         disabled={busy}
         className="h-12 rounded-2xl bg-ink font-semibold text-white disabled:opacity-60"
       >
         {busy ? "Saving…" : `I paid ${toName}`}
-      </button>
+      </button>}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SuccessEffect } from "@/lib/api/effects";
 import type { Result } from "@/lib/api/types";
 import { useToast } from "./ui/Toast";
@@ -18,9 +18,11 @@ export function useMutation() {
   const router = useRouter();
   const { show, showResult } = useToast();
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
 
   async function run<T>(call: () => Promise<Result<T>>, effect: (data: T) => SuccessEffect): Promise<boolean> {
-    if (busy) return false;
+    if (inFlight.current) return false;
+    inFlight.current = true;
     setBusy(true);
     try {
       const result = await call();
@@ -38,6 +40,7 @@ export function useMutation() {
       router.refresh();
       return false;
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }

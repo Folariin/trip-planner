@@ -5,6 +5,13 @@ const WHAT: Record<Feature, string> = {
   identity: "Your profile isn’t",
   trips: "Trips aren’t",
   invitations: "Invite links aren’t",
+  inviteManagement: "Invite management isn’t",
+  expenses: "Recording costs isn’t",
+  settlements: "Recording and confirming payments isn’t",
+  participation: "Changing activity participation isn’t",
+  leaving: "Leaving a trip isn’t",
+  emailLinking: "Linking an email isn’t",
+  catchUp: "Catch up isn’t",
 };
 
 /**

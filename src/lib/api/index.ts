@@ -2,10 +2,10 @@
  * The data API every screen uses. Safe to import from client components.
  *
  * - Reads live in ./server.ts (server components only) and go to the configured data source.
- * - Writes are below. Each names the database function it will call. They all return a
- *   "not_implemented" error until they're connected in later PRs, in both data sources.
+ * - Identity and trip creation work in Supabase mode. Other writes remain explicit stubs.
  */
 import { isDemoMode } from "../config";
+import type { TripCreationOptions } from "./sources/trip-writes";
 import type { CurrentUser, ExpenseInput, ItemInput, ItemStatus, MemberId, NewTrip, Result } from "./types";
 
 export * from "./types";
@@ -38,9 +38,19 @@ export async function saveMyName(displayName: string): Promise<Result<CurrentUse
 
 // ------------------------------------------------------------------ trips and members
 
-/** DB: insert into trips */
-export const createTrip: (input: NewTrip) => Promise<Result<{ id: string }>> = () =>
-  notImplemented("Creating a trip");
+/** DB: create_trip() inserts once for the draft ID. */
+export async function createTrip(
+  input: NewTrip,
+  requestId: string,
+  options: Omit<TripCreationOptions, "readUser"> = {},
+): Promise<Result<{ id: string }>> {
+  if (isDemoMode()) return notImplemented("Creating a trip");
+  const [{ createClient }, { createSupabaseTrip }] = await Promise.all([
+    import("../supabase/client"),
+    import("./sources/trip-writes"),
+  ]);
+  return createSupabaseTrip(createClient(), input, requestId, options);
+}
 
 /** DB: update trips */
 export const updateTrip: (tripId: string, input: Partial<NewTrip>) => Promise<Result<null>> = () =>

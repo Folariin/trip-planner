@@ -204,13 +204,13 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 The proxy (`src/proxy.ts`) checks this before any page renders, **feature by feature**. Each page belongs to a feature (`featureForPath()` in `src/lib/api/status.ts`): `/` is identity, `/trips/**` is trips, `/join/**` is invitations. In Supabase mode, a feature whose reads aren't connected yet (`SUPABASE_FEATURES`) has its pages rewritten to `/setup?feature=…`, which says so. A misconfigured app sends every page there, with the problems. Messages name the variable and the problem, never a value. Those pages' reads never run, and nothing falls back to sample data.
 
-**Current status: identity connected.** `getCurrentUser` reads from Supabase. The trip reads (PR D) and `getTripPreview` (PR E) still throw `NotConnectedError`, and their pages stay behind `/setup`. The home page is available: it shows who you are, and says trips are on their way instead of listing any. Connecting a feature means implementing its reads and setting its flag in `SUPABASE_FEATURES`. Every write except `saveMyName` still returns `not_implemented`. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
+**Identity and trips are connected.** Supabase serves My trips, People, Plan, and Money. The invitation gate keeps invite routes behind `/setup`, and `getTripPreview` still throws `NotConnectedError`. `saveMyName` and `createTrip` are connected. Other writes return `not_implemented`. The capability table controls their buttons and standalone routes, so direct visits to unavailable routes show the named setup state. Demo mode keeps the preview controls. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
 
 ### Identity: anonymous accounts and profiles
 
 Friends shouldn't need to sign up. Each person gets an **anonymous Supabase account**, kept in cookies on their device, and a **profile** (`profiles.display_name`) with the name the trip sees.
 
-- **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Today that's saving their name (home page: "Add your name"). In PR D and E it's also creating or joining a trip, which will call the same step first.
+- **Nobody is signed in by visiting.** Nothing on the server or in the proxy signs anyone in. So crawlers and link previews never create accounts. An account is created only at a person's **first intentional action**. Saving a name from home or as part of trip creation starts that session. A creator's trip form stays mounted while the name prompt is open. Joining will reuse the identity flow when invitations are connected.
 - **The step** is `ensureSignedIn()` / `saveDisplayName()` in `src/lib/auth/identity.ts`, used by the `saveMyName()` write:
   1. Check the name (`src/lib/displayName.ts`). The database applies the same rules:
      - Whitespace is trimmed from both ends: tabs, newlines, Unicode spaces and zero-width spaces (`NAME_TRIM_CHARS`). A trigger in migration `20261212020000` uses the same set, character for character, so names arriving through the API or `join_trip()` are trimmed too.
@@ -249,6 +249,15 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
   - Integration tests (`tests/integration/auth-lifecycle.test.ts`) use real local Auth and Postgres through `@supabase/ssr` cookie jars. Their "tabs" are two clients on one jar with an in-process lock.
   - **Nothing yet runs in a real browser.** So `navigator.locks`, the `localStorage` lease between real tabs, and cookies written by the browser client are covered by the specs and the simulations, not by a test. A browser end-to-end suite (Playwright, #74) is the follow-up.
 - **Abuse:** local Auth allows 30 anonymous sign-ins an hour per IP. The hosted projects have their own limits under Authentication → Rate limits. A CAPTCHA can be added there if anonymous sign-ups are abused.
+
+### Trip creation and retrieval
+
+- The form validates and normalizes the trip before triggering sign-in. It uses browser language preferences for the initial currency and falls back to USD. The user can select any supported currency.
+- A valid profile is required for a trip insert, through the API or the app. The database enforces the trimmed name, its 100-code-point limit, supported currencies, and date ordering. The migration validates each new check against existing rows. If a legacy row fails, it reports the affected constraint and preserves the row. The unvalidated check still protects new inserts and updates.
+- The form stays editable until the create request is about to be sent. Session storage keeps the exact submitted payload, request UUID, and original profile ID. Retry requires that profile, even after reload. If the session is lost, the user can abandon the saved request and start a blank draft. Abandonment clears local recovery state and preserves any trip already created.
+- The trip UUID is the request key. The narrowly scoped create RPC takes the creator from the authenticated session and checks the expected creator on app requests. It checks the fingerprint in a private table with no API grants. The existing trip RLS and organizer trigger still govern access and membership. Exact replay recovers the trip even after edits, and a different payload returns a conflict.
+- Destination edge whitespace is removed with the same set used for trip names, an empty value is stored as null, and a destination can contain up to 120 Unicode code points.
+- My trips is scoped to the current user's membership, including left members, and uses confirmed settlements with the shared balance engine. Summary reads run in batches of four trips. [Issue #114](https://github.com/Folariin/trip-planner/issues/114) tracks benchmarking a database-side read model. List reads page each collection independently in a unique order using PostgREST's exact count. To-many relationships are fetched separately, so an embedded collection cannot hit a hidden row cap. Failed or inconsistent pages fail the read. Expense shares must reconcile to each expense amount before the engine uses them. Trip reads omit invite codes until invitations are enabled.
 
 ### Supabase clients and sessions
 
@@ -326,6 +335,8 @@ Migration status is read with `supabase migration list --remote --output-format 
 Every run links the project, writes a table of applied and pending migrations to the job summary, and runs `supabase db push --remote` (`--dry-run`, or `--yes` to apply). With CLI 3.x both flags matter: without `--remote` the CLI targets a local database, and without `--yes` it refuses to change a hosted database from CI. That combination is what broke the first deploys.
 
 ### `verify-infra.yml`: checks a project's setup (read-only)
+
+The trip constraint audit counts legacy violations and reports any unvalidated trip checks. It runs a read-only query on the linked target and records counts only. The local Supabase Auth rate limit allows 300 anonymous sign-ins per hour from the loopback test runner. Hosted Auth settings are managed independently.
 
 Run it manually for either environment (it also runs on PRs that change it). It checks:
 - the settings above are present and point at the right environment

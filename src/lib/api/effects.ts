@@ -23,7 +23,7 @@ export const onSuccess = {
   saveMyName: ({ displayName }: { displayName: string }) => stay(`Saved. Hi, ${displayName}!`),
 
   // Trips and members
-  createTrip: ({ id }: { id: string }) => go("Trip created. Now invite your friends.", `/trips/${id}/people`),
+  createTrip: ({ id }: { id: string }) => go("Trip created", `/trips/${id}/people`),
   updateTrip: () => stay("Trip updated"),
   deleteTrip: () => go("Trip deleted", "/"),
   joinTrip: ({ tripId }: { tripId: string }) => go("You’re in!", `/trips/${tripId}/catch-up`),

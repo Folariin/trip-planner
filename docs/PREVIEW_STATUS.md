@@ -1,7 +1,7 @@
 # What's real and what isn't
 
 The app has two data sources (see [ARCHITECTURE.md](ARCHITECTURE.md#data-source-and-demo-mode)):
-- **Supabase** (the default). Identity works: anonymous sign-in at your first action, your name, and who you are on every page. Trips and invite links aren't connected yet. Their pages show "Not connected to the database yet", and the home page says trips are on their way. Neither ever shows sample data.
+- **Supabase** (the default). Save your name and create a trip. My trips lists real memberships, including trips you left. People, Plan, and Money display real trip data. Invite links remain behind the setup screen, and unfinished trip actions are disabled.
 - **Demo** (`NEXT_PUBLIC_DATA_SOURCE=demo` only). Sample trips from `src/lib/api/sample-data.ts`, with a banner. Saves nothing.
 
 This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
@@ -11,28 +11,28 @@ This page lists every MVP interface and its status, so nothing stubbed is mistak
 
 ## How a stubbed write behaves
 
-Every write in `src/lib/api/index.ts` except `saveMyName` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
+Every write in `src/lib/api/index.ts` except `saveMyName` and `createTrip` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
 2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
 3. if the request itself fails (network, timeout), the outcome is unknown, so it says "We couldn't tell if that went through" and refreshes the screen
 4. on success, shows the message, navigates and refreshes data as defined in `src/lib/api/effects.ts`
 
-Step 4 never runs in the preview, but it's defined and unit-tested for every write, so connecting a write needs no screen changes.
+The success effects are unit-tested. In Supabase mode, creating a trip opens People so you can see your organizer role.
 
 ## Data reads
 
-In Supabase mode a read that isn't connected throws `NotConnectedError`, and the proxy keeps its pages behind `/setup` (see `SUPABASE_FEATURES` in `src/lib/api/status.ts`). In demo mode every read returns sample data.
+In Supabase mode, invite preview throws `NotConnectedError` and invite routes stay behind `/setup`. In demo mode, reads return sample data.
 
 | Read | Database source | Demo mode | Supabase mode |
 | --- | --- | --- | --- |
 | `getCurrentUser()` | Supabase Auth + `profiles` | sample user Kim | ✅ null for a visitor |
-| `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ⬜ PR D |
-| `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ⬜ PR D |
+| `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ✅ |
+| `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ✅ |
 | `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ⬜ PR E |
-| `listItems()` | `items` + `item_participants` | sample data | ⬜ PR D (read-only) |
-| `listExpenses()` | `expenses` + `expense_shares` | sample data | ⬜ PR D (read-only) |
-| `listSettlements()` | `settlements` | sample data | ⬜ PR D (read-only) |
+| `listItems()` | `items` + `item_participants` | sample data | ✅ read-only |
+| `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
+| `listSettlements()` | `settlements` | sample data | ✅ read-only |
 | Live updates | Supabase Realtime | — | ⬜ not built |
 | Activity feed | `activity` | — | ⬜ not built (US-18) |
 
@@ -41,7 +41,7 @@ In Supabase mode a read that isn't connected throws `NotConnectedError`, and the
 | Piece | Status |
 | --- | --- |
 | No account from just visiting (or from link previews) | ✅ integration-tested |
-| Anonymous sign-in at the first intentional action (saving your name; creating or joining a trip in PR D and E) | ✅ |
+| Anonymous sign-in at the first intentional action (saving your name from home or during trip creation) | ✅ |
 | Your name: asked once, saved in `profiles`, changeable (tap your avatar) | ✅ |
 | Reload or reopen: still you while the session is valid; expired sessions are refreshed | ✅ integration-tested |
 | One account per device, even with double taps, overlapping actions or two tabs | ✅ unit- and integration-tested with simulated tabs; no real-browser test yet. Without Web Locks, cross-tab is best effort |
@@ -70,7 +70,7 @@ In Supabase mode a read that isn't connected throws `NotConnectedError`, and the
 | API function | Database function | Screen | Success behaviour (`effects.ts`) | Status |
 | --- | --- | --- | --- | --- |
 | `saveMyName` | Auth anonymous sign-in, then insert or update `profiles` | Home ("Add your name", or tap your avatar) | stay, refresh | ✅ Supabase · 🟡 demo |
-| `createTrip` | insert `trips` | New trip | → People tab to invite friends | 🟡 |
+| `createTrip` | `create_trip()` | New trip | → People tab | ✅ Supabase · 🟡 demo |
 | `updateTrip` | update `trips` | — | stay, refresh | ⬜ no screen (US-26) |
 | `deleteTrip` | delete `trips` | — | → My trips | ⬜ no screen (US-27) |
 | `joinTrip` | `join_trip()` | Invite link | → Catch up | 🟡 |
@@ -105,7 +105,5 @@ In Supabase mode a read that isn't connected throws `NotConnectedError`, and the
 
 ## Other gaps before the MVP
 
-- Auth: anonymous sign-in, session refresh proxy, name prompt (M1)
-- Supabase TypeScript types and the type-drift check in CI
 - Organizer-only screens for editing roles
 - Playwright end-to-end tests (M5)

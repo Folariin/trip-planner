@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { sampleUser } from "./sample-data";
-import { NotConnectedError, appDataStatus, getCurrentUser, getTrip, isConnected, listMyTrips } from "./server";
-import { featureForPath, isFeature } from "./status";
+import { NotConnectedError, appDataStatus, getCurrentUser, getTrip, getTripPreview, isConnected, listMyTrips } from "./server";
+import { featureForPath, isFeature, SUPABASE_FEATURES } from "./status";
 
 const KEYS = [
   "NEXT_PUBLIC_DATA_SOURCE",
@@ -28,8 +28,7 @@ const SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supab
 describe("reads never fall back to sample data", () => {
   it("in Supabase mode, unbuilt reads fail instead of returning sample data", async () => {
     setEnv(SUPABASE);
-    await expect(listMyTrips()).rejects.toBeInstanceOf(NotConnectedError);
-    await expect(getTrip("lisbon")).rejects.toBeInstanceOf(NotConnectedError);
+    await expect(getTripPreview("lisbon-demo")).rejects.toBeInstanceOf(NotConnectedError);
   });
 
   it("when misconfigured, reads fail with the problem, not sample data", async () => {
@@ -61,19 +60,20 @@ describe("appDataStatus", () => {
   it("in Supabase mode, is ready only for connected features", () => {
     setEnv(SUPABASE);
     expect(appDataStatus("identity")).toEqual({ state: "ready", dataSource: "supabase" });
-    expect(appDataStatus("trips")).toEqual({ state: "not-connected", feature: "trips" });
+    expect(appDataStatus("trips")).toEqual({ state: "ready", dataSource: "supabase" });
     expect(appDataStatus("invitations")).toEqual({ state: "not-connected", feature: "invitations" });
     expect(appDataStatus(null)).toEqual({ state: "ready", dataSource: "supabase" });
     expect(isConnected("identity")).toBe(true);
-    expect(isConnected("trips")).toBe(false);
-    // Flipping a feature on in a later PR is all it takes:
-    expect(appDataStatus("trips", { identity: true, trips: true, invitations: false })).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(isConnected("trips")).toBe(true);
+    expect(appDataStatus("invitations", { ...SUPABASE_FEATURES, invitations: true })).toEqual({ state: "ready", dataSource: "supabase" });
   });
 
   it("in demo mode, every feature is available", () => {
     setEnv({ NEXT_PUBLIC_DATA_SOURCE: "demo" });
     expect(isConnected("trips")).toBe(true);
     expect(isConnected("invitations")).toBe(true);
+    expect(isConnected("expenses")).toBe(true);
+    expect(isConnected("catchUp")).toBe(true);
   });
 
   it("is misconfigured, with the problems, when settings are missing", () => {

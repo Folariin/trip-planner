@@ -57,8 +57,8 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [x] Integration tests against the local Supabase stack in CI
 - [x] Generate Supabase TypeScript types (`npm run db:types`), with a drift check in CI
 - [x] **M** Anonymous sign-in and name prompt (US-04). Sign-in at the first intentional action; joining with a name is in the invite link task below
-- [ ] **M** Create trip form with validation (US-01)
-- [ ] **S** My trips page (US-02)
+- [x] **M** Create trip form with validation (US-01)
+- [x] **S** My trips page (US-02)
 - [ ] **S** Edit trip details (US-26)
 - [ ] **S** Delete trip with confirmation (US-27)
 - [ ] **M** Invite link page: preview trip, enter name, join (US-03, US-04)

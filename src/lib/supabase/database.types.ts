@@ -215,6 +215,9 @@ isOneToOne: false
 "create_expense":
 { Args: { "p_amount_cents": number,"p_item_id"?: string,"p_paid_by": string,"p_shares": Json,"p_split_type"?: Database["public"]['Enums']["split_type"],"p_title": string,"p_trip_id": string }; Returns: string
                            },
+"create_trip":
+{ Args: { "p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_expected_creator"?: string,"p_name": string,"p_start_date"?: string,"p_trip_id": string }; Returns: string
+                           },
 "delete_expense":
 { Args: { "p_expense_id": string }; Returns: undefined
                            },

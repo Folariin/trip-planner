@@ -42,12 +42,13 @@ function Trips({ trips }: { trips: TripSummary[] }) {
     .filter(({ trip, timing }) => trip.myStatus === "active" && timing.kind !== "past")
     .sort((a, b) => (a.trip.startDate ?? "9999-12-31").localeCompare(b.trip.startDate ?? "9999-12-31"))
     .map(({ trip }) => trip);
-  const past = trips.filter((t) => !upcoming.includes(t));
+  const past = trips.filter((t) => !upcoming.includes(t)).sort((a, b) =>
+    (b.endDate ?? b.startDate ?? "").localeCompare(a.endDate ?? a.startDate ?? "") || a.id.localeCompare(b.id));
   const [next, ...later] = upcoming;
 
   return (
     <>
-      {next ? <NextTripCard trip={next} /> : (
+      {next ? <NextTripCard trip={next} /> : past.length === 0 && (
         <EmptyState title="No trips yet">Start one, or open an invite link a friend sent you.</EmptyState>
       )}
 

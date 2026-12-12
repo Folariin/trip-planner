@@ -95,9 +95,8 @@ describe("sample data", () => {
 });
 
 describe("writes", () => {
-  it("all return not_implemented for now", async () => {
+  it("unfinished writes return not_implemented", async () => {
     const results = await Promise.all([
-      api.createTrip({ name: "x", currency: "USD" }),
       api.joinTrip("lisbon-demo", "Kim"),
       api.createExpense("lisbon", { title: "x", amountCents: 1, paidBy: "kim", shares: [], splitType: "equal" }),
       api.joinExpenses(["e-taxi"]),
@@ -111,13 +110,16 @@ describe("writes", () => {
       if (!r.ok) expect(r.error.code).toBe("not_implemented");
     }
   });
-  it("saving your name saves nothing in demo mode", async () => {
+  it("identity and trip writes save nothing in demo mode", async () => {
     const saved = process.env.NEXT_PUBLIC_DATA_SOURCE;
     process.env.NEXT_PUBLIC_DATA_SOURCE = "demo";
     try {
-      const r = await api.saveMyName("Kim");
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error.code).toBe("not_implemented");
+      for (const result of [
+        await api.saveMyName("Kim"),
+        await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
+      ]) {
+        expect(result).toMatchObject({ ok: false, error: { code: "not_implemented" } });
+      }
     } finally {
       if (saved === undefined) delete process.env.NEXT_PUBLIC_DATA_SOURCE;
       else process.env.NEXT_PUBLIC_DATA_SOURCE = saved;

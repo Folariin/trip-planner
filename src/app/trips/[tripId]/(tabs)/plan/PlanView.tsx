@@ -14,7 +14,14 @@ import { dayParts, daysBetween, formatDay, formatMoney, formatTime } from "@/lib
 
 const IDEAS = "ideas";
 
-export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: Item[]; expenses: TripExpense[]; meId: string }) {
+export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost }: {
+  trip: Trip;
+  items: Item[];
+  expenses: TripExpense[];
+  meId: string;
+  canParticipate: boolean;
+  canAddCost: boolean;
+}) {
   const { run, busy } = useMutation();
   const days = useMemo(() => daysBetween(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
   const [selected, setSelected] = useState<string>(days[0] ?? IDEAS);
@@ -143,8 +150,8 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                     />
                   </div>
 
-                  <div className="flex gap-2">
-                    {item.participantIds.length > 0 && (
+                  {(canParticipate || canAddCost) && <div className="flex gap-2">
+                    {canParticipate && item.participantIds.length > 0 && (
                       <button
                         type="button"
                         onClick={() => toggleIn(item, !amIn)}
@@ -154,7 +161,7 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                         {amIn ? "You’re in · Leave" : "I’m in"}
                       </button>
                     )}
-                    {linked.length === 0 && (
+                    {canAddCost && linked.length === 0 && (
                       <Link
                         href={`/trips/${trip.id}/add-cost?item=${item.id}`}
                         className="flex h-10 items-center rounded-xl border border-line px-3.5 text-sm font-semibold"
@@ -162,7 +169,7 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
                         Record what was paid
                       </Link>
                     )}
-                  </div>
+                  </div>}
                 </article>
               </li>
             );
@@ -170,12 +177,12 @@ export function PlanView({ trip, items, expenses, meId }: { trip: Trip; items: I
         </ol>
       )}
 
-      <Link
+      {canAddCost && <Link
         href={`/trips/${trip.id}/add-cost`}
         className="flex h-12 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line font-semibold text-brand"
       >
         <Icon name="plus" size={18} /> Add a cost
-      </Link>
+      </Link>}
     </>
   );
 }
