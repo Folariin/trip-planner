@@ -154,6 +154,7 @@ export type ApiErrorCode =
   | "rate_limited"
   | "profile_required"
   | "recovery_session_required"
+  | "recovery_account_deleted"
   | "conflict"
   /** The server couldn't be reached, or failed. Nothing changed. */
   | "unavailable";

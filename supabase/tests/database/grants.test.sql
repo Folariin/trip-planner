@@ -66,7 +66,12 @@ insert into expected_column_privs
 select 'authenticated', 'trips', column_name, privilege
 from unnest(array['id', 'name', 'destination', 'start_date', 'end_date', 'currency',
                   'created_by', 'created_at', 'updated_at']) column_name
-cross join unnest(array['SELECT', 'INSERT', 'UPDATE']) privilege;
+cross join unnest(array['SELECT']) privilege;
+
+insert into expected_column_privs
+select 'authenticated', 'trips', column_name, privilege
+from unnest(array['name', 'destination', 'start_date', 'end_date', 'currency']) column_name
+cross join unnest(array['INSERT', 'UPDATE']) privilege;
 
 select is(
   (select string_agg(format('%s %s %s.%s', role, priv, tbl, col), ', ' order by tbl, col, priv)

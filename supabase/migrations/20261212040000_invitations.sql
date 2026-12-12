@@ -3,10 +3,8 @@
 revoke select, insert, update on public.trips from public, anon, authenticated;
 grant select (id, name, destination, start_date, end_date, currency, created_by, created_at, updated_at)
   on public.trips to authenticated;
-grant insert (id, name, destination, start_date, end_date, currency, created_by, created_at, updated_at)
-  on public.trips to authenticated;
-grant update (id, name, destination, start_date, end_date, currency, created_by, created_at, updated_at)
-  on public.trips to authenticated;
+grant insert (name, destination, start_date, end_date, currency) on public.trips to authenticated;
+grant update (name, destination, start_date, end_date, currency) on public.trips to authenticated;
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -118,8 +116,18 @@ declare
   v_user_id uuid := auth.uid();
   v_name text;
 begin
-  if v_user_id is null or (p_expected_user is not null and v_user_id <> p_expected_user) then
-    raise exception 'Sign in with the original account' using errcode = '42501';
+  if v_user_id is null then
+    raise exception 'Sign in to join a trip' using errcode = '42501';
+  end if;
+  if p_expected_user is not null and v_user_id <> p_expected_user then
+    raise exception 'Sign in with the original account' using errcode = 'PT409';
+  end if;
+
+  -- An unexpired JWT can outlive the Auth user. Lock the parent row through the
+  -- writes so deletion cannot surface as an unrelated profile or membership FK error.
+  perform 1 from auth.users where id = v_user_id for key share;
+  if not found then
+    raise exception 'The account no longer exists' using errcode = 'PT410';
   end if;
 
   -- A shared lock allows parallel joins and orders them with code changes and deletion.
@@ -147,10 +155,10 @@ begin
   if found then
     perform public.log(v_trip_id, 'member.joined', v_name || ' joined the trip');
   else
-    -- Only one concurrent request can reactivate a left row. Preserve its role,
-    -- joined_at, and all associated expenses, shares, settlements, and history.
+    -- Only one concurrent request can reactivate a left row. An invitation grants
+    -- ordinary membership. Keep joined_at and all financial and activity history.
     update public.trip_members
-      set status = 'active', left_at = null
+      set status = 'active', role = 'member', left_at = null
       where trip_id = v_trip_id and user_id = v_user_id and status = 'left';
     if found then
       perform public.log(v_trip_id, 'member.rejoined', v_name || ' rejoined the trip');

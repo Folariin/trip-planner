@@ -55,8 +55,14 @@ export async function joinSupabaseTrip(
   if (error?.code === "PT412" || error?.code === "23514" || error?.code === "23502") {
     return { ok: false, error: { code: "profile_required", message: "Enter a valid display name to join." } };
   }
-  if (error?.code === "42501" || status === 401 || status === 403) {
+  if (error?.code === "PT409") {
     return { ok: false, error: { code: "recovery_session_required", message: "Retry requires the original profile. You may already have joined with it." } };
+  }
+  if (error?.code === "PT410") {
+    return { ok: false, error: { code: "recovery_account_deleted", message: "This profile’s account no longer exists. You can forget this attempt and use another profile." } };
+  }
+  if (error?.code === "42501" || status === 401 || status === 403) {
+    return { ok: false, error: { code: "forbidden", message: "You don’t have permission to join this trip." } };
   }
   if (status === 429) return { ok: false, error: { code: "rate_limited", message: "Too many attempts. Try again in a moment." } };
   throw new Error("Join outcome is unknown");

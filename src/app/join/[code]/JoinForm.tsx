@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useMutation } from "@/components/useMutation";
 import { joinTrip, type CurrentUser } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
+import { forgetDeletedBrowserSession } from "@/lib/auth/browser";
 import { DISPLAY_NAME_INPUT_MAX, checkDisplayName } from "@/lib/displayName";
 
 export function JoinForm({ code, currentProfile, returning, demoTripId }: {
@@ -20,7 +21,9 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
   const [tried, setTried] = useState(false);
   const [requireName, setRequireName] = useState(false);
   const needsName = requireName || !currentProfile;
-  const [sessionLost, setSessionLost] = useState(false);
+  const [recovery, setRecovery] = useState<"session_lost" | "account_deleted" | null>(null);
+  const [forgetting, setForgetting] = useState(false);
+  const [forgetError, setForgetError] = useState(false);
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const owner = useRef<string | undefined>(undefined);
   const storageKey = "trip-planner:join:" + code;
@@ -55,16 +58,33 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
       const expectedUser = demoTripId ? undefined : restoreOwner() ?? currentProfile?.id;
       const result = await joinTrip(code, displayName, { expectedUser, onAttempt: saveOwner });
       if (result.ok) saveOwner();
-      else if (result.error.code === "recovery_session_required") setSessionLost(true);
+      else if (result.error.code === "recovery_session_required") setRecovery("session_lost");
+      else if (result.error.code === "recovery_account_deleted") setRecovery("account_deleted");
       else if (result.error.code === "profile_required") setRequireName(true);
       return result;
     }, onSuccess.joinTrip);
   }
 
-  function restart() {
+  async function restart() {
+    setForgetError(false);
+    const userId = restoreOwner();
+    if (recovery === "account_deleted" && userId) {
+      setForgetting(true);
+      try {
+        if (!await forgetDeletedBrowserSession(userId)) {
+          setForgetError(true);
+          return;
+        }
+      } catch {
+        setForgetError(true);
+        return;
+      } finally {
+        setForgetting(false);
+      }
+    }
     saveOwner();
     setConfirmingRestart(false);
-    setSessionLost(false);
+    setRecovery(null);
     router.refresh();
   }
 
@@ -97,15 +117,22 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
       <p className="text-center text-sm text-muted">
         {returning ? "Your earlier trip records stay with this profile." : "No email or download needed."}
       </p>
-      {sessionLost && (
+      {recovery && (
         <div className="flex flex-col gap-2 text-sm text-muted">
-          <p>Your original session may already have joined. You can check My trips with that session.</p>
-          <Link href="/" className="font-semibold text-brand">Go to My trips</Link>
+          {recovery === "account_deleted" ? (
+            <p>This profile’s account no longer exists. You can forget this attempt and use another profile.</p>
+          ) : (
+            <>
+              <p>Your original session may already have joined. You can check My trips with that session.</p>
+              <Link href="/" className="font-semibold text-brand">Go to My trips</Link>
+            </>
+          )}
           {confirmingRestart ? (
             <>
               <p>Forget this attempt on this device? Any earlier membership will stay with its original account.</p>
-              <button type="button" onClick={restart} className="self-start font-semibold text-owe">Forget this attempt</button>
-              <button type="button" onClick={() => setConfirmingRestart(false)} className="self-start font-semibold text-brand">Keep the attempt</button>
+              {forgetError && <p role="alert">We couldn’t clear the old session. Try again.</p>}
+              <button type="button" onClick={restart} disabled={forgetting} className="self-start font-semibold text-owe">Forget this attempt</button>
+              <button type="button" onClick={() => setConfirmingRestart(false)} disabled={forgetting} className="self-start font-semibold text-brand">Keep the attempt</button>
             </>
           ) : (
             <button type="button" onClick={() => setConfirmingRestart(true)} className="self-start font-semibold text-brand">Use another profile</button>

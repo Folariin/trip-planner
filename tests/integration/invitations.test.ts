@@ -107,12 +107,14 @@ it("deduplicates concurrent first joins and preserves the profile on repeated jo
     .toEqual([{ action: "member.joined" }]);
 });
 
-it("reactivates a former member once and preserves earlier shares and settlements", async () => {
+it("reactivates a former organizer once as a member and preserves earlier shares and settlements", async () => {
   const { organizer, tripId, code } = await createTrip();
   const member = await newUser("Bea");
   data(await member.client.rpc("join_trip", { p_invite_code: code }));
+  data(await organizer.client.rpc("set_member_role", { p_trip_id: tripId, p_user_id: member.id, p_role: "organizer" }));
   const earlier = data(await member.client.from("trip_members").select("joined_at,role")
     .eq("trip_id", tripId).eq("user_id", member.id).single());
+  expect(earlier.role).toBe("organizer");
   data(await organizer.client.rpc("create_expense", {
     p_trip_id: tripId, p_title: "Dinner", p_amount_cents: 100, p_paid_by: organizer.id,
     p_shares: [{ user_id: organizer.id, share_cents: 50 }, { user_id: member.id, share_cents: 50 }],
@@ -132,11 +134,20 @@ it("reactivates a former member once and preserves earlier shares and settlement
     expect(data(reply)).toBe(tripId);
   }
   expect(data(await member.client.from("trip_members").select("joined_at,role,status,left_at")
-    .eq("trip_id", tripId).eq("user_id", member.id).single())).toEqual({ ...earlier, status: "active", left_at: null });
+    .eq("trip_id", tripId).eq("user_id", member.id).single())).toEqual({ ...earlier, role: "member", status: "active", left_at: null });
   expect(data(await member.client.from("activity").select("action")
     .eq("trip_id", tripId).eq("actor_id", member.id).eq("action", "member.rejoined"))).toEqual([{ action: "member.rejoined" }]);
   await expect(tripReads(member.client).listMyTrips()).resolves.toMatchObject([{ id: tripId, myStatus: "active", myNetCents: -30 }]);
   expect([await tripReads(member.client).listExpenses(tripId), await tripReads(member.client).listSettlements(tripId)]).toEqual(oldMoney);
+});
+
+it("keeps an active organizer’s privileges on repeated joins", async () => {
+  const { organizer, tripId, code } = await createTrip();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(data(await organizer.client.rpc("join_trip", { p_invite_code: code, p_expected_user: organizer.id }))).toBe(tripId);
+  }
+  expect(data(await organizer.client.from("trip_members").select("role,status").eq("trip_id", tripId)
+    .eq("user_id", organizer.id).single())).toEqual({ role: "organizer", status: "active" });
 });
 
 it("recovers a committed join after a dropped response and refuses a retry from a lost session", async () => {
@@ -163,6 +174,24 @@ it("recovers a committed join after a dropped response and refuses a retry from 
   await expect(joinSupabaseTrip(client, supabaseIdentity(client), code, undefined, { expectedUser: id }))
     .resolves.toEqual({ ok: true, data: { tripId } });
   expect(data(await client.from("trip_members").select("user_id").eq("trip_id", tripId).eq("user_id", id))).toEqual([{ user_id: id }]);
+});
+
+it("allows trip metadata edits while protecting identifiers and timestamps", async () => {
+  const { organizer, tripId } = await createTrip();
+  const client = organizer.client;
+  const forbiddenWrites = [
+    { id: crypto.randomUUID() },
+    { created_by: organizer.id },
+    { created_at: "2026-01-01T00:00:00Z" },
+    { updated_at: "2026-01-01T00:00:00Z" },
+  ];
+  for (const fields of forbiddenWrites) {
+    expect((await client.from("trips").insert({ name: "Protected columns", ...fields })).error?.code).toBe("42501");
+    expect((await client.from("trips").update(fields).eq("id", tripId)).error?.code).toBe("42501");
+  }
+  const changes = { name: "Edited trip", destination: "Toronto", start_date: "2026-10-01", end_date: "2026-10-03", currency: "CAD" };
+  expect(data(await client.from("trips").update(changes).eq("id", tripId)
+    .select("name,destination,start_date,end_date,currency").single())).toEqual(changes);
 });
 
 it("lets only the organizer explicitly rotate the link and leaves existing membership intact", async () => {

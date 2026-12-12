@@ -75,7 +75,15 @@ it("preserves the original profile binding when a retry cannot verify its sessio
   expect(auth.ensureSignedIn).not.toHaveBeenCalled();
 });
 
-it.each([[404, "PT404", "not_found"], [412, "PT412", "profile_required"], [403, "42501", "recovery_session_required"]])(
+it.each([
+  [404, "PT404", "not_found"],
+  [412, "PT412", "profile_required"],
+  [409, "PT409", "recovery_session_required"],
+  [410, "PT410", "recovery_account_deleted"],
+  [403, "42501", "forbidden"],
+  [401, "PGRST301", "forbidden"],
+  [403, "other", "forbidden"],
+])(
   "maps a known RPC refusal without showing database details",
   async (status, error, resultCode) => {
     const { client } = response({ code: error, message: "private server detail" }, status);
@@ -84,6 +92,15 @@ it.each([[404, "PT404", "not_found"], [412, "PT412", "profile_required"], [403, 
     expect(JSON.stringify(result)).not.toContain("private server detail");
   },
 );
+
+it("does not treat a foreign-key failure as session loss or sign up on retry", async () => {
+  const { client } = response({ code: "23503", message: "Other foreign key" }, 409);
+  const auth = identity();
+  await expect(joinSupabaseTrip(client, auth, code, "Kim", {
+    expectedUser: userId, readUserId: async () => userId,
+  })).rejects.toThrow(/^Join outcome is unknown$/);
+  expect(auth.ensureSignedIn).not.toHaveBeenCalled();
+});
 
 it("leaves an ambiguous response for the shared mutation recovery flow", async () => {
   const { client } = response({ message: "bad gateway" }, 502);
