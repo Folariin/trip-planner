@@ -33,10 +33,11 @@ export const onSuccess = {
   linkEmail: () => stay("Email linked. Your trips are safe."),
 
   // Planning
-  createItem: (tripId: string) => go("Added to the plan", `/trips/${tripId}/plan`),
-  updateItem: () => stay("Plan updated"),
-  setItemStatus: () => stay("Status changed"),
-  deleteItem: () => stay("Removed from the plan. Any costs were kept."),
+  writeItem: (action: "create" | "update" | "delete") => stay({
+    create: "Added to the plan",
+    update: "Plan updated",
+    delete: "Removed from the plan. Any costs were kept.",
+  }[action]),
   setParticipation: (takingPart: boolean) => stay(takingPart ? "You’re in" : "You’re out"),
 
   // Money

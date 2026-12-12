@@ -77,8 +77,8 @@ it("recovers a server commit after a lost response and permits only one concurre
   const organizer = await newUser("Organizer");
   const tripId = randomUUID();
   requireData(await organizer.client.rpc("create_trip", { p_trip_id: tripId, p_name: "Weekend", p_currency: "CAD" }));
-  const session = requireData(await organizer.client.auth.getSession()).session;
-  if (!session) throw new Error("Expected a test session");
+  const { data: { session }, error } = await organizer.client.auth.getSession();
+  if (error || !session) throw new Error(error?.message ?? "Expected a test session");
   const { url, key } = localStack();
   const disconnected = createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },

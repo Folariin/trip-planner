@@ -28,7 +28,7 @@ describe("what happens after a successful write", () => {
       onSuccess.setParticipation(true),
       onSuccess.resetInviteCode(),
       onSuccess.linkEmail(),
-      onSuccess.deleteItem(),
+      onSuccess.writeItem("delete"),
     ]) {
       expect(effect.navigate).toBeUndefined();
       expect(effect.refresh).toBe(true);

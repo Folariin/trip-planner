@@ -75,9 +75,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
       keepPending(null);
       if (!result.ok && result.error.code === "conflict") router.refresh();
       return result;
-    }, request.itemId
-      ? request.item ? onSuccess.updateItem : onSuccess.deleteItem
-      : () => onSuccess.createItem(trip.id));
+    }, () => onSuccess.writeItem(request.itemId ? request.item ? "update" : "delete" : "create"));
   }
 
   function submit(input: ItemInput | null) {
