@@ -56,6 +56,28 @@ Guard rails:
 - **Mix-ups fail.** A job fails if `SUPABASE_TARGET` names a different environment than the one it runs in.
 - **CI keeps it that way.** `.github/scripts/tests/test-workflow-isolation.sh` fails CI if any job-level `env:` references a secret, or if a step uses one target's names without that target's guard.
 
+### In the app
+
+The app checks its own Supabase settings against where it's running (`src/lib/config.ts`), so a wrong variable in Vercel or `.env.local` shows the `/setup` screen instead of reaching the wrong project:
+
+| Running as | Decided by | May use | Refused |
+| --- | --- | --- | --- |
+| Production | `NEXT_PUBLIC_VERCEL_ENV=production` (set by Vercel) | the production project only | any other project, or a local stack |
+| Preview | `NEXT_PUBLIC_VERCEL_ENV=preview`, or a custom Vercel environment | the development project | the production project, or a local stack |
+| Development | Vercel's `development`, or not on Vercel at all (`npm run dev`, CI, self-hosted) | the development project or the local stack | the production project |
+
+- The app knows which project is production from **`NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF`**, set in every Vercel environment and in `.env.local`. It isn't needed for the local stack. Without it, a hosted URL is refused.
+- `NEXT_PUBLIC_SUPABASE_URL` must be `https://<project-ref>.supabase.co` or the local stack, because the project has to be identifiable. A custom domain is refused.
+- A legacy anon key names its project. If that isn't the URL's project, the app refuses it.
+- Anything not on Vercel counts as development, so a production build can only reach production on Vercel. It relies on Vercel's system environment variables, which are exposed by default (Project → Settings → Environment Variables → "Automatically expose System Environment Variables"). If that's turned off, production shows `/setup` rather than guessing.
+
+### Supabase keys in the app
+
+Only **publishable** (`sb_publishable_…`) or **legacy anon** keys may be in `NEXT_PUBLIC_*` variables, because Next.js copies those into the JavaScript every browser downloads.
+- `next build` fails if any `NEXT_PUBLIC_*` variable holds a secret (`sb_secret_…`) or service-role key, naming the variable but not the value (`next.config.ts`, using `src/lib/supabase/keys.ts`).
+- At runtime, the app also refuses such a key and anything it doesn't recognise as a public key, even in the key variable it isn't using.
+- If a secret key was ever in a `NEXT_PUBLIC_*` variable, rotate it in the Supabase dashboard: an earlier build may have shipped it.
+
 ### Migration strategy
 
 1. Write a new file in `supabase/migrations/`. CI applies every migration to a throwaway database and runs the permission tests.
@@ -144,13 +166,22 @@ RLS decides which rows a user sees; **grants** decide whether the API role can t
 | Role | Tables | Functions |
 | --- | --- | --- |
 | `anon` (no session) | none | none (invite previews open up in PR E) |
-| `authenticated` | `profiles` select/insert/update · `trips`, `items` all · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …) and the helpers RLS policies call |
+| `authenticated` | `profiles` select/insert/update · `trips`, `items` all · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …), `new_invite_code()` (the invite code default), and the RLS helpers in `private` (see below) |
 | `PUBLIC` | — | none |
+
+**RLS helpers aren't API functions.** The policies need security definer helpers: `is_trip_member`, `is_active_member`, `is_trip_organizer`, `shares_a_trip_with` and `item_trip`. These must not be callable over the API, or any signed-in user could ask whether someone is in a trip, or which trip an item belongs to. Migration `20261212010000_private_rls_helpers.sql` handles this:
+- **The helpers live in a `private` schema.** The API roles may execute them, because policies run as the caller, but they have **no usage on the schema**. So PostgREST and GraphQL can't resolve them, and policies still call them because a stored policy doesn't look names up.
+- **`public` keeps wrappers with the old names.** Only the database owner can execute them, for the database functions that call the helpers (`join_trip`, `create_expense`, …).
+- **`can_manage_expense` isn't callable through the API.** Only database functions use it.
+
+`grants.test.sql` checks this, and the integration tests call each helper over the API as an outsider and as a member, expecting an error both times.
 
 Rules for new migrations:
 - **Grant explicitly.** A new table or function has no API access until the migration grants it.
 - **Revoke PUBLIC on every new function** (`revoke execute on function … from public`). Postgres lets every role execute a new function by default, and that can't be switched off per schema.
-- **Update [`grants.test.sql`](../supabase/tests/database/grants.test.sql).** It lists every expected privilege and fails on anything missing or extra, including a forgotten PUBLIC execute.
+- **Put new RLS helpers in `private`**, granted to `authenticated` only, never in `public`. If another database function needs one by name, add an owner-only wrapper in `public`.
+- **Update [`grants.test.sql`](../supabase/tests/database/grants.test.sql).** It lists every expected privilege in `public` and `private` and fails on anything missing or extra, including a forgotten PUBLIC execute.
+- **Never edit a deployed migration.** Fix things in a new one.
 
 ## Frontend and the data API
 
@@ -171,7 +202,7 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 **There is no fallback to sample data.** If Supabase is misconfigured, or a read isn't connected or fails, the app shows an error. Sample data appears only when `demo` is set explicitly.
 
-The proxy (`src/proxy.ts`) checks this before any page renders. If the app can't load data, it rewrites every request to `/setup`, which says why: missing or invalid settings (names only, never values), or "not connected yet". No page runs its reads in that state.
+The proxy (`src/proxy.ts`) checks this before any page renders. If the app can't load data, it rewrites every request to `/setup`, which says why: missing or invalid settings, a privileged key, the wrong project for this environment (see [In the app](#in-the-app)), or "not connected yet". Messages name the variable and the problem, never a value. No page runs its reads in that state.
 
 **Current status: foundations.** The Supabase source exists, but every read throws `NotConnectedError` until it's implemented: `getCurrentUser` in PR C, the trip reads in PR D, `getTripPreview` in PR E. While `SUPABASE_READS_CONNECTED` is false, Supabase mode shows "Not connected to the database yet". To keep a deployment usable in the meantime, set `NEXT_PUBLIC_DATA_SOURCE=demo` on it. Every write still returns `not_implemented` in both modes. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
 
@@ -287,9 +318,10 @@ Vercel (Project → Settings → Environment variables). Use different values pe
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | production project URL | development project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the older `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | production key | development key |
+| `NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF` | production project ref | production project ref (the same value, so previews can recognise and refuse it) |
 | `NEXT_PUBLIC_DATA_SOURCE` | unset (Supabase), or `demo` until the Supabase reads exist | same |
 
-The URL and key are public by design; Row Level Security and the grants protect the data. Never put a service role or secret key in Vercel or in the app. If both keys are set, the publishable key wins.
+`NEXT_PUBLIC_VERCEL_ENV` comes from Vercel itself; keep "Automatically expose System Environment Variables" on. The URL, key and production ref are public by design; Row Level Security and the grants protect the data. Never put a service role or secret key in Vercel or in the app: the build fails if one is in a `NEXT_PUBLIC_*` variable. If both keys are set, the publishable key wins.
 
 ## Cost
 

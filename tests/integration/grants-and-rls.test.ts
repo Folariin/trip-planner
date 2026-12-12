@@ -3,7 +3,11 @@
  * local stack: what the database tests check in SQL, seen the way the app will see it.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { anonymousVisitor, newUser, type TestClient } from "./local-stack";
+
+/** The same client without the generated types, to call functions the API must not offer. */
+const untyped = (client: TestClient) => client as unknown as SupabaseClient;
 
 const TABLES = ["profiles", "trips", "trip_members", "items", "item_participants", "expenses", "expense_shares", "settlements", "activity"] as const;
 const PERMISSION_DENIED = "42501";
@@ -33,12 +37,15 @@ describe("anonymous visitors (no session)", () => {
 describe("signed-in users", () => {
   let alex: { client: TestClient; id: string };
   let bea: { client: TestClient; id: string };
+  let cal: { client: TestClient; id: string }; // never joins
   let tripId: string;
   let inviteCode: string;
+  let itemId: string;
 
   beforeAll(async () => {
     alex = await newUser("Alex");
     bea = await newUser("Bea");
+    cal = await newUser("Cal");
     const { data, error } = await alex.client.from("trips").insert({ name: "Integration trip" }).select("id, invite_code").single();
     if (error) throw error;
     tripId = data.id;
@@ -98,5 +105,49 @@ describe("signed-in users", () => {
     expect(shares.data?.map((s) => s.share_cents).reduce((a, b) => a + b, 0)).toBe(1000);
     const removed = await bea.client.rpc("remove_from_expense", { p_expense_id: created.data!, p_user_id: alex.id });
     expect(removed.error?.message).toMatch(/Only the payer/);
+  });
+
+  it("members see a trip's items and can add themselves to one; outsiders see nothing", async () => {
+    const item = await alex.client.from("items").insert({ trip_id: tripId, title: "Tram 28" }).select("id").single();
+    expect(item.error).toBeNull();
+    itemId = item.data!.id;
+
+    const seen = await bea.client.from("items").select("id").eq("trip_id", tripId);
+    expect(seen.data).toEqual([{ id: itemId }]);
+    const added = await bea.client.from("item_participants").insert({ item_id: itemId, user_id: bea.id });
+    expect(added.error).toBeNull();
+    const participants = await alex.client.from("item_participants").select("user_id").eq("item_id", itemId);
+    expect(participants.data).toEqual([{ user_id: bea.id }]);
+
+    expect((await cal.client.from("items").select("id").eq("id", itemId)).data).toEqual([]);
+    expect((await cal.client.from("item_participants").select("user_id").eq("item_id", itemId)).data).toEqual([]);
+    const intrude = await cal.client.from("item_participants").insert({ item_id: itemId, user_id: cal.id });
+    expect(intrude.error?.code).toBe(PERMISSION_DENIED);
+  });
+
+  describe("the RLS helper functions can't be called over the API", () => {
+    // Before migration 20261212010000 these answered for any trip, user or item.
+    const probes: [string, (c: SupabaseClient) => PromiseLike<{ data: unknown; error: { code?: string } | null }>][] = [
+      ["is_trip_member", (c) => c.rpc("is_trip_member", { p_trip_id: tripId, p_user_id: bea.id })],
+      ["is_active_member", (c) => c.rpc("is_active_member", { p_trip_id: tripId, p_user_id: bea.id })],
+      ["is_trip_organizer", (c) => c.rpc("is_trip_organizer", { p_trip_id: tripId })],
+      ["shares_a_trip_with", (c) => c.rpc("shares_a_trip_with", { p_user_id: alex.id })],
+      ["item_trip", (c) => c.rpc("item_trip", { p_item_id: itemId })],
+      ["can_manage_expense", (c) => c.rpc("can_manage_expense", { p_expense_id: itemId })],
+      ["private.is_trip_member", (c) => c.schema("private").rpc("is_trip_member", { p_trip_id: tripId, p_user_id: bea.id })],
+      ["private.item_trip", (c) => c.schema("private").rpc("item_trip", { p_item_id: itemId })],
+    ];
+
+    it.each(probes)("%s: an outsider gets an error, not an answer", async (_name, call) => {
+      const { data, error } = await call(untyped(cal.client));
+      expect(data).toBeNull();
+      expect(error).not.toBeNull();
+    });
+
+    it.each(probes)("%s: a member can't call it either", async (_name, call) => {
+      const { data, error } = await call(untyped(alex.client));
+      expect(data).toBeNull();
+      expect(error).not.toBeNull();
+    });
   });
 });

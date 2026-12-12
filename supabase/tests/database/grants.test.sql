@@ -6,7 +6,7 @@
 -- this test fails on anything missing *or* anything extra.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(8);
+select plan(15);
 
 -- Actual table privileges for the API roles, read from the ACLs (not information_schema, which
 -- only shows grants involving the current role).
@@ -46,8 +46,9 @@ select is(
   null,
   'No API role has a table privilege it shouldn''t (anon has none at all)');
 
--- Function privileges, including the implicit EXECUTE for PUBLIC that a function has when its
--- ACL is NULL (acldefault), which every role inherits.
+-- Function privileges in `public` and `private`, including the implicit EXECUTE for PUBLIC that a
+-- function has when its ACL is NULL (acldefault), which every role inherits. Functions in
+-- `private` show as `private.name(args)`.
 create temporary view actual_function_privs as
   select coalesce(r.rolname, 'PUBLIC') as role,
          p.oid::regprocedure::text as fn
@@ -55,19 +56,20 @@ create temporary view actual_function_privs as
   join pg_namespace n on n.oid = p.pronamespace
   cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
   left join pg_roles r on r.oid = a.grantee
-  where n.nspname = 'public' and a.privilege_type = 'EXECUTE'
+  where n.nspname in ('public', 'private') and a.privilege_type = 'EXECUTE'
     and (a.grantee = 0 or r.rolname in ('anon', 'authenticated'));
 
 create temporary table expected_function_privs (role text, fn text);
 insert into expected_function_privs
 select 'authenticated', f from unnest(array[
-  -- used inside RLS policies or column defaults, evaluated as the caller
-  'is_trip_member(uuid,uuid)',
-  'is_active_member(uuid,uuid)',
-  'is_trip_organizer(uuid)',
-  'shares_a_trip_with(uuid)',
-  'item_trip(uuid)',
-  'can_manage_expense(uuid)',
+  -- RLS policy helpers, evaluated as the caller. In `private`, which the API can't reach
+  -- (migration 20261212010000), so no one can call them over RPC.
+  'private.is_trip_member(uuid,uuid)',
+  'private.is_active_member(uuid,uuid)',
+  'private.is_trip_organizer(uuid)',
+  'private.shares_a_trip_with(uuid)',
+  'private.item_trip(uuid)',
+  -- the default for trips.invite_code, evaluated as the caller (returns a random code, reads nothing)
   'new_invite_code()',
   -- called by the app
   'get_trip_preview(text)',
@@ -100,6 +102,33 @@ select is(
 -- Schema usage
 select ok(has_schema_privilege('anon', 'public', 'USAGE'), 'anon can use the public schema (to reach granted functions later)');
 select ok(has_schema_privilege('authenticated', 'public', 'USAGE'), 'authenticated can use the public schema');
+
+-- The `private` schema is unreachable through the API: no usage, so PostgREST and GraphQL can't
+-- resolve anything in it. Stored policies still call its functions, because they don't look names up.
+select ok(not has_schema_privilege('anon', 'private', 'USAGE'), 'anon can''t use the private schema');
+select ok(not has_schema_privilege('authenticated', 'private', 'USAGE'), 'authenticated can''t use the private schema');
+
+-- An outsider can't ask the database about other people's trips. (permissions.test.sql shows the
+-- policies and the database functions that use these helpers still work.)
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000f1');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000f1","role":"authenticated"}', true);
+select throws_ok(
+  $$ select public.is_trip_member(gen_random_uuid(), gen_random_uuid()) $$,
+  '42501', null, 'Signed-in users can''t call public.is_trip_member to probe membership');
+select throws_ok(
+  $$ select public.is_active_member(gen_random_uuid(), gen_random_uuid()) $$,
+  '42501', null, 'Signed-in users can''t call public.is_active_member');
+select throws_ok(
+  $$ select public.can_manage_expense(gen_random_uuid()) $$,
+  '42501', null, 'Signed-in users can''t call public.can_manage_expense');
+select throws_ok(
+  $$ select private.item_trip(gen_random_uuid()) $$,
+  '42501', null, 'Signed-in users can''t call private.item_trip by name');
+select throws_ok(
+  $$ select private.is_trip_member(gen_random_uuid(), gen_random_uuid()) $$,
+  '42501', null, 'Signed-in users can''t call private.is_trip_member by name');
+reset role;
 
 -- New objects start with nothing, whatever the project's automatic-grant setting.
 create table public.grants_test_new_table (id int);

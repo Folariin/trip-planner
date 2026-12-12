@@ -237,9 +237,6 @@ isOneToOne: false
 "is_trip_organizer":
 { Args: { "p_trip_id": string }; Returns: boolean
                            },
-"item_trip":
-{ Args: { "p_item_id": string }; Returns: string
-                           },
 "join_expense":
 { Args: { "p_expense_id": string }; Returns: undefined
                            },
@@ -266,9 +263,6 @@ isOneToOne: false
                            },
 "set_member_role":
 { Args: { "p_role": Database["public"]['Enums']["member_role"],"p_trip_id": string,"p_user_id": string }; Returns: undefined
-                           },
-"shares_a_trip_with":
-{ Args: { "p_user_id": string }; Returns: boolean
                            },
 "update_expense":
 { Args: { "p_amount_cents": number,"p_expense_id": string,"p_paid_by": string,"p_shares": Json,"p_split_type": Database["public"]['Enums']["split_type"],"p_title": string }; Returns: undefined

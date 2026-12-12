@@ -44,6 +44,9 @@ In Supabase mode every read throws `NotConnectedError` until it's implemented. I
 | Session refresh in `src/proxy.ts`, with no-store headers | ✅ integration-tested against local Auth |
 | Generated database types and the CI drift check | ✅ |
 | Explicit API grants, identical in every project | ✅ pgTAP-tested, and through the API |
+| RLS helpers in a private schema, not callable over the API | ✅ pgTAP-tested, and through the API |
+| Environment isolation: only Vercel Production may use the production project | ✅ unit-tested |
+| Secret and service-role keys refused (build fails; runtime refuses) | ✅ unit-tested |
 | Demo mode only when explicit, no fallback, `/setup` screen | ✅ unit-tested |
 | Integration tests against the local stack (localhost only) | ✅ in CI |
 

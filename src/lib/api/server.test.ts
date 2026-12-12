@@ -8,6 +8,8 @@ const KEYS = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  "NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF",
+  "NEXT_PUBLIC_VERCEL_ENV",
 ] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 function setEnv(values: Partial<Record<(typeof KEYS)[number], string>>) {
@@ -21,7 +23,7 @@ afterEach(() => {
   }
 });
 
-const SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_ANON_KEY: "k" };
+const SUPABASE = { NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF: "prodprodprodprodprod" };
 
 describe("reads never fall back to sample data", () => {
   it("in Supabase mode, unbuilt reads fail instead of returning sample data", async () => {
@@ -36,6 +38,12 @@ describe("reads never fall back to sample data", () => {
     await expect(getTrip("lisbon")).rejects.toThrow(/NEXT_PUBLIC_SUPABASE_URL is not set/);
     setEnv({ NEXT_PUBLIC_DATA_SOURCE: "sample" });
     await expect(listMyTrips()).rejects.toThrow(/NEXT_PUBLIC_DATA_SOURCE/);
+  });
+
+  it("a preview pointed at the production project fails, without sample data", async () => {
+    setEnv({ ...SUPABASE, NEXT_PUBLIC_SUPABASE_URL: "https://prodprodprodprodprod.supabase.co", NEXT_PUBLIC_VERCEL_ENV: "preview" });
+    await expect(getTrip("lisbon")).rejects.toThrow(/points at the production project/);
+    expect(appDataStatus()).toEqual({ state: "misconfigured", problems: [expect.stringContaining("points at the production project")] });
   });
 
   it("returns sample data only in explicit demo mode", async () => {

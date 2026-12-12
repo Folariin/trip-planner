@@ -20,7 +20,7 @@ export function localStack(): { url: string; key: string } {
   }
   const { hostname } = new URL(url);
   if (hostname !== "127.0.0.1" && hostname !== "localhost") {
-    throw new Error(`Integration tests only run against the local stack, not ${hostname}.`);
+    throw new Error("Integration tests only run against the local stack: SUPABASE_TEST_URL must be localhost or 127.0.0.1.");
   }
   return { url, key };
 }
