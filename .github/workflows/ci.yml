@@ -137,7 +137,10 @@ jobs:
           url=$(sed -n 's/^API_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
           key=$(sed -n 's/^ANON_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
           rm -f "$RUNNER_TEMP/stack.env"
-          [ -n "$url" ] && [ -n "$key" ] || { echo "::error::Couldn't read API_URL and ANON_KEY from 'supabase status -o env'."; exit 1; }
+          if [ -z "$url" ] || [ -z "$key" ]; then
+            echo "::error::Couldn't read API_URL and ANON_KEY from 'supabase status -o env'."
+            exit 1
+          fi
           case "$url" in http://127.0.0.1:*|http://localhost:*) ;; *) echo "::error::Local stack URL isn't localhost."; exit 1 ;; esac
           echo "::add-mask::$key"
           { echo "SUPABASE_TEST_URL=$url"; echo "SUPABASE_TEST_KEY=$key"; } >> "$GITHUB_ENV"

@@ -133,21 +133,60 @@ Adding yourself to a cost only lowers everyone else's share, and the payer is st
 - `is_active_member()`: still in the trip. Can plan, and can be added to new costs.
 - Only the organizer can delete a trip, reset its invite code or change roles; a trip always keeps at least one organizer.
 - Members can add or remove themselves from an item; the item's creator and the organizer can manage anyone.
-- The browser only ever has the **anon key**. The service role key is never used in the app.
+- The browser only ever has the **publishable (anon) key**. The service role key is never used in the app.
 
 These rules are tested in [`supabase/tests/database/permissions.test.sql`](../supabase/tests/database/permissions.test.sql) (36 checks), which runs in CI on every PR. Add tests there with every new table, policy or function.
+
+### API privileges
+
+RLS decides which rows a user sees; **grants** decide whether the API role can touch a table or call a function at all. Supabase projects differ: the development project doesn't grant new tables to the API roles automatically, and older projects grant everything. So privileges are explicit (migration `20261212000000_explicit_api_grants.sql`), and every environment is identical:
+
+| Role | Tables | Functions |
+| --- | --- | --- |
+| `anon` (no session) | none | none (invite previews open up in PR E) |
+| `authenticated` | `profiles` select/insert/update · `trips`, `items` all · `item_participants` select/insert/delete · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …) and the helpers RLS policies call |
+| `PUBLIC` | — | none |
+
+Rules for new migrations:
+- **Grant explicitly.** A new table or function has no API access until the migration grants it.
+- **Revoke PUBLIC on every new function** (`revoke execute on function … from public`). Postgres lets every role execute a new function by default, and that can't be switched off per schema.
+- **Update [`grants.test.sql`](../supabase/tests/database/grants.test.sql).** It lists every expected privilege and fails on anything missing or extra, including a forgotten PUBLIC execute.
 
 ## Frontend and the data API
 
 Screens never call Supabase directly. Everything goes through [`src/lib/api/`](../src/lib/api/), which is the app's contract with the database:
 
 - `types.ts`: the shapes screens use (`Trip`, `Item`, `TripExpense`, `Result<T>`, …)
-- `index.ts`: one function per read or write. Each write names the database function it maps to, e.g. `createExpense()` → `create_expense()`
-- Writes never throw; they return `Result<T>`, and screens show `result.error.message` with `useToast().showResult()`
+- `server.ts`: **reads**, for server components only (they'll use the cookie-based server client)
+- `index.ts`: **writes**, safe to import from client components. Each write names the database function it maps to, e.g. `createExpense()` → `create_expense()`. Writes never throw; they return `Result<T>`, and screens show `result.error.message`.
+- `sources/demo.ts` and `sources/supabase.ts`: the two data sources behind the reads
 
-**Current status: preview.** Reads return the sample trips in `sample-data.ts` (an upcoming Lisbon trip and a settled Banff trip, each complete, so the trip list and trip pages always agree). Every write returns `{ ok: false, error: { code: "not_implemented" } }`, and a banner says so (`IS_PREVIEW`). See [PREVIEW_STATUS.md](PREVIEW_STATUS.md) for the status of every interface.
+### Data source and demo mode
 
-**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting Supabase means replacing one function body at a time, then setting `IS_PREVIEW = false`. Screens don't change.
+| `NEXT_PUBLIC_DATA_SOURCE` | Reads come from | Shown |
+| --- | --- | --- |
+| unset or `supabase` (default) | the Supabase project in `NEXT_PUBLIC_SUPABASE_URL` | the app |
+| `demo` | the built-in sample trips (`sample-data.ts`) | the app, with a "Demo mode" banner |
+| anything else | nothing | `/setup`, naming the problem |
+
+**There is no fallback to sample data.** If Supabase is misconfigured, or a read isn't connected or fails, the app shows an error. Sample data appears only when `demo` is set explicitly.
+
+The proxy (`src/proxy.ts`) checks this before any page renders. If the app can't load data, it rewrites every request to `/setup`, which says why: missing or invalid settings (names only, never values), or "not connected yet". No page runs its reads in that state.
+
+**Current status: foundations.** The Supabase source exists, but every read throws `NotConnectedError` until it's implemented: `getCurrentUser` in PR C, the trip reads in PR D, `getTripPreview` in PR E. While `SUPABASE_READS_CONNECTED` is false, Supabase mode shows "Not connected to the database yet". To keep a deployment usable in the meantime, set `NEXT_PUBLIC_DATA_SOURCE=demo` on it. Every write still returns `not_implemented` in both modes. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
+
+### Supabase clients and sessions
+
+- `src/lib/supabase/client.ts` (browser) and `server.ts` (server components, actions, route handlers): both typed with the generated `Database` type, and both throw `ConfigError` rather than guess at missing settings.
+- `src/lib/supabase/proxy.ts`: `refreshSession()` refreshes an expired session on every request in Supabase mode, and passes the new cookies to the page and back to the browser. When it does, it also copies `@supabase/ssr`'s `Cache-Control: no-store` headers onto the response, so a CDN can never serve one user's session to another.
+
+### Database types
+
+`src/lib/supabase/database.types.ts` is generated from the migrations by the pinned CLI (`npm run db:start`, then `npm run db:types`). Commit it with every schema change. CI regenerates it and fails if the committed file differs. The generated file is attached to the failed run as `database-types`.
+
+### Writes and success effects
+
+**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting a write means replacing one function body. Screens don't change.
 
 **Screens don't do their own money maths.** Balances and suggestions come from `balances.ts` (`settleUpWithPending()` stops a sender being asked to pay twice, without acting on unconfirmed money), budgets from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
@@ -155,7 +194,8 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 | --- | --- |
 | `/` | My trips, with a countdown to the next one |
 | `/trips/new` | Create a trip |
-| `/join/[code]` | Invite link (try `/join/lisbon-demo`) |
+| `/join/[code]` | Invite link (in demo mode, try `/join/lisbon-demo`) |
+| `/setup` | Why the app can't load data (misconfigured, or not connected yet) |
 | `/trips/[id]/plan` | Day picker and timeline: statuses, participants, estimates |
 | `/trips/[id]/money` | What I owe, budget, everyone's balance, pending payments, costs |
 | `/trips/[id]/people` | Invite link, members, link an email, leave |
@@ -190,7 +230,11 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 1. Install dependencies (`npm ci`) and check the Supabase CLI is pinned consistently (`npm run check:cli`)
 2. Lint (ESLint), typecheck (`tsc --noEmit`), unit tests (Vitest), production build (`next build`)
 3. Workflows and scripts: `shellcheck` and the script tests in `.github/scripts/tests/`, plus `actionlint` on the workflow files
-4. Database: start a throwaway Postgres with the pinned CLI, apply every migration, lint the functions, and run the permission tests (`supabase test db`)
+4. Database, on a throwaway local Supabase stack (Postgres, Auth, PostgREST, gateway) started by the pinned CLI with every migration applied:
+   - lint the database functions
+   - pgTAP tests: permissions, money rules and the exact API privilege matrix (`supabase test db`)
+   - **type drift:** regenerate `database.types.ts` and fail if the committed file differs
+   - **integration tests** (`npm run test:integration`): sign in through Auth and use the API as the app will. They check what the anonymous role is denied, what RLS hides, direct writes refused, joining, money functions, and the proxy's session refresh with its no-store headers. They refuse to run against anything but localhost, so they can never touch the development or production projects.
 
 ### `db-migrate.yml`: applies migrations
 
@@ -242,9 +286,10 @@ Vercel (Project → Settings → Environment variables). Use different values pe
 | Variable | Production | Preview and Development |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | production project URL | development project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | production anon (publishable) key | development anon (publishable) key |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the older `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | production key | development key |
+| `NEXT_PUBLIC_DATA_SOURCE` | unset (Supabase), or `demo` until the Supabase reads exist | same |
 
-Both values are public by design; Row Level Security protects the data. Never put a service role or secret key in Vercel or in the app.
+The URL and key are public by design; Row Level Security and the grants protect the data. Never put a service role or secret key in Vercel or in the app. If both keys are set, the publishable key wins.
 
 ## Cost
 

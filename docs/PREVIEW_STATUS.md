@@ -1,12 +1,17 @@
-# Frontend preview: what's real and what isn't
+# What's real and what isn't
 
-The app currently runs on sample data (`src/lib/api/sample-data.ts`) and saves nothing. This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
+The app has two data sources (see [ARCHITECTURE.md](ARCHITECTURE.md#data-source-and-demo-mode)):
+- **Supabase** (the default). The foundations are in place: typed clients, session refresh, explicit API grants, and integration tests against a local stack. No read or write is connected yet, so Supabase mode shows "Not connected to the database yet", never sample data.
+- **Demo** (`NEXT_PUBLIC_DATA_SOURCE=demo` only). Sample trips from `src/lib/api/sample-data.ts`, with a banner. Saves nothing.
 
-**Legend:** ✅ works in the preview · 🟡 UI built, save is stubbed · ⬜ not built yet
+This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
+
+**Legend:** ✅ works · 🟡 demo mode only · ⬜ not built yet
+
 
 ## How a stubbed write behaves
 
-Every write in `src/lib/api/index.ts` returns `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
+Every write in `src/lib/api/index.ts` returns, in both data sources, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
 2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
@@ -17,17 +22,30 @@ Step 4 never runs in the preview, but it's defined and unit-tested for every wri
 
 ## Data reads
 
-| Read | Database source | Status |
-| --- | --- | --- |
-| `getCurrentUser()` | Supabase Auth + `profiles` | 🟡 always returns sample user Kim |
-| `listMyTrips()` | `trips` + `trip_members` + balances | 🟡 sample trips |
-| `getTrip()` | `trips` + `trip_members` + `profiles` | 🟡 sample trips |
-| `getTripPreview()` | `get_trip_preview()` | 🟡 sample invite codes `lisbon-demo`, `banff-demo` |
-| `listItems()` | `items` + `item_participants` | 🟡 sample data |
-| `listExpenses()` | `expenses` + `expense_shares` | 🟡 sample data |
-| `listSettlements()` | `settlements` | 🟡 sample data |
-| Live updates | Supabase Realtime | ⬜ not built |
-| Activity feed | `activity` | ⬜ not built (US-18) |
+In Supabase mode every read throws `NotConnectedError` until it's implemented. In demo mode every read returns sample data.
+
+| Read | Database source | Demo mode | Supabase mode |
+| --- | --- | --- | --- |
+| `getCurrentUser()` | Supabase Auth + `profiles` | sample user Kim | ⬜ PR C |
+| `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ⬜ PR D |
+| `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ⬜ PR D |
+| `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ⬜ PR E |
+| `listItems()` | `items` + `item_participants` | sample data | ⬜ PR D (read-only) |
+| `listExpenses()` | `expenses` + `expense_shares` | sample data | ⬜ PR D (read-only) |
+| `listSettlements()` | `settlements` | sample data | ⬜ PR D (read-only) |
+| Live updates | Supabase Realtime | — | ⬜ not built |
+| Activity feed | `activity` | — | ⬜ not built (US-18) |
+
+## Foundations (PR B)
+
+| Piece | Status |
+| --- | --- |
+| Typed browser and server clients (`src/lib/supabase/`) | ✅ |
+| Session refresh in `src/proxy.ts`, with no-store headers | ✅ integration-tested against local Auth |
+| Generated database types and the CI drift check | ✅ |
+| Explicit API grants, identical in every project | ✅ pgTAP-tested, and through the API |
+| Demo mode only when explicit, no fallback, `/setup` screen | ✅ unit-tested |
+| Integration tests against the local stack (localhost only) | ✅ in CI |
 
 ## Writes
 
@@ -55,7 +73,7 @@ Step 4 never runs in the preview, but it's defined and unit-tested for every wri
 | `confirmSettlement` | `confirm_settlement()` | Money (receiver) | stay, refresh | 🟡 |
 | `cancelSettlement` | `cancel_settlement()` | Money | stay, refresh | 🟡 |
 
-## Works for real in the preview
+## Works for real in demo mode
 
 - Navigation, day picker, "What applies to me" and "Hide ideas" filters
 - Form validation (trip name and dates, join name, email, cost title and amount)
