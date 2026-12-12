@@ -8,7 +8,7 @@ const iso = (millis: number) => new Date(millis).toISOString().slice(0, 10);
 /** Page through the trip and populated dates without rendering the whole date range. */
 export function itineraryCalendar(
   start: string | null, end: string | null, scheduled: readonly (string | null)[], selected: string | null,
-) {
+): { days: string[]; first: string | null; last: string | null; previous: string | null; next: string | null } {
   let first = start ?? end;
   let last = end ?? start;
   for (const day of scheduled) {
