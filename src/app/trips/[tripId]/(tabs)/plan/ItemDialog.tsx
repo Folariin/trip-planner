@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { STATUS_LABEL } from "@/components/ui/StatusBadge";
 import type { Item, ItemInput } from "@/lib/api";
 import { checkItem, ITEM_STATUSES, ITEM_TYPES } from "@/lib/api/item-input";
 import { parseToCents } from "@/lib/money";
@@ -64,7 +65,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit }: {
                 {ITEM_TYPES.map((type) => <option key={type} value={type}>{type[0].toUpperCase() + type.slice(1)}</option>)}
               </select></label>
               <label className="text-sm font-semibold">Status<select name="status" className={field} defaultValue={item?.status ?? "proposed"}>
-                {ITEM_STATUSES.map((status) => <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}
+                {ITEM_STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}
               </select></label>
               <label className="text-sm font-semibold">Date<input name="day" type="date" className={field} defaultValue={item ? item.day ?? "" : day} /></label>
               <label className="text-sm font-semibold">Time<input name="time" type="time" className={field} defaultValue={item?.startTime ?? ""} /></label>
