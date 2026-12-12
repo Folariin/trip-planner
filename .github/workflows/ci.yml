@@ -47,6 +47,26 @@ jobs:
       - name: Build
         run: npm run build
 
+      # next.config.ts must stop a build before a secret key reaches browser JavaScript, and must
+      # name the variable without printing the value. The test value is a dummy, not a real key.
+      - name: Build refuses a secret key in a NEXT_PUBLIC_ variable
+        run: |
+          log="$RUNNER_TEMP/guard.log"
+          if NEXT_PUBLIC_GUARD_TEST=sb_secret_dummy_for_ci npx next build > "$log" 2>&1; then
+            echo "::error::next build accepted a secret key in a NEXT_PUBLIC_ variable."
+            exit 1
+          fi
+          if ! grep -q "NEXT_PUBLIC_GUARD_TEST holds a Supabase secret" "$log"; then
+            echo "::error::next build failed, but not because of the secret-key guard:"
+            tail -20 "$log"
+            exit 1
+          fi
+          if grep -q "sb_secret_dummy_for_ci" "$log"; then
+            echo "::error::The build output shows the key's value."
+            exit 1
+          fi
+          echo "✓ next build refused the key and didn't print it"
+
   workflows:
     name: Workflows and scripts
     runs-on: ubuntu-latest
