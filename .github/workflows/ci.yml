@@ -82,7 +82,11 @@ jobs:
         run: bash .github/scripts/tests/run.sh
 
       - name: Workflow files (actionlint)
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+        # GitHub supports queue:max. actionlint does not parse that key yet.
+        # test-workflow-isolation.sh checks the queue and its cancellation policy.
+        run: >-
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+          -ignore 'unexpected key "queue" for "concurrency" section'
 
   database:
     name: "Database: migrations, permissions, types and integration tests"

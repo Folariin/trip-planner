@@ -3,8 +3,8 @@
 #   1. no job-level `env:` references a secret (secrets load per target, in guarded steps)
 #   2. production secret/variable names appear only in steps guarded for production,
 #      development names only in steps guarded for development
-#   3. in db-migrate.yml, the dry run and apply steps come after "Migration status before"
-#      and never run after a failed step (no always(), failure() or !cancelled())
+#   3. the caller deploys each target in order and only releases after production verification
+#   4. the built-in Vercel Git integration does not release main
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python3 - "$here/../../workflows" <<'PY'
@@ -59,23 +59,40 @@ for path in sorted(wf_dir.glob("*.yml")):
         if DEV.search(text):
             report("if: env.TARGET_ENV == 'development'" in text, f"{path.name}: '{name}' uses development names only for development",
                    "step references development secrets/vars without `if: env.TARGET_ENV == 'development'`")
-    # 3. apply ordering in db-migrate.yml
-    if path.name == "db-migrate.yml":
-        named = list(steps(lines))
-        order = [n for n, _ in named]
-        try:
-            before = order.index("Migration status before")
-        except ValueError:
-            report(False, "db-migrate.yml: has 'Migration status before'", "step missing"); continue
-        for target in ("Dry run", "Apply migrations"):
-            if target not in order:
-                report(False, f"db-migrate.yml: has '{target}'", "step missing"); continue
-            text = dict(named)[target]
-            cond = re.search(r"if:\s*(.+)", text)
-            cond = cond.group(1) if cond else ""
-            report(order.index(target) > before, f"db-migrate.yml: '{target}' runs after the history check")
-            report(not re.search(r"always\(\)|failure\(\)|cancelled\(\)", cond),
-                   f"db-migrate.yml: '{target}' never runs after a failed history check", f"if: {cond}")
+# The reusable workflow owns the database steps. The caller owns sequencing and credentials.
+caller = (wf_dir / "db-migrate.yml").read_text()
+target = (wf_dir / "db-target.yml").read_text()
+jobs = dict(re.findall(r"^  ([\w-]+):\n((?:^(?:    .*|\s*)\n)*)", caller.split("jobs:\n", 1)[1], re.M))
+development, production, release, dry_run = (jobs.get(name, "") for name in ("development", "production", "release", "dry-run"))
+report("environment: development" in development and "dry_run: false" in development, "main flow applies to development")
+report("needs: development" in production and "environment: production" in production and "dry_run: false" in production,
+       "production applies only after development succeeds")
+report("needs: production" in release and "github.event_name == 'push'" in release and "environment: production-release" in release,
+       "production app release follows production verification and cannot run on PR/manual DB runs")
+report(all("pull_request" not in job and not re.search(r"always\(\)|failure\(\)|!cancelled\(\)", job)
+           for job in (development, production, release)),
+       "write and release jobs never override successful dependency requirements or run on PRs")
+report("github.event.pull_request.head.repo.full_name == github.repository" in dry_run and "'production'" in dry_run and "dry_run: true" in dry_run,
+       "same-repository pull requests retain production dry runs")
+report("workflow_dispatch" in dry_run and "inputs.dry_run" in dry_run and "inputs.environment" in dry_run
+       and "workflow_dispatch" in development and "inputs.environment == 'production'" in production,
+       "manual dry runs target one database and production applies still verify development first")
+report("secrets: inherit" not in caller and "secrets:" not in development
+       and all("'production'" in line and "&& secrets." in line for line in dry_run.splitlines() if PROD.search(line))
+       and len(PROD.findall(production)) == 3,
+       "production credential fallbacks are withheld from development")
+report("hosted-database-deployment" in caller and "queue: max" in caller and "cancel-in-progress: false" in caller
+       and caller.index("\nconcurrency:") < caller.index("\njobs:"),
+       "one workflow-level write queue covers both databases and app release")
+report("Check history, apply or dry run, and verify" in target and "bash .github/scripts/deploy-migrations.sh" in target
+       and target.index("Require main for hosted writes") < target.index("Link project"),
+       "reusable job guards the write ref and calls the verified deployment sequence")
+report("ref: ${{ github.sha }}" in release and "steps.current.outputs.release == 'true'" in release
+       and 'vercel@' in release and ' deploy --prod ' in release,
+       "Vercel deploys the verified main commit after checking that it is still current")
+import json
+config = json.loads((wf_dir.parent.parent / "vercel.json").read_text())
+report(config["git"]["deploymentEnabled"] == {"main": False}, "Vercel direct main deploys are off and PR previews remain on")
 
 print(f"workflow-isolation: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

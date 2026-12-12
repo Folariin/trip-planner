@@ -1,136 +1,113 @@
 name: Deploy database migrations
 
-# - Push to main (migrations changed): apply to production.
-# - Pull request (migrations or this workflow changed): dry run against production, changes nothing.
-# - Manual (Actions → Deploy database migrations → Run workflow): pick development or production,
-#   and dry run or apply. Use this to re-run a failed deploy without changing the schema.
 on:
   push:
     branches: [main]
-    paths:
-      - "supabase/migrations/**"
-      - ".github/workflows/db-migrate.yml"
-      - ".github/scripts/**"
   pull_request:
     paths:
       - "supabase/migrations/**"
       - ".github/workflows/db-migrate.yml"
+      - ".github/workflows/db-target.yml"
       - ".github/scripts/**"
+      - "vercel.json"
   workflow_dispatch:
     inputs:
       environment:
-        description: Which database
+        description: Development only, or development followed by production on apply
         type: choice
         options: [development, production]
         default: development
         required: true
       dry_run:
-        description: Dry run (show what would be applied, change nothing)
+        description: Show what would be applied to the selected database
         type: boolean
         default: true
 
 permissions:
   contents: read
 
-env:
-  # Keep in step with package.json; `npm run check:cli` enforces it.
-  SUPABASE_CLI_VERSION: "3.5.0"
+# Serialize the whole write-and-release sequence, including manual apply and retries.
+# Dry runs are read-only and do not occupy the deployment queue.
+concurrency:
+  group: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && format('db-dry-run-{0}', github.run_id) || 'hosted-database-deployment' }}
+  queue: max
+  cancel-in-progress: false
 
 jobs:
-  migrate:
-    name: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && 'Dry run' || 'Apply' }} migrations (${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }})
-    # Pull requests from forks get no secrets; skip them rather than fail.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+  dry-run:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    uses: ./.github/workflows/db-target.yml
+    with:
+      environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+      dry_run: true
+    secrets:
+      # Legacy production repository secrets are deliberately withheld from development.
+      SUPABASE_PROJECT_REF: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_PROJECT_REF || '' }}
+      SUPABASE_ACCESS_TOKEN: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_ACCESS_TOKEN || '' }}
+      SUPABASE_DB_PASSWORD: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_DB_PASSWORD || '' }}
+
+  development:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+    uses: ./.github/workflows/db-target.yml
+    with:
+      environment: development
+      dry_run: false
+
+  production:
+    needs: development
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.environment == 'production')
+    uses: ./.github/workflows/db-target.yml
+    with:
+      environment: production
+      dry_run: false
+    secrets:
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+  release:
+    name: Release production app
+    needs: production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
-    # One migration job per database at a time; never cancel one mid-way.
-    concurrency:
-      group: db-migrate-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
-      cancel-in-progress: false
-    env:
-      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
-      DRY_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && 'true' || 'false' }}
+    timeout-minutes: 25
+    environment: production-release
     steps:
+      - name: Check the release is still at main
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$current" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::Could not verify the main commit."; exit 1; }
+          if [[ "$GITHUB_SHA" == "$current" ]]; then
+            echo 'release=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A newer main commit will release through its own verified run.'
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.current.outputs.release == 'true'
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: supabase/setup-cli@v3
+      - uses: actions/setup-node@v6
+        if: steps.current.outputs.release == 'true'
         with:
-          version: ${{ env.SUPABASE_CLI_VERSION }}
+          node-version: '22'
 
-      - name: Check CLI version
+      # Keep the build on Vercel so its Production environment and system variables are available.
+      - name: Deploy verified commit to Vercel
+        if: steps.current.outputs.release == 'true'
+        env:
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          installed="$(supabase --version)"
-          echo "Supabase CLI $installed"
-          case "$installed" in *"$SUPABASE_CLI_VERSION"*) ;; *) echo "::error::Expected CLI $SUPABASE_CLI_VERSION, got $installed"; exit 1 ;; esac
-
-      # One load step per target, each referencing only its own target's names, so a
-      # development job never evaluates (and so can't inherit) a production secret.
-      - name: Load production settings
-        if: env.TARGET_ENV == 'production'
-        env:
-          LOAD_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
-          LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: bash .github/scripts/load-target-settings.sh
-
-      - name: Load development settings
-        if: env.TARGET_ENV == 'development'
-        env:
-          LOAD_PROJECT_REF: ${{ vars.SUPABASE_DEV_PROJECT_REF }}
-          LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_DEV_ACCESS_TOKEN }}
-          LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
-        run: bash .github/scripts/load-target-settings.sh
-
-      - name: Resolve target database
-        env:
-          VAR_TARGET: ${{ vars.SUPABASE_TARGET }}
-          PRODUCTION_REF: ${{ vars.SUPABASE_PRODUCTION_PROJECT_REF }}
-        run: bash .github/scripts/supabase-target.sh
-
-      - name: Link project
-        run: supabase link --project-ref "$PROJECT_REF"
-
-      # GitHub runners have no IPv6, and a project's direct database host is IPv6-only, so every
-      # command must go through the IPv4 pooler that `link` records. `link` ignores a failure to
-      # fetch it, so check here and explain, instead of failing later with "IPv6 is not supported".
-      - name: IPv4 connection pooler is configured
-        run: |
-          if [ -s supabase/.temp/pooler-url ]; then echo "✓ Pooler recorded by supabase link"; exit 0; fi
-          echo "::error title=No IPv4 pooler::supabase link didn't record the connection pooler."
-          bash .github/scripts/check-management-access.sh pooler
-          exit 1
-
-      # Fails on unexpected history (migrations only in the database, or out of order),
-      # so neither the dry run nor the apply below runs.
-      - name: Migration status before
-        id: before
-        run: bash .github/scripts/migration-status.sh
-
-      # CLI 3.x targets the local stack unless --remote is passed, and refuses to change a
-      # hosted database without a terminal unless --yes is passed. Both are required here.
-      - name: Dry run
-        if: env.DRY_RUN == 'true'
-        run: supabase db push --remote --dry-run
-
-      - name: Apply migrations
-        if: env.DRY_RUN != 'true'
-        run: supabase db push --remote --yes
-
-      - name: Migration status after
-        if: env.DRY_RUN != 'true'
-        id: after
-        run: bash .github/scripts/migration-status.sh
-
-      - name: Check nothing is left pending
-        if: env.DRY_RUN != 'true'
-        env:
-          PENDING: ${{ steps.after.outputs.pending }}
-        run: |
-          if [ "$PENDING" != "0" ]; then
-            echo "::error::$PENDING migration(s) still pending after push."
-            exit 1
-          fi
-          echo "All migrations applied to $TARGET_ENV."
+          set -euo pipefail
+          : "${VERCEL_ORG_ID:?Set VERCEL_ORG_ID in production-release}"
+          : "${VERCEL_PROJECT_ID:?Set VERCEL_PROJECT_ID in production-release}"
+          : "${VERCEL_TOKEN:?Set VERCEL_TOKEN in production-release}"
+          npx --yes vercel@69.1.0 deploy --prod --yes --token "$VERCEL_TOKEN"
