@@ -162,10 +162,11 @@ export function tripReads(client: SupabaseClient<Database>) {
     async listMyTrips(): Promise<TripSummary[]> {
       const me = await who();
       if (!me) return [];
+      const memberId = me.id;
       // Each membership embeds exactly one trip. Collections are loaded separately.
       const rows = await readAll(
         (from, to) => client.from("trip_members").select(`status,trips!inner(${tripFields})`, { count: "exact" })
-          .eq("user_id", me.id).order("trip_id").range(from, to),
+          .eq("user_id", memberId).order("trip_id").range(from, to),
         ({ trips }) => trips.id,
       );
       async function summarize({ status, trips: trip }: (typeof rows)[number]): Promise<TripSummary> {
@@ -177,7 +178,7 @@ export function tripReads(client: SupabaseClient<Database>) {
           expenses,
           settlements.filter((row) => row.confirmedAt !== null),
         );
-        const mine = balances.find((balance) => balance.memberId === me.id);
+        const mine = balances.find((balance) => balance.memberId === memberId);
         if (!mine) throw new Error("Trip membership changed while loading. Please retry.");
         return {
           ...tripDetails(trip),
