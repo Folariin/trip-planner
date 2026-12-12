@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(15);
 
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-0000000000a1'),
@@ -42,9 +42,24 @@ select throws_ok(
 select is(
   public.create_trip('10000000-0000-0000-0000-000000000001', repeat('🚆', 100), 'EUR'),
   '10000000-0000-0000-0000-000000000001'::uuid, 'Creates the requested trip with optional dates');
+select throws_ok(
+  $$select public.create_trip('10000000-0000-0000-0000-000000000001', 'Changed', 'USD')$$,
+  'PT409', null, 'A different payload conflicts with the original request');
+update public.trips set name = 'Edited later' where id = '10000000-0000-0000-0000-000000000001';
 select is(
-  public.create_trip('10000000-0000-0000-0000-000000000001', 'Changed', 'USD'),
-  '10000000-0000-0000-0000-000000000001'::uuid, 'Replay returns the original ID without updating the trip');
+  public.create_trip('10000000-0000-0000-0000-000000000001', repeat('🚆', 100), 'EUR'),
+  '10000000-0000-0000-0000-000000000001'::uuid, 'The exact original request still replays after an edit');
+select is(
+  (select name from public.trips where id = '10000000-0000-0000-0000-000000000001'),
+  'Edited later', 'Replay does not overwrite newer details');
+select throws_ok(
+  $$update public.trips set creation_request_hash = null where id = '10000000-0000-0000-0000-000000000001'$$,
+  '23514', null, 'Members cannot rewrite the immutable request hash');
+select is(
+  (select count(*)::integer from pg_catalog.pg_constraint
+   where conrelid = 'public.trips'::regclass and convalidated
+     and conname in ('trips_name_trimmed', 'trips_supported_currency')),
+  2, 'The migration validates both constraints on a clean database');
 select is(
   (select count(*)::integer from public.trip_members
    where trip_id = '10000000-0000-0000-0000-000000000001' and role = 'organizer' and status = 'active'),

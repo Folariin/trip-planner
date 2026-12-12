@@ -32,6 +32,9 @@ export async function createSupabaseTrip(
   if (error?.code === "PT412") {
     return { ok: false, error: { code: "profile_required", message: "Add your name before creating a trip." } };
   }
+  if (error?.code === "PT409") {
+    return { ok: false, error: { code: "conflict", message: "This request belongs to a different trip draft. Check My trips before starting again." } };
+  }
   if (error?.code === "23514" || error?.code === "22007" || error?.code === "22008") {
     return { ok: false, error: { code: "invalid", message: "Check the trip name, dates and currency." } };
   }

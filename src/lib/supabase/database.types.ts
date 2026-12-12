@@ -185,14 +185,14 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "created_at": string,"created_by": string,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"start_date": string | null,"updated_at": string
+                    "created_at": string,"created_by": string,"creation_request_hash": string | null,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"start_date": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"creation_request_hash"?: string | null,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"start_date"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"creation_request_hash"?: string | null,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"start_date"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     

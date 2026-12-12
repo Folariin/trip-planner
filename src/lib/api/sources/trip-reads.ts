@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readCurrentUser } from "../../auth/supabase";
-import { computeBalances } from "../../balances";
+import { assertValidExpense, computeBalances } from "../../balances";
 import type { Database } from "../../supabase/database.types";
 import { isTripId } from "../trip-input";
 import type { Item, Trip, TripExpense, TripSettlement, TripSummary } from "../types";
@@ -17,18 +17,54 @@ type ItemRow = Pick<Row<"items">, "id" | "trip_id" | "type" | "status" | "title"
 };
 
 const tripFields = "id,name,destination,start_date,end_date,currency";
-const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at,expense_shares(user_id,share_cents)";
+const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at";
 const settlementFields = "id,trip_id,from_user,to_user,amount_cents,confirmed_at";
+const PAGE_SIZE = 200;
 
 function requireRead<T>(result: { data: T; error: unknown }): T {
   if (result.error) throw new Error("Trip data could not be loaded");
   return result.data;
 }
 
-function requireRows<T>(result: { data: T[] | null; error: unknown }): T[] {
-  const rows = requireRead(result);
-  if (!rows) throw new Error("Trip data could not be loaded");
+/**
+ * PostgREST can cap a page below our requested size, including the first page.
+ * Use the exact total to finish, advance by the actual row count, and require a
+ * unique ordering from each caller. To-many relationships are paged independently.
+ */
+export async function readAll<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; count: number | null; error: unknown }>,
+  rowKey: (row: T) => string,
+): Promise<T[]> {
+  const rows: T[] = [];
+  const seen = new Set<string>();
+  let total: number | undefined;
+  do {
+    const result = await fetchPage(rows.length, rows.length + PAGE_SIZE - 1);
+    const page = requireRead(result);
+    if (page === null || result.count === null) throw new Error("Trip data could not be loaded");
+    total ??= result.count;
+    if (result.count !== total || rows.length + page.length > total || (!page.length && rows.length < total)) {
+      throw new Error("Trip data changed while loading. Please retry.");
+    }
+    for (const row of page) {
+      const key = rowKey(row);
+      if (seen.has(key)) throw new Error("Trip data changed while loading. Please retry.");
+      seen.add(key);
+      rows.push(row);
+    }
+  } while (rows.length < total);
   return rows;
+}
+
+function groupBy<T>(rows: T[], keyOf: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return groups;
 }
 
 function cents(value: number): number {
@@ -74,42 +110,101 @@ export function tripReads(client: SupabaseClient<Database>) {
   const who = () => currentUser ??= readCurrentUser(client);
   const canRead = async (id: string) => isTripId(id) && !!(await who());
 
+  const membersFor = (id: string) => readAll(
+    (from, to) => client.from("trip_members").select("user_id,role,status,joined_at", { count: "exact" })
+      .eq("trip_id", id).order("joined_at").order("user_id").range(from, to),
+    (member) => member.user_id,
+  );
+
+  async function expensesFor(id: string) {
+    const [expenses, shares] = await Promise.all([
+      readAll(
+        (from, to) => client.from("expenses").select(expenseFields, { count: "exact" })
+          .eq("trip_id", id).order("created_at").order("id").range(from, to),
+        (expense) => expense.id,
+      ),
+      readAll(
+        (from, to) => client.from("expense_shares")
+          .select("expense_id,user_id,share_cents,expenses!inner(trip_id)", { count: "exact" })
+          .eq("expenses.trip_id", id).order("expense_id").order("user_id").range(from, to),
+        (share) => share.expense_id + ":" + share.user_id,
+      ),
+    ]);
+    const byExpense = groupBy(shares, (share) => share.expense_id);
+    const mapped = expenses.map((expense) => {
+      const result = mapExpense({ ...expense, expense_shares: byExpense.get(expense.id) ?? [] });
+      byExpense.delete(expense.id);
+      // An expense may have changed between the two independently paginated reads.
+      try {
+        assertValidExpense(result);
+      } catch {
+        throw new Error("Trip costs changed while loading. Please retry.");
+      }
+      return result;
+    });
+    if (byExpense.size) throw new Error("Trip costs changed while loading. Please retry.");
+    return mapped;
+  }
+
+  async function settlementsFor(id: string) {
+    const settlements = await readAll(
+      (from, to) => client.from("settlements").select(settlementFields, { count: "exact" })
+        .eq("trip_id", id).order("created_at").order("id").range(from, to),
+      (settlement) => settlement.id,
+    );
+    return settlements.map(mapSettlement);
+  }
+
   return {
     getCurrentUser: who,
 
     async listMyTrips(): Promise<TripSummary[]> {
       const me = await who();
       if (!me) return [];
-      const rows = requireRows(await client.from("trip_members")
-        .select(`status,trips!inner(${tripFields},trip_members(user_id,status),expenses(${expenseFields}),settlements(${settlementFields}))`)
-        .eq("user_id", me.id)
-        .order("trip_id"));
-      return rows.map(({ status, trips: trip }) => {
+      // Each membership embeds exactly one trip. Collections are loaded separately.
+      const rows = await readAll(
+        (from, to) => client.from("trip_members").select(`status,trips!inner(${tripFields})`, { count: "exact" })
+          .eq("user_id", me.id).order("trip_id").range(from, to),
+        ({ trips }) => trips.id,
+      );
+      const summaries: TripSummary[] = [];
+      for (const { status, trips: trip } of rows) {
+        const [members, expenses, settlements] = await Promise.all([
+          membersFor(trip.id), expensesFor(trip.id), settlementsFor(trip.id),
+        ]);
         const balances = computeBalances(
-          trip.trip_members.map((member) => member.user_id),
-          trip.expenses.map(mapExpense),
-          trip.settlements.filter((row) => row.confirmed_at !== null).map(mapSettlement),
+          members.map((member) => member.user_id),
+          expenses,
+          settlements.filter((row) => row.confirmedAt !== null),
         );
-        return {
+        const mine = balances.find((balance) => balance.memberId === me.id);
+        if (!mine) throw new Error("Trip membership changed while loading. Please retry.");
+        summaries.push({
           ...tripDetails(trip),
-          memberCount: trip.trip_members.filter((member) => member.status === "active").length,
-          myNetCents: cents(balances.find((balance) => balance.memberId === me.id)?.netCents ?? 0),
+          memberCount: members.filter((member) => member.status === "active").length,
+          myNetCents: cents(mine.netCents),
           myStatus: status,
-        };
-      });
+        });
+      }
+      return summaries;
     },
 
     async getTrip(id: string): Promise<Trip | null> {
       if (!(await canRead(id))) return null;
-      const row = requireRead(await client.from("trips")
-        .select(`${tripFields},trip_members(user_id,role,status,joined_at)`)
-        .eq("id", id).maybeSingle());
+      const row = requireRead(await client.from("trips").select(tripFields).eq("id", id).maybeSingle());
       if (!row) return null;
-      const members = [...row.trip_members].sort((a, b) =>
-        a.joined_at.localeCompare(b.joined_at) || a.user_id.localeCompare(b.user_id));
-      const profiles = members.length === 0 ? [] : requireRows(await client.from("profiles")
-        .select("id,display_name").in("id", members.map((member) => member.user_id)));
-      const names = new Map(profiles.map((profile) => [profile.id, profile.display_name]));
+      const members = await membersFor(id);
+      const names = new Map<string, string>();
+      // Bound the IN filter as well as the number of records in a response.
+      for (let start = 0; start < members.length; start += 100) {
+        const ids = members.slice(start, start + 100).map((member) => member.user_id);
+        const profiles = await readAll(
+          (from, to) => client.from("profiles").select("id,display_name", { count: "exact" })
+            .in("id", ids).order("id").range(from, to),
+          (profile) => profile.id,
+        );
+        for (const profile of profiles) names.set(profile.id, profile.display_name);
+      }
       return {
         ...tripDetails(row),
         members: members.map((member) => ({
@@ -121,24 +216,29 @@ export function tripReads(client: SupabaseClient<Database>) {
 
     async listItems(id: string): Promise<Item[]> {
       if (!(await canRead(id))) return [];
-      const rows = requireRows(await client.from("items")
-        .select("id,trip_id,type,status,title,day,start_time,location,url,notes,estimated_cost_cents,created_by,item_participants(user_id)")
-        .eq("trip_id", id).order("day").order("start_time").order("id"));
-      return rows.map(mapItem);
+      const [items, participants] = await Promise.all([
+        readAll(
+          (from, to) => client.from("items")
+            .select("id,trip_id,type,status,title,day,start_time,location,url,notes,estimated_cost_cents,created_by", { count: "exact" })
+            .eq("trip_id", id).order("day").order("start_time").order("id").range(from, to),
+          (item) => item.id,
+        ),
+        readAll(
+          (from, to) => client.from("item_participants").select("item_id,user_id,items!inner(trip_id)", { count: "exact" })
+            .eq("items.trip_id", id).order("item_id").order("user_id").range(from, to),
+          (participant) => participant.item_id + ":" + participant.user_id,
+        ),
+      ]);
+      const byItem = groupBy(participants, (participant) => participant.item_id);
+      return items.map((item) => mapItem({ ...item, item_participants: byItem.get(item.id) ?? [] }));
     },
 
     async listExpenses(id: string): Promise<TripExpense[]> {
-      if (!(await canRead(id))) return [];
-      const rows = requireRows(await client.from("expenses").select(expenseFields)
-        .eq("trip_id", id).order("created_at").order("id"));
-      return rows.map(mapExpense);
+      return await canRead(id) ? expensesFor(id) : [];
     },
 
     async listSettlements(id: string): Promise<TripSettlement[]> {
-      if (!(await canRead(id))) return [];
-      const rows = requireRows(await client.from("settlements").select(settlementFields)
-        .eq("trip_id", id).order("created_at").order("id"));
-      return rows.map(mapSettlement);
+      return await canRead(id) ? settlementsFor(id) : [];
     },
   };
 }

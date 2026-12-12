@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "../../supabase/database.types";
-import { mapExpense, mapItem, mapSettlement } from "./trip-reads";
+import { mapExpense, mapItem, mapSettlement, readAll } from "./trip-reads";
 import { createSupabaseTrip } from "./trip-writes";
 
 const tripId = "00000000-0000-0000-0000-000000000001";
@@ -45,7 +45,7 @@ it("validates before auth or the insert", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it.each([[412, "PT412", "profile_required"], [400, "23514", "invalid"], [403, "42501", "forbidden"], [429, "rate", "rate_limited"]])(
+it.each([[409, "PT409", "conflict"], [412, "PT412", "profile_required"], [400, "23514", "invalid"], [403, "42501", "forbidden"], [429, "rate", "rate_limited"]])(
   "maps database or gateway response %s to a safe error",
   async (status, dbCode, code) => {
     const { client } = writeClient({ code: dbCode, message: "private DB detail" }, status);
@@ -61,4 +61,23 @@ it("treats an ambiguous reply as unknown and uses the same ID on a retry", async
   const recovered = writeClient(tripId, 200);
   await expect(createSupabaseTrip(recovered.client, auth(), input, tripId)).resolves.toEqual({ ok: true, data: { id: tripId } });
   expect(recovered.fetch.mock.calls).toEqual(failed.fetch.mock.calls);
+});
+
+it("continues even if the API serves less than the requested page size", async () => {
+  const all = ["a", "b", "c", "d", "e"];
+  const page = vi.fn(async (from: number) => ({ data: all.slice(from, from + 2), count: 5, error: null }));
+  await expect(readAll(page, (row) => row)).resolves.toEqual(all);
+  expect(page.mock.calls.map(([from]) => from)).toEqual([0, 2, 4]);
+});
+
+it.each([
+  { data: [], count: 3, error: null },
+  { data: ["c"], count: 4, error: null },
+  { data: ["b"], count: 3, error: null },
+  { data: null, count: null, error: { message: "private database detail" } },
+])("rejects a missing, shifting, overlapping, or failed page", async (later) => {
+  const page = vi.fn()
+    .mockResolvedValueOnce({ data: ["a", "b"], count: 3, error: null })
+    .mockResolvedValueOnce(later);
+  await expect(readAll<string>(page, (row) => row)).rejects.toThrow(/Trip data/);
 });

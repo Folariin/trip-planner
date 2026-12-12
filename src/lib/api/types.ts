@@ -147,6 +147,7 @@ export type ApiErrorCode =
   /** Too many attempts; try again later. */
   | "rate_limited"
   | "profile_required"
+  | "conflict"
   /** The server couldn't be reached, or failed. Nothing changed. */
   | "unavailable";
 

@@ -3,6 +3,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { createSupabaseTrip } from "@/lib/api/sources/trip-writes";
+import { decodeTripRequest, encodeTripRequest } from "@/lib/api/trip-request";
 import { supabaseIdentity } from "@/lib/auth/supabase";
 import type { Database } from "@/lib/supabase/database.types";
 import { anonymousVisitor, localStack, newUser, type TestClient } from "./local-stack";
@@ -67,12 +68,19 @@ describe("real trip creation and retrieval", () => {
     const otherTab = anonymousVisitor();
     successful(await otherTab.auth.setSession(await sessionOf(client)));
     const request = randomUUID();
-    const args = { p_trip_id: request, p_name: "Porto", p_currency: "EUR" };
+    const args = { p_trip_id: request, p_name: porto.name, p_currency: porto.currency,
+      p_destination: porto.destination, p_start_date: porto.startDate, p_end_date: porto.endDate };
     const replies = await Promise.all([client.rpc("create_trip", args), otherTab.rpc("create_trip", args)]);
     for (const reply of replies) expect(successful(reply)).toBe(request);
 
     const retry = await createSupabaseTrip(client, supabaseIdentity(client), porto, request);
     expect(retry).toEqual({ ok: true, data: { id: request } });
+    await expect(createSupabaseTrip(client, supabaseIdentity(client), { ...porto, destination: "Lisbon" }, request))
+      .resolves.toMatchObject({ ok: false, error: { code: "conflict" } });
+    successful(await client.from("trips").update({ name: "Edited afterwards" }).eq("id", request).select("id").single());
+    await expect(createSupabaseTrip(client, supabaseIdentity(client), porto, request))
+      .resolves.toEqual({ ok: true, data: { id: request } });
+    await expect(tripReads(client).getTrip(request)).resolves.toMatchObject({ name: "Edited afterwards" });
     expect(successful(await client.from("trip_members").select("trip_id, user_id, role").eq("trip_id", request)))
       .toEqual([{ trip_id: request, user_id: id, role: "organizer" }]);
     const outsider = await newUser("Outsider");
@@ -136,4 +144,98 @@ describe("real trip creation and retrieval", () => {
     await expect(reads.getTrip(id)).resolves.toMatchObject({ id });
     await expect(reads.listItems(id)).rejects.toThrow(/^Trip data could not be loaded$/);
   });
+});
+
+it("paginates every trip collection and calculates balances beyond a two-row API page", async () => {
+  const organizer = await newUser("Organizer");
+  const bea = await newUser("Bea");
+  const cal = await newUser("Cal");
+  const id = randomUUID();
+  for (const tripId of [id, randomUUID(), randomUUID()]) {
+    successful(await organizer.client.rpc("create_trip", { p_trip_id: tripId, p_name: "Porto", p_currency: "EUR" }));
+  }
+  const { invite_code } = successful(await organizer.client.from("trips").select("invite_code").eq("id", id).single());
+  for (const [member, name] of [[bea, "Bea"], [cal, "Cal"]] as const) {
+    successful(await member.client.rpc("join_trip", { p_invite_code: invite_code, p_display_name: name }));
+  }
+  const participants = [organizer.id, bea.id, cal.id];
+  const itemIds: string[] = [];
+  for (let index = 0; index < 3; index++) {
+    const item = successful(await organizer.client.from("items").insert({
+      trip_id: id, title: "Meal " + index,
+    }).select("id").single());
+    itemIds.push(item.id);
+    expect((await organizer.client.from("item_participants").insert(
+      participants.map((user_id) => ({ item_id: item.id, user_id })),
+    )).error).toBeNull();
+    successful(await organizer.client.rpc("create_expense", {
+      p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_item_id: item.id,
+      p_shares: participants.map((user_id) => ({ user_id, share_cents: 300 })),
+    }));
+    const settlement = successful(await bea.client.rpc("record_settlement", {
+      p_trip_id: id, p_to_user: organizer.id, p_amount_cents: 10,
+    }));
+    if (index !== 2) {
+      expect((await organizer.client.rpc("confirm_settlement", { p_settlement_id: settlement })).error).toBeNull();
+    }
+  }
+
+  // Impose the same smaller limit in normal CI, while still querying real local
+  // PostgREST and keeping its exact Content-Range totals and RLS decisions.
+  const { url, key } = localStack();
+  const client = createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (input, init) => {
+      const target = new URL(String(input));
+      if (init?.method === "GET" && target.pathname.startsWith("/rest/v1/")) {
+        target.searchParams.set("limit", String(Math.min(2, Number(target.searchParams.get("limit") ?? 2))));
+      }
+      return fetch(target, init);
+    } },
+  });
+  successful(await client.auth.setSession(await sessionOf(organizer.client)));
+  const reads = tripReads(client);
+  const summary = await reads.listMyTrips();
+  expect(summary).toHaveLength(3);
+  expect(summary.find((trip) => trip.id === id)).toMatchObject({ memberCount: 3, myNetCents: 1780 });
+  expect((await reads.getTrip(id))?.members.map((member) => member.displayName))
+    .toEqual(expect.arrayContaining(["Organizer", "Bea", "Cal"]));
+  const items = await reads.listItems(id);
+  expect(items.map((item) => item.id)).toEqual(expect.arrayContaining(itemIds));
+  for (const item of items) expect(item.participantIds).toEqual(expect.arrayContaining(participants));
+  const expenses = await reads.listExpenses(id);
+  expect(expenses).toHaveLength(3);
+  for (const expense of expenses) {
+    expect(expense.shares).toHaveLength(3);
+    expect(expense.shares.map((share) => share.shareCents)).toEqual([300, 300, 300]);
+  }
+  expect(await reads.listSettlements(id)).toHaveLength(3);
+});
+
+it("recovers a committed request after the response is lost and the draft is reloaded", async () => {
+  const { client, id: creator } = await newUser("Organizer");
+  const session = await sessionOf(client);
+  const { url, key } = localStack();
+  const request = { id: randomUUID(), draft: porto };
+  const stored = encodeTripRequest(request);
+  const disconnected = createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (String(input).endsWith("/rpc/create_trip") && response.ok) throw new Error("Response lost after commit");
+      return response;
+    } },
+  });
+  successful(await disconnected.auth.setSession(session));
+  await expect(createSupabaseTrip(disconnected, supabaseIdentity(disconnected), request.draft, request.id))
+    .rejects.toThrow(/outcome is unknown/);
+  const reopened = anonymousVisitor();
+  successful(await reopened.auth.setSession(session));
+  const restored = decodeTripRequest(stored);
+  if (!restored) throw new Error("The request was not restored");
+  await expect(createSupabaseTrip(reopened, supabaseIdentity(reopened), restored.draft, restored.id))
+    .resolves.toEqual({ ok: true, data: { id: request.id } });
+  await expect(tripReads(reopened).listMyTrips()).resolves.toMatchObject([{ id: request.id }]);
+  expect(successful(await reopened.from("trip_members").select("user_id, role").eq("trip_id", request.id)))
+    .toEqual([{ user_id: creator, role: "organizer" }]);
 });
