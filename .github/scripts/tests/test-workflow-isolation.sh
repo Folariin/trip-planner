@@ -8,9 +8,9 @@
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python3 - "$here/../../workflows" <<'PY'
-import re, sys, pathlib
+import json, re, sys, pathlib
 
-wf_dir = pathlib.Path(sys.argv[1])
+wf_dir = pathlib.Path(sys.argv[1]).resolve()
 PROD = re.compile(r"(secrets|vars)\.SUPABASE_(ACCESS_TOKEN|DB_PASSWORD|PROJECT_REF)\b")
 DEV = re.compile(r"(secrets|vars)\.SUPABASE_DEV_")
 passed = failed = 0
@@ -90,7 +90,6 @@ report("Check history, apply or dry run, and verify" in target and "bash .github
 report("ref: ${{ github.sha }}" in release and "steps.current.outputs.release == 'true'" in release
        and 'vercel@' in release and ' deploy --prod ' in release,
        "Vercel deploys the verified main commit after checking that it is still current")
-import json
 config = json.loads((wf_dir.parent.parent / "vercel.json").read_text())
 report(config["git"]["deploymentEnabled"] == {"main": False}, "Vercel direct main deploys are off and PR previews remain on")
 

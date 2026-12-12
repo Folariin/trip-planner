@@ -24,7 +24,7 @@ fi
 echo '| Project status | ACTIVE_HEALTHY |' | tee -a "$report"
 
 read_management "/config/auth" "Auth settings"
-if ! jq -e '.external_anonymous_users_enabled == true and .disable_signup != true' "$body" >/dev/null; then
+if ! jq -e '.external_anonymous_users_enabled == true and (.disable_signup == false or .disable_signup == null)' "$body" >/dev/null; then
   echo "::error title=Supabase health::Anonymous sign-ins and new sign-ups must be enabled."
   exit 1
 fi

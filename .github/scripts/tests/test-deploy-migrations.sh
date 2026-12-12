@@ -27,7 +27,7 @@ case "$*" in
   'db push --remote --yes')
     echo "$TARGET_ENV apply" >> "$TMP_STATE/events"
     [[ "${FAIL_APPLY:-}" != "$TARGET_ENV" ]] || exit 12
-    touch "$TMP_STATE/$TARGET_ENV.applied"
+    if [[ "${REMAIN_PENDING:-}" != "$TARGET_ENV" ]]; then touch "$TMP_STATE/$TARGET_ENV.applied"; fi
     ;;
   'db push --remote --dry-run') echo "$TARGET_ENV dry-run" >> "$TMP_STATE/events" ;;
   *) echo 'Unexpected Supabase command' >&2; exit 13 ;;
@@ -91,6 +91,10 @@ expect_events $'development history\ndevelopment apply\ndevelopment history\ndev
 reset_fixtures
 if FAIL_APPLY=development pipeline; then echo 'Expected development apply failure'; exit 1; fi
 expect_events $'development history\ndevelopment apply'
+
+reset_fixtures
+if REMAIN_PENDING=development pipeline; then echo 'Expected pending history to stop deployment'; exit 1; fi
+expect_events $'development history\ndevelopment apply\ndevelopment history'
 
 reset_fixtures
 if FAIL_VERIFY=development pipeline; then echo 'Expected development verification failure'; exit 1; fi
