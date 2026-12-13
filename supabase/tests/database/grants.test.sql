@@ -59,6 +59,7 @@ create temporary view actual_column_privs as
 
 create temporary table expected_column_privs (role text, tbl text, col text, priv text);
 insert into expected_column_privs values
+  ('anon', 'activity', 'id', 'SELECT'), -- lets WAL authorization reach the deny policy
   ('authenticated', 'profiles', 'id',           'INSERT'),  -- migration 20261212020000
   ('authenticated', 'profiles', 'display_name', 'INSERT'),
   ('authenticated', 'profiles', 'display_name', 'UPDATE');

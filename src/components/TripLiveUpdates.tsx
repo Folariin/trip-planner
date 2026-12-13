@@ -25,28 +25,39 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     let identityChanged = false;
     let channel: RealtimeChannel | undefined;
     let authTimer: ReturnType<typeof setTimeout> | undefined;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let removing = false;
+    let retryAfter = 0;
     let verifiedIdentity = false;
-    const visible = () => document.visibilityState === "visible";
+    let subscribed = false;
+    const visible = () => document.visibilityState === "visible" && navigator.onLine;
     const refresh = createLiveRefresh(() => router.refresh(), visible);
     const reconcile = () => refresh.request();
 
     function stopChannel() {
       const previous = channel;
       channel = undefined;
-      if (previous) void client.removeChannel(previous);
+      subscribed = false;
+      if (!previous) return;
+      removing = true;
+      // A failed leave still needs local channel teardown.
+      void client.removeChannel(previous).catch(() => undefined).then((status) => {
+        if (status !== "ok") previous.teardown();
+        removing = false;
+      });
     }
     function invalidateIdentity() {
       identityChanged = true;
       refresh.dispose();
-      if (retryTimer !== undefined) clearTimeout(retryTimer);
       // Defer Supabase operations until outside its auth callback.
       authTimer = setTimeout(stopChannel, 0);
       setConnection("identity-changed");
     }
     function connect() {
-      if (!active || identityChanged || !verifiedIdentity || channel) return;
-      const next = client.channel("trip-activity:" + tripId + ":" + crypto.randomUUID());
+      if (!active || identityChanged || !verifiedIdentity || channel || removing || Date.now() < retryAfter || !navigator.onLine) return;
+      // A Phoenix join can succeed before the WAL subscription is installed.
+      const next = client.channel("trip-activity:" + tripId + ":" + crypto.randomUUID(), {
+        config: { postgres_changes_options: { wait: true } },
+      });
       channel = next;
       next.on("postgres_changes", {
         event: "INSERT", schema: "public", table: "activity", filter: "trip_id=eq." + tripId,
@@ -55,19 +66,19 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       }).subscribe((status) => {
         if (!active || identityChanged || channel !== next) return;
         if (status === "SUBSCRIBED") {
-          setConnection("live");
+          subscribed = true;
+          setConnection(navigator.onLine ? "live" : "reconnecting");
           // Covers changes between the server render and subscription, or while disconnected.
           reconcile();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          subscribed = false;
           setConnection("reconnecting");
           reconcile();
           if (status === "CLOSED") {
-            channel = undefined;
-            // A closed channel may not rejoin itself. Use a fresh channel after cleanup.
-            retryTimer = setTimeout(() => {
-              retryTimer = undefined;
-              void client.removeChannel(next).finally(connect);
-            }, 1_000);
+            // SDK rejoin covers errors. A terminal close can start a new
+            // channel on a later recovery check, at most once per 30 seconds.
+            retryAfter = Date.now() + 30_000;
+            stopChannel();
           }
         }
       });
@@ -91,7 +102,10 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     const recover = () => {
       if (!active || identityChanged) return;
       reconcile();
-      if (retryTimer === undefined) connect();
+      if (visible()) {
+        if (subscribed) setConnection("live");
+        connect();
+      }
       // Supabase handles reconnect/rejoin of errored channels itself.
     };
     const offline = () => {
@@ -106,7 +120,6 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       active = false;
       subscription.unsubscribe();
       if (authTimer !== undefined) clearTimeout(authTimer);
-      if (retryTimer !== undefined) clearTimeout(retryTimer);
       refresh.dispose();
       clearInterval(interval);
       window.removeEventListener("focus", recover);
