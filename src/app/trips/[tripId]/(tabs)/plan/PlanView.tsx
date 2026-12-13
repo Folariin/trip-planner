@@ -15,8 +15,8 @@ import { safeItemUrl } from "@/lib/api/item-input";
 import { ItemDialog } from "./ItemDialog";
 import { PendingItemChange } from "./PendingItemChange";
 import { onSuccess } from "@/lib/api/effects";
-import { shareOf, splitEvenly } from "@/lib/balances";
-import { isEveryone, participantsFor } from "@/lib/budget";
+import { shareOf } from "@/lib/balances";
+import { estimateShares, isEveryone, participantsFor } from "@/lib/budget";
 import { dayParts, formatDay, formatMoney, formatTime } from "@/lib/format";
 
 const UNSCHEDULED = "unscheduled";
@@ -38,6 +38,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   initialDay: string | null;
 }) {
   const { run, busy } = useMutation();
+  const [participationRecovery, setParticipationRecovery] = useState<string | null>(null);
   const [selectedDay, setSelected] = useState<string | null>(initialDay);
   const calendar = useMemo(() => itineraryCalendar(trip.startDate, trip.endDate, items.map((item) => item.day), selectedDay),
     [trip.startDate, trip.endDate, items, selectedDay]);
@@ -132,11 +133,25 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   const countFor = (day: string) => items.filter((i) => (day === UNSCHEDULED ? !i.day : i.day === day)).length;
 
   function changeParticipation(item: Item, memberId: string | null, takingPart: boolean) {
-    void run(() => setParticipation(item.id, memberId, takingPart), () => onSuccess.setParticipation(takingPart, memberId === meId));
+    if (participationRecovery) return;
+    void run(async () => {
+      try {
+        const result = await setParticipation(item.id, memberId, takingPart, meId);
+        if (!result.ok && result.error.code === "conflict") setParticipationRecovery(result.error.message);
+        return result;
+      } catch (error) {
+        setParticipationRecovery("The attendance change may have gone through. Reload Plan to check the current roster before changing attendance again.");
+        throw error;
+      }
+    }, () => onSuccess.setParticipation(takingPart, memberId === meId));
   }
 
   return (
     <>
+      {participationRecovery && <section aria-label="Check participation" className="rounded-xl border border-line p-3 text-sm">
+        <p role="status">{participationRecovery}</p>
+        <button type="button" className="min-h-10 font-semibold text-brand" onClick={() => window.location.reload()}>Reload Plan</button>
+      </section>}
       {(calendar.previous || calendar.next) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
         <button type="button" disabled={!calendar.previous} onClick={() => setSelected(calendar.previous)}
           className="min-h-10 text-brand disabled:text-muted">Previous days</button>
@@ -197,8 +212,8 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
             const myShares = linked.map((e) => shareOf(e, meId)).filter((v): v is number => v !== null);
             const myShare = myShares.length ? myShares.reduce((sum, v) => sum + v, 0) : null;
             // Integer-cent share of the estimate, from the same splitting engine as real costs.
-            const myEstimate =
-              item.estimatedCents && amIn ? splitEvenly(item.estimatedCents, people).find((s) => s.memberId === meId)!.shareCents : null;
+            const myEstimate = linked.length ? null :
+              estimateShares(item.estimatedCents, people).find((s) => s.memberId === meId)?.shareCents ?? null;
             const style = ITEM_TYPE_STYLE[item.type];
             const link = safeItemUrl(item.url);
 
@@ -233,12 +248,11 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                   <p className="text-xs text-muted">Added by {names.get(item.createdBy) ?? "Former trip member"}</p>
                   <div className="flex items-center justify-between gap-2 border-t border-line-soft pt-2">
                     <div className="flex items-center gap-2 text-sm text-muted">
-                      {everyone ? (
-                        <span>Everyone</span>
-                      ) : (
-                        people.length ? <AvatarStack people={people.map((id) => ({ id, name: names.get(id) ?? "?" }))} max={4} />
-                        : <span>Nobody participating</span>
-                      )}
+                      <div className="flex flex-col gap-1">
+                        <span className="font-semibold">{everyone ? "Everyone" : people.length ? "Selected participants" : "Nobody participating"}</span>
+                        {!everyone && people.length > 0 && <AvatarStack people={people.map((id) => ({ id, name: names.get(id) ?? "?" }))} max={4} />}
+                        <span className="text-xs">{everyone ? "New members are included automatically." : "New members are not included automatically."}</span>
+                      </div>
                     </div>
                     <CostLabel
                       linked={linked.length > 0}
@@ -261,7 +275,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                       <button
                         type="button"
                         onClick={() => changeParticipation(item, meId, !amIn)}
-                        disabled={busy}
+                        disabled={busy || !!participationRecovery}
                         className={`h-10 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-60 ${amIn ? "bg-brand-soft text-brand-ink" : "bg-ink text-white"}`}
                       >
                         {amIn ? "I’m out" : "I’m in"}
@@ -281,11 +295,11 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                       <summary className="cursor-pointer py-2 font-semibold">Manage participants</summary>
                       <div className="flex flex-col gap-1 pb-3">
                         {active.map((member) => <label key={member.id} className="flex min-h-9 items-center gap-2">
-                          <input type="checkbox" checked={people.includes(member.id)} disabled={busy}
+                          <input type="checkbox" checked={people.includes(member.id)} disabled={busy || !!participationRecovery}
                             onChange={(event) => changeParticipation(item, member.id, event.target.checked)} />
                           {member.displayName}
                         </label>)}
-                        {!everyone && <button type="button" disabled={busy} onClick={() => changeParticipation(item, null, true)}
+                        {!everyone && <button type="button" disabled={busy || !!participationRecovery} onClick={() => changeParticipation(item, null, true)}
                           className="min-h-10 self-start font-semibold text-brand disabled:opacity-60">Set to Everyone</button>}
                       </div>
                     </details>

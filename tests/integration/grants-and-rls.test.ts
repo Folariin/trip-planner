@@ -119,7 +119,7 @@ describe("signed-in users", () => {
 
     const seen = await bea.client.from("items").select("id").eq("trip_id", tripId);
     expect(seen.data).toEqual([{ id: itemId }]);
-    const added = await alex.client.rpc("set_item_participation", { p_item_id: itemId, p_user_id: alex.id, p_taking_part: false });
+    const added = await alex.client.rpc("set_item_participation", { p_item_id: itemId, p_user_id: alex.id, p_expected_user: alex.id, p_taking_part: false });
     expect(added.error).toBeNull();
     const participants = await alex.client.from("item_participants").select("user_id").eq("item_id", itemId);
     expect(participants.data).toEqual([{ user_id: bea.id }]);

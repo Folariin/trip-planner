@@ -305,7 +305,7 @@ isOneToOne: false
 { Args: { "p_trip_id": string }; Returns: string
                            },
 "set_item_participation":
-{ Args: { "p_item_id": string,"p_taking_part": boolean,"p_user_id"?: string }; Returns: boolean
+{ Args: { "p_expected_user": string,"p_item_id": string,"p_taking_part": boolean,"p_user_id"?: string }; Returns: boolean
                            },
 "set_member_role":
 { Args: { "p_role": Database["public"]['Enums']["member_role"],"p_trip_id": string,"p_user_id": string }; Returns: undefined

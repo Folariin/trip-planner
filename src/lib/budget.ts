@@ -25,6 +25,11 @@ export interface BudgetItem extends Participation {
   estimatedCents: number | null;
 }
 
+/** Shared by Plan and group forecasts so remainder cents go to the same people. */
+export function estimateShares(estimatedCents: number | null, people: MemberId[]) {
+  return estimatedCents === null || people.length === 0 ? [] : splitEvenly(estimatedCents, people);
+}
+
 export interface BudgetExpense extends Expense {
   itemId: string | null;
 }
@@ -83,7 +88,7 @@ export function computeBudget(
     }
     estimatedTotalCents += item.estimatedCents;
     const people = participantsFor(item, active);
-    if (people.length) splitEvenly(item.estimatedCents, people).forEach(addShare);
+    if (people.length) estimateShares(item.estimatedCents, people).forEach(addShare);
     else unallocatedEstimateCents += item.estimatedCents;
   }
 

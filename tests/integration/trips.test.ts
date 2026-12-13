@@ -168,7 +168,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
     })) };
     itemIds.push(item.id);
     for (const p_taking_part of [false, true]) {
-      successful(await organizer.client.rpc("set_item_participation", { p_item_id: item.id, p_user_id: organizer.id, p_taking_part }));
+      successful(await organizer.client.rpc("set_item_participation", { p_item_id: item.id, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part }));
     }
     successful(await organizer.client.rpc("create_expense", {
       p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_item_id: item.id,

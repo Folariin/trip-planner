@@ -117,7 +117,7 @@ describe("writes", () => {
         await api.saveMyName("Kim"),
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
         await api.joinTrip("lisbon-demo", "Kim"),
-        await api.setParticipation("walk", "kim", true),
+        await api.setParticipation("walk", "kim", true, "kim"),
       ]) {
         expect(result).toMatchObject({ ok: false, error: { code: "not_implemented" } });
       }

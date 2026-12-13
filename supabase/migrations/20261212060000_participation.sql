@@ -27,6 +27,7 @@ grant select on public.itinerary_items to authenticated;
 create function public.set_item_participation(
   p_item_id uuid,
   p_taking_part boolean,
+  p_expected_user uuid,
   p_user_id uuid default null
 )
 returns boolean
@@ -42,12 +43,21 @@ declare
   v_active uuid[];
   v_can_manage boolean;
 begin
+  if v_actor is not null and v_actor is distinct from p_expected_user then
+    raise exception 'The signed-in profile changed' using errcode = 'PT409';
+  end if;
+
   select trip_id into v_trip_id from public.items where id = p_item_id;
   if v_actor is null or not coalesce(private.is_active_member(v_trip_id, v_actor), false) then
     raise exception 'Active trip membership is required' using errcode = '42501';
   end if;
-  -- Lock membership before the item, as itinerary writes do. This orders
-  -- snapshots with leave_trip and prevents recreating a departed member's row.
+  -- Join takes a shared trip lock before touching membership. Take a lock
+  -- incompatible with that one, but compatible with the FK key-share lock
+  -- used by leave_trip's activity insert. Then lock active rows and the item.
+  perform 1 from public.trips where id = v_trip_id for no key update;
+  if not found then
+    raise exception 'Item is no longer available' using errcode = 'PT404';
+  end if;
   select array_agg(member) into v_members from (
     select m as member from public.trip_members m
     where m.trip_id = v_trip_id and m.status = 'active'
@@ -99,5 +109,5 @@ begin
 end;
 $$;
 
-revoke all on function public.set_item_participation(uuid, boolean, uuid) from public, anon, authenticated;
-grant execute on function public.set_item_participation(uuid, boolean, uuid) to authenticated;
+revoke all on function public.set_item_participation(uuid, boolean, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.set_item_participation(uuid, boolean, uuid, uuid) to authenticated;

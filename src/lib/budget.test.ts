@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { splitEvenly } from "./balances";
-import { computeBudget, type BudgetExpense, type BudgetItem } from "./budget";
+import { computeBudget, estimateShares, participantsFor, type BudgetExpense, type BudgetItem } from "./budget";
 
 const crew = ["alex", "sam", "jo", "kim"];
 
@@ -112,4 +112,15 @@ it("keeps Nobody distinct from Everyone and preserves remainder cents and past o
   expect(budget).toMatchObject({ estimatedTotalCents: 314, spentCents: 7, unallocatedEstimateCents: 201,
     myEstimateCents: 51, proposedCents: 55 });
   expect(Object.fromEntries(budget.estimateByMember)).toEqual({ former: 7, alex: 53, kim: 51, sam: 1, jo: 1 });
+  const allocated = [...budget.estimateByMember.values()].reduce((sum, cents) => sum + cents, 0);
+  expect(allocated + budget.unallocatedEstimateCents).toBe(budget.estimatedTotalCents);
+  const planShares = [items[1], items[3]].flatMap((item) =>
+    estimateShares(item.estimatedCents, participantsFor(item, new Set(crew))),
+  );
+  for (const member of crew) {
+    const cents = planShares.filter((share) => share.memberId === member).reduce((sum, share) => sum + share.shareCents, 0);
+    expect(budget.estimateByMember.get(member)).toBe(cents);
+  }
+  const former = computeBudget("former", crew, items, [paid("expense", "paid", 7, ["former"])]);
+  expect(former).toMatchObject({ myEstimateCents: 7, mySpentShareCents: 7 });
 });

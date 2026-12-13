@@ -49,7 +49,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
     p_trip_id: tripId, p_title: "Train", p_amount_cents: 3000, p_paid_by: organizer.id,
     p_item_id: itemId, p_shares: [{ user_id: organizer.id, share_cents: 1500 }, { user_id: member.id, share_cents: 1500 }],
   }));
-  expect((await organizer.client.rpc("set_item_participation", { p_item_id: itemId, p_user_id: organizer.id, p_taking_part: false })).error).toBeNull();
+  expect((await organizer.client.rpc("set_item_participation", { p_item_id: itemId, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part: false })).error).toBeNull();
   const remove = { tripId, actorId: member.id, requestId: randomUUID(), itemId, revision: 2, item: null } satisfies ItemMutation;
   await expect(writeSupabaseItem(member.client, { ...remove, actorId: organizer.id })).resolves.toMatchObject({ ok: false, error: { code: "forbidden" } });
   for (let retry = 0; retry < 2; retry++) {
