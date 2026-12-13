@@ -39,19 +39,19 @@ select is((select everyone_participates from public.itinerary_items),true,'The s
 select is((select updated_at from public.items), '2000-01-01T00:00:00Z'::timestamptz, 'Participation does not change the content timestamp');
 select is((select count(*) from public.activity where action = 'item.updated'), 0::bigint, 'Participation is not an itinerary edit');
 select is((select count(*) from public.activity where action = 'item.participation_changed'), 3::bigint, 'Each meaningful roster change logs once');
-select lives_ok($select public.set_item_participation('20000000-0000-0000-0000-000000000001',true,auth.uid())$,
+select lives_ok($$select public.set_item_participation('20000000-0000-0000-0000-000000000001',true,auth.uid())$$,
  'Repeating Everyone is a no-op');
 select is((select count(*) from public.activity where action = 'item.participation_changed'), 3::bigint, 'No-op does not log activity');
-select throws_ok($select public.set_item_participation('20000000-0000-0000-0000-000000000001',false,auth.uid())$,
+select throws_ok($$select public.set_item_participation('20000000-0000-0000-0000-000000000001',false,auth.uid())$$,
  '22023',null,'Invalid organizer request is rejected');
-select lives_ok($select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',
+select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',
  '30000000-0000-0000-0000-000000000001',auth.uid(),'20000000-0000-0000-0000-000000000001',1,
- '{"title":"Long walk","type":"activity","status":"planned"}'::jsonb)$,'Normal itinerary edit succeeds');
+ '{"title":"Long walk","type":"activity","status":"planned"}'::jsonb)$$,'Normal itinerary edit succeeds');
 select is((select count(*) from public.activity where action = 'item.updated'), 1::bigint, 'Normal edit still logs item.updated');
 select ok((select updated_at > '2000-01-01T00:00:00Z'::timestamptz from public.items), 'Normal edit updates content timestamp');
-select lives_ok($select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',
- '30000000-0000-0000-0000-000000000002',auth.uid(),'20000000-0000-0000-0000-000000000001',2,null)$,'Normal deletion succeeds');
-select throws_ok($select public.set_item_participation('20000000-0000-0000-0000-000000000001',true,auth.uid(),auth.uid())$,
+select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',
+ '30000000-0000-0000-0000-000000000002',auth.uid(),'20000000-0000-0000-0000-000000000001',2,null)$$,'Normal deletion succeeds');
+select throws_ok($$select public.set_item_participation('20000000-0000-0000-0000-000000000001',true,auth.uid(),auth.uid())$$,
  'PT404',null,'Deleted item reports not found');
 select * from finish();
 rollback;
