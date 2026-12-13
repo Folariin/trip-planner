@@ -358,10 +358,10 @@ function CostLabel({
     return myShare !== null ? (
       <span className="text-right">
         <span className="block text-sm font-bold">{formatMoney(myShare, currency)}</span>
-        <span className="block text-[11px] text-muted">{myShare === 0 ? "you’re in, $0 share" : "your share, paid"}</span>
+        <span className="block text-[11px] text-muted">your recorded share</span>
       </span>
     ) : (
-      <span className="text-sm text-muted">Paid · not in it</span>
+      <span className="text-sm text-muted">Recorded cost · no share</span>
     );
   }
   if (estimatedCents === 0) return <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">Free</span>;
