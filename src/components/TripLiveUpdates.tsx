@@ -25,6 +25,8 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     let identityChanged = false;
     let channel: RealtimeChannel | undefined;
     let authTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let verifiedIdentity = false;
     const visible = () => document.visibilityState === "visible";
     const refresh = createLiveRefresh(() => router.refresh(), visible);
     const reconcile = () => refresh.request();
@@ -37,11 +39,13 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     function invalidateIdentity() {
       identityChanged = true;
       refresh.dispose();
-      stopChannel();
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
+      // Defer Supabase operations until outside its auth callback.
+      authTimer = setTimeout(stopChannel, 0);
       setConnection("identity-changed");
     }
     function connect() {
-      if (!active || identityChanged || channel) return;
+      if (!active || identityChanged || !verifiedIdentity || channel) return;
       const next = client.channel("trip-activity:" + tripId + ":" + crypto.randomUUID());
       channel = next;
       next.on("postgres_changes", {
@@ -57,6 +61,14 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           setConnection("reconnecting");
           reconcile();
+          if (status === "CLOSED") {
+            channel = undefined;
+            // A closed channel may not rejoin itself. Use a fresh channel after cleanup.
+            retryTimer = setTimeout(() => {
+              retryTimer = undefined;
+              void client.removeChannel(next).finally(connect);
+            }, 1_000);
+          }
         }
       });
     }
@@ -69,6 +81,7 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
         invalidateIdentity();
         return;
       }
+      verifiedIdentity = true;
       authTimer = setTimeout(() => {
         authTimer = undefined;
         connect();
@@ -78,6 +91,7 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     const recover = () => {
       if (!active || identityChanged) return;
       reconcile();
+      if (retryTimer === undefined) connect();
       // Supabase handles reconnect/rejoin of errored channels itself.
     };
     const offline = () => {
@@ -92,6 +106,7 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       active = false;
       subscription.unsubscribe();
       if (authTimer !== undefined) clearTimeout(authTimer);
+      if (retryTimer !== undefined) clearTimeout(retryTimer);
       refresh.dispose();
       clearInterval(interval);
       window.removeEventListener("focus", recover);
