@@ -28,28 +28,25 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     let removing = false;
     let retryAfter = 0;
     let verifiedIdentity = false;
-    let subscribed = false;
     const visible = () => document.visibilityState === "visible" && navigator.onLine;
     const refresh = createLiveRefresh(() => router.refresh(), visible);
     const reconcile = () => refresh.request();
 
-    function stopChannel() {
+    async function stopChannel() {
       const previous = channel;
       channel = undefined;
-      subscribed = false;
       if (!previous) return;
       removing = true;
       // A failed leave still needs local channel teardown.
-      void client.removeChannel(previous).catch(() => undefined).then((status) => {
-        if (status !== "ok") previous.teardown();
-        removing = false;
-      });
+      const status = await client.removeChannel(previous).catch(() => undefined);
+      if (status !== "ok") previous.teardown();
+      removing = false;
     }
     function invalidateIdentity() {
       identityChanged = true;
       refresh.dispose();
       // Defer Supabase operations until outside its auth callback.
-      authTimer = setTimeout(stopChannel, 0);
+      authTimer = setTimeout(() => void stopChannel(), 0);
       setConnection("identity-changed");
     }
     function connect() {
@@ -66,19 +63,17 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       }).subscribe((status) => {
         if (!active || identityChanged || channel !== next) return;
         if (status === "SUBSCRIBED") {
-          subscribed = true;
           setConnection(navigator.onLine ? "live" : "reconnecting");
           // Covers changes between the server render and subscription, or while disconnected.
           reconcile();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          subscribed = false;
           setConnection("reconnecting");
           reconcile();
           if (status === "CLOSED") {
             // SDK rejoin covers errors. A terminal close can start a new
             // channel on a later recovery check, at most once per 30 seconds.
             retryAfter = Date.now() + 30_000;
-            stopChannel();
+            void stopChannel();
           }
         }
       });
@@ -102,14 +97,15 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     const recover = () => {
       if (!active || identityChanged) return;
       reconcile();
-      if (visible()) {
-        if (subscribed) setConnection("live");
-        connect();
-      }
+      if (visible()) connect();
       // Supabase handles reconnect/rejoin of errored channels itself.
     };
     const offline = () => {
-      if (active && !identityChanged) setConnection("reconnecting");
+      if (!active || identityChanged) return;
+      setConnection("reconnecting");
+      // Invalidate the old channel even if the SDK has not noticed transport loss.
+      // If online returns during cleanup, connect as soon as cleanup finishes.
+      void stopChannel().then(connect);
     };
     window.addEventListener("focus", recover);
     window.addEventListener("online", recover);
@@ -126,7 +122,7 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       window.removeEventListener("online", recover);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", recover);
-      stopChannel();
+      void stopChannel();
     };
   }, [enabled, expectedUser, tripId, router]);
 
