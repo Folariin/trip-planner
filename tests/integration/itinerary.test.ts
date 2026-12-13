@@ -49,7 +49,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
     p_trip_id: tripId, p_title: "Train", p_amount_cents: 3000, p_paid_by: organizer.id,
     p_item_id: itemId, p_shares: [{ user_id: organizer.id, share_cents: 1500 }, { user_id: member.id, share_cents: 1500 }],
   }));
-  expect((await member.client.from("item_participants").insert({ item_id: itemId, user_id: member.id })).error).toBeNull();
+  expect((await organizer.client.rpc("set_item_participation", { p_item_id: itemId, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part: false })).error).toBeNull();
   const remove = { tripId, actorId: member.id, requestId: randomUUID(), itemId, revision: 2, item: null } satisfies ItemMutation;
   await expect(writeSupabaseItem(member.client, { ...remove, actorId: organizer.id })).resolves.toMatchObject({ ok: false, error: { code: "forbidden" } });
   for (let retry = 0; retry < 2; retry++) {
@@ -60,7 +60,9 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
   expect(requireData(await member.client.from("item_participants").select("item_id").eq("item_id", itemId))).toEqual([]);
   expect((await reads.listExpenses(tripId))[0]).toMatchObject({ id: expenseId, itemId: null, amountCents: 3000 });
   for (const action of ["item.created", "item.updated", "item.status_changed", "item.deleted"]) {
-    expect(requireData(await organizer.client.from("activity").select("action").eq("trip_id", tripId).eq("action", action))).toHaveLength(1);
+    const query = organizer.client.from("activity").select("action").eq("trip_id", tripId).eq("action", action);
+    // The organizer also changed attendance, which can log an item update when the mode changes.
+    expect(requireData(await (action === "item.updated" ? query.eq("actor_id", member.id) : query))).toHaveLength(1);
   }
 
   const next = { ...create, requestId: randomUUID() };

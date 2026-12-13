@@ -86,8 +86,9 @@ export interface Item {
   notes: string | null;
   /** Expected total cost. 0 = free; null = nobody has estimated it yet. */
   estimatedCents: number | null;
-  /** Empty means everyone in the trip. */
+  /** Selected members. The Everyone mode covers all active members. */
   participantIds: MemberId[];
+  everyoneParticipates?: boolean;
   createdBy: MemberId;
   /** Current write revision. Demo items are read-only. */
   revision?: number;

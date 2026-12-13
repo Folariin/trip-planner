@@ -15,7 +15,8 @@ import { safeItemUrl } from "@/lib/api/item-input";
 import { ItemDialog } from "./ItemDialog";
 import { PendingItemChange } from "./PendingItemChange";
 import { onSuccess } from "@/lib/api/effects";
-import { shareOf, splitEvenly } from "@/lib/balances";
+import { shareOf } from "@/lib/balances";
+import { estimateShares, isEveryone, participantsFor } from "@/lib/budget";
 import { dayParts, formatDay, formatMoney, formatTime } from "@/lib/format";
 
 const UNSCHEDULED = "unscheduled";
@@ -26,7 +27,7 @@ const subscribe = (callback: () => void) => {
 };
 const emptyPending = () => "";
 
-export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost, canManage }: {
+export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost, canManage, initialDay }: {
   trip: Trip;
   items: Item[];
   expenses: TripExpense[];
@@ -34,9 +35,11 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   canParticipate: boolean;
   canAddCost: boolean;
   canManage: boolean;
+  initialDay: string | null;
 }) {
   const { run, busy } = useMutation();
-  const [selectedDay, setSelected] = useState<string | null>(null);
+  const [participationRecovery, setParticipationRecovery] = useState<string | null>(null);
+  const [selectedDay, setSelected] = useState<string | null>(initialDay);
   const calendar = useMemo(() => itineraryCalendar(trip.startDate, trip.endDate, items.map((item) => item.day), selectedDay),
     [trip.startDate, trip.endDate, items, selectedDay]);
   const { days } = calendar;
@@ -108,6 +111,8 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   const [hideIdeas, setHideIdeas] = useState(false);
 
   const active = trip.members.filter((m) => m.status === "active");
+  const activeIds = new Set(active.map((member) => member.id));
+  const organizer = active.some((member) => member.id === meId && member.role === "organizer");
   const names = new Map(trip.members.map((m) => [m.id, m.displayName]));
   const expensesByItem = useMemo(() => {
     const map = new Map<string, TripExpense[]>();
@@ -116,8 +121,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   }, [expenses]);
 
   const appliesToMe = (item: Item) =>
-    item.participantIds.length === 0 ||
-    item.participantIds.includes(meId) ||
+    participantsFor(item, activeIds).includes(meId) ||
     (expensesByItem.get(item.id) ?? []).some((e) => e.shares.some((s) => s.memberId === meId));
 
   const visible = items
@@ -128,12 +132,26 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
 
   const countFor = (day: string) => items.filter((i) => (day === UNSCHEDULED ? !i.day : i.day === day)).length;
 
-  function toggleIn(item: Item, takingPart: boolean) {
-    void run(() => setParticipation(item.id, meId, takingPart), () => onSuccess.setParticipation(takingPart));
+  function changeParticipation(item: Item, memberId: string | null, takingPart: boolean) {
+    if (participationRecovery) return;
+    void run(async () => {
+      try {
+        const result = await setParticipation(item.id, memberId, takingPart, meId);
+        if (!result.ok && result.error.code === "conflict") setParticipationRecovery(result.error.message);
+        return result;
+      } catch (error) {
+        setParticipationRecovery("The attendance change may have gone through. Reload Plan to check the current roster before changing attendance again.");
+        throw error;
+      }
+    }, () => onSuccess.setParticipation(takingPart, memberId === meId));
   }
 
   return (
     <>
+      {participationRecovery && <section aria-label="Check participation" className="rounded-xl border border-line p-3 text-sm">
+        <p role="status">{participationRecovery}</p>
+        <button type="button" className="min-h-10 font-semibold text-brand" onClick={() => window.location.reload()}>Reload Plan</button>
+      </section>}
       {(calendar.previous || calendar.next) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
         <button type="button" disabled={!calendar.previous} onClick={() => setSelected(calendar.previous)}
           className="min-h-10 text-brand disabled:text-muted">Previous days</button>
@@ -187,14 +205,15 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
         <ol className="flex flex-col">
           {visible.map((item, i) => {
             const linked = expensesByItem.get(item.id) ?? [];
-            const people = item.participantIds.length ? item.participantIds : active.map((m) => m.id);
+            const everyone = isEveryone(item);
+            const people = participantsFor(item, activeIds);
             const amIn = people.includes(meId);
             // null = not in any of this item's costs; 0 = in them with a $0 share
             const myShares = linked.map((e) => shareOf(e, meId)).filter((v): v is number => v !== null);
             const myShare = myShares.length ? myShares.reduce((sum, v) => sum + v, 0) : null;
             // Integer-cent share of the estimate, from the same splitting engine as real costs.
-            const myEstimate =
-              item.estimatedCents && amIn ? splitEvenly(item.estimatedCents, people).find((s) => s.memberId === meId)!.shareCents : null;
+            const myEstimate = linked.length ? null :
+              estimateShares(item.estimatedCents, people).find((s) => s.memberId === meId)?.shareCents ?? null;
             const style = ITEM_TYPE_STYLE[item.type];
             const link = safeItemUrl(item.url);
 
@@ -229,11 +248,11 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                   <p className="text-xs text-muted">Added by {names.get(item.createdBy) ?? "Former trip member"}</p>
                   <div className="flex items-center justify-between gap-2 border-t border-line-soft pt-2">
                     <div className="flex items-center gap-2 text-sm text-muted">
-                      {item.participantIds.length === 0 ? (
-                        <span>Everyone</span>
-                      ) : (
-                        <AvatarStack people={item.participantIds.map((id) => ({ id, name: names.get(id) ?? "?" }))} max={4} />
-                      )}
+                      <div className="flex flex-col gap-1">
+                        <span className="font-semibold">{everyone ? "Everyone" : people.length ? "Selected participants" : "Nobody participating"}</span>
+                        {!everyone && people.length > 0 && <AvatarStack people={people.map((id) => ({ id, name: names.get(id) ?? "?" }))} max={4} />}
+                        <span className="text-xs">{everyone ? "New members are included automatically." : "New members are not included automatically."}</span>
+                      </div>
                     </div>
                     <CostLabel
                       linked={linked.length > 0}
@@ -252,14 +271,14 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                       aria-label={"Delete " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold text-owe disabled:opacity-50">Delete</button>
                   </div>}
                   {(canParticipate || canAddCost) && <div className="flex gap-2">
-                    {canParticipate && item.participantIds.length > 0 && (
+                    {canParticipate && (
                       <button
                         type="button"
-                        onClick={() => toggleIn(item, !amIn)}
-                        disabled={busy}
+                        onClick={() => changeParticipation(item, meId, !amIn)}
+                        disabled={busy || !!participationRecovery}
                         className={`h-10 rounded-xl px-3.5 text-sm font-semibold disabled:opacity-60 ${amIn ? "bg-brand-soft text-brand-ink" : "bg-ink text-white"}`}
                       >
-                        {amIn ? "You’re in · Leave" : "I’m in"}
+                        {amIn ? "I’m out" : "I’m in"}
                       </button>
                     )}
                     {canAddCost && linked.length === 0 && (
@@ -271,6 +290,20 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                       </Link>
                     )}
                   </div>}
+                  {canParticipate && (organizer || item.createdBy === meId) && (
+                    <details className="rounded-xl border border-line px-3 text-sm">
+                      <summary className="cursor-pointer py-2 font-semibold">Manage participants</summary>
+                      <div className="flex flex-col gap-1 pb-3">
+                        {active.map((member) => <label key={member.id} className="flex min-h-9 items-center gap-2">
+                          <input type="checkbox" checked={people.includes(member.id)} disabled={busy || !!participationRecovery}
+                            onChange={(event) => changeParticipation(item, member.id, event.target.checked)} />
+                          {member.displayName}
+                        </label>)}
+                        {!everyone && <button type="button" disabled={busy || !!participationRecovery} onClick={() => changeParticipation(item, null, true)}
+                          className="min-h-10 self-start font-semibold text-brand disabled:opacity-60">Set to Everyone</button>}
+                      </div>
+                    </details>
+                  )}
                 </article>
               </li>
             );
@@ -325,10 +358,10 @@ function CostLabel({
     return myShare !== null ? (
       <span className="text-right">
         <span className="block text-sm font-bold">{formatMoney(myShare, currency)}</span>
-        <span className="block text-[11px] text-muted">{myShare === 0 ? "you’re in, $0 share" : "your share, paid"}</span>
+        <span className="block text-[11px] text-muted">your recorded share</span>
       </span>
     ) : (
-      <span className="text-sm text-muted">Paid · not in it</span>
+      <span className="text-sm text-muted">Recorded cost · no share</span>
     );
   }
   if (estimatedCents === 0) return <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">Free</span>;

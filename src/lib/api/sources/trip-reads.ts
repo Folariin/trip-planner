@@ -12,9 +12,9 @@ type ExpenseRow = Pick<Row<"expenses">, "id" | "trip_id" | "item_id" | "title" |
   expense_shares: Pick<Row<"expense_shares">, "user_id" | "share_cents">[];
 };
 type SettlementRow = Pick<Row<"settlements">, "id" | "trip_id" | "from_user" | "to_user" | "amount_cents" | "confirmed_at">;
-type ItemRow = Pick<Row<"items">, "id" | "trip_id" | "type" | "status" | "title" | "day" | "start_time" | "location" | "url" | "notes" | "estimated_cost_cents" | "created_by" | "revision"> & {
-  item_participants: Pick<Row<"item_participants">, "user_id">[];
-};
+type ItemRow = Pick<Database["public"]["Views"]["itinerary_items"]["Row"],
+  "id" | "trip_id" | "type" | "status" | "title" | "day" | "start_time" | "location" | "url" | "notes" |
+  "estimated_cost_cents" | "created_by" | "revision" | "participant_ids" | "everyone_participates">;
 
 const tripFields = "id,name,destination,start_date,end_date,currency";
 const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at";
@@ -85,7 +85,7 @@ export function mapItem(row: ItemRow): Item {
     id: row.id, tripId: row.trip_id, type: row.type, status: row.status, title: row.title,
     day: row.day, startTime: row.start_time?.slice(0, 5) ?? null, location: row.location,
     url: row.url, notes: row.notes, estimatedCents: row.estimated_cost_cents === null ? null : cents(row.estimated_cost_cents),
-    participantIds: row.item_participants.map(({ user_id }) => user_id), createdBy: row.created_by, revision: row.revision,
+    participantIds: row.participant_ids ?? [], everyoneParticipates: row.everyone_participates, createdBy: row.created_by, revision: row.revision,
   };
 }
 
@@ -222,21 +222,13 @@ export function tripReads(client: SupabaseClient<Database>) {
 
     async listItems(id: string): Promise<Item[]> {
       if (!(await canRead(id))) return [];
-      const [items, participants] = await Promise.all([
-        readAll(
-          (from, to) => client.from("items")
-            .select("id,trip_id,type,status,title,day,start_time,location,url,notes,estimated_cost_cents,created_by,revision", { count: "exact" })
-            .eq("trip_id", id).order("day").order("start_time").order("id").range(from, to),
-          (item) => item.id,
-        ),
-        readAll(
-          (from, to) => client.from("item_participants").select("item_id,user_id,items!inner(trip_id)", { count: "exact" })
-            .eq("items.trip_id", id).order("item_id").order("user_id").range(from, to),
-          (participant) => participant.item_id + ":" + participant.user_id,
-        ),
-      ]);
-      const byItem = groupBy(participants, (participant) => participant.item_id);
-      return items.map((item) => mapItem({ ...item, item_participants: byItem.get(item.id) ?? [] }));
+      const items = await readAll(
+        (from, to) => client.from("itinerary_items")
+          .select("id,trip_id,type,status,title,day,start_time,location,url,notes,estimated_cost_cents,created_by,revision,everyone_participates,participant_ids", { count: "exact" })
+          .eq("trip_id", id).order("day").order("start_time").order("id").range(from, to),
+        (item) => item.id,
+      );
+      return items.map(mapItem);
     },
 
     async listExpenses(id: string): Promise<TripExpense[]> {

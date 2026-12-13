@@ -101,9 +101,22 @@ export async function writeItem(mutation: ItemMutation): Promise<Result<{ id: st
   return writeSupabaseItem(createClient(), mutation);
 }
 
-/** DB: insert into / delete from item_participants */
-export const setParticipation: (itemId: string, userId: MemberId, takingPart: boolean) => Promise<Result<null>> = () =>
-  notImplemented("Saying you’re in or out");
+/** DB: set the desired attendance. A null member resets the item to Everyone. */
+export async function setParticipation(itemId: string, userId: MemberId | null, takingPart: boolean, expectedUser: MemberId): Promise<Result<null>> {
+  if (isDemoMode()) return notImplemented("Changing participation");
+  const { createClient } = await import("../supabase/client");
+  const { data, error, status } = await createClient().rpc("set_item_participation", {
+    p_item_id: itemId, p_user_id: userId ?? undefined, p_taking_part: takingPart, p_expected_user: expectedUser,
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (!error && data === true) return { ok: true, data: null };
+  if (status === 401 || status === 403 || error?.code === "42501") {
+    return { ok: false, error: { code: "forbidden", message: "You don’t have permission to change this participation." } };
+  }
+  if (error?.code === "PT409") return { ok: false, error: { code: "conflict", message: "Your signed-in profile changed. Reload Plan before changing participation." } };
+  if (error?.code === "PT404") return { ok: false, error: { code: "not_found", message: "This item is no longer in the plan." } };
+  if (error?.code?.startsWith("22")) return { ok: false, error: { code: "invalid", message: "Choose a valid participation option." } };
+  throw new Error("Participation outcome is unknown");
+}
 
 // ------------------------------------------------------------------ money
 
