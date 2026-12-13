@@ -35,7 +35,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `listItems()` | `items` + `item_participants` | sample data | ✅ read-only |
 | `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
 | `listSettlements()` | `settlements` | sample data | ✅ read-only |
-| Live updates | Supabase Realtime | — | ⬜ not built |
+| Live updates | Trip-scoped activity inserts + server refresh | — | Implemented in PR H; two-browser acceptance pending |
 | Activity feed | `activity` | — | ⬜ not built (US-18) |
 
 ## Identity (PR C)
