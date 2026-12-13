@@ -35,3 +35,17 @@ it("leaves a lost response unresolved without replaying the write", async () => 
   await expect(setParticipation("item", "viewer", false, "viewer")).rejects.toThrow("outcome is unknown");
   expect(rpc).toHaveBeenCalledOnce();
 });
+
+it.each([
+  { code: "PT404", status: 404, expected: "not_found" },
+  { code: "22023", status: 400, expected: "invalid" },
+  { code: "22P02", status: 400, expected: "invalid" },
+])("maps $code to a known $expected refusal without replay", async ({ code, status, expected }) => {
+  vi.stubEnv("NEXT_PUBLIC_DATA_SOURCE", "supabase");
+  rpc.mockReturnValue({ abortSignal: response });
+  response.mockResolvedValue({ data: null, error: { code }, status });
+  await expect(setParticipation("item", "viewer", false, "viewer")).resolves.toMatchObject({
+    ok: false, error: { code: expected },
+  });
+  expect(rpc).toHaveBeenCalledOnce();
+});

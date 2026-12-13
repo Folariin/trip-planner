@@ -114,6 +114,7 @@ export async function setParticipation(itemId: string, userId: MemberId | null, 
   }
   if (error?.code === "PT409") return { ok: false, error: { code: "conflict", message: "Your signed-in profile changed. Reload Plan before changing participation." } };
   if (error?.code === "PT404") return { ok: false, error: { code: "not_found", message: "This item is no longer in the plan." } };
+  if (error?.code?.startsWith("22")) return { ok: false, error: { code: "invalid", message: "Choose a valid participation option." } };
   throw new Error("Participation outcome is unknown");
 }
 
