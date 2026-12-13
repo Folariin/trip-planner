@@ -103,7 +103,7 @@ As a **member**, I want to add a stay, activity, transport or food item, so that
 - [x] Title and type are required; day, time, location, link, notes and estimated cost are optional
 - [x] New items start as **proposed** unless I pick planned or booked
 - [x] The item shows who added it
-- [ ] Other members see it appear without refreshing
+- [x] Other members with the trip open see it appear without refreshing
 
 ### US-08 See the plan by day
 *Milestone 2*
