@@ -1,3 +1,4 @@
+import { PendingExpenseNotice } from "@/components/PendingExpenseNotice";
 import { isDemoMode } from "@/lib/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -36,6 +37,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
 
   return (
     <>
+      {!isDemoMode() && <PendingExpenseNotice key={me.id} tripId={trip.id} actorId={me.id} currency={trip.currency} />}
       {/* What I owe, or am owed */}
       {myPayments.length > 0 ? (
         myPayments.map((p) => (

@@ -1,3 +1,4 @@
+import { TripLiveUpdates } from "@/components/TripLiveUpdates";
 import { isDemoMode } from "@/lib/config";
 import { notFound } from "next/navigation";
 import { requireCurrentUser } from "@/lib/api/require";
@@ -19,6 +20,7 @@ export default async function AddCostPage({
   const active = trip.members.filter((m) => m.status === "active");
 
   return (
+    <TripLiveUpdates key={trip.id + ":" + me.id} tripId={trip.id} expectedUser={me.id} enabled={!isDemoMode()}>
     <AddCostForm
       tripId={trip.id}
       currency={trip.currency}
@@ -28,5 +30,6 @@ export default async function AddCostPage({
       members={active.map((m) => ({ id: m.id, name: m.displayName }))}
       item={item ? { id: item.id, title: item.title, participantIds: item.participantIds, everyoneParticipates: item.everyoneParticipates, estimatedCents: item.estimatedCents } : null}
     />
+    </TripLiveUpdates>
   );
 }

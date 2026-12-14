@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { usePendingExpense } from "@/lib/api/use-pending-expense";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Avatar } from "@/components/ui/Avatar";
 import { useMutation } from "@/components/useMutation";
@@ -10,20 +12,13 @@ import { onSuccess } from "@/lib/api/effects";
 import { splitEvenly } from "@/lib/balances";
 import {
   defaultExpenseMembers, expenseTitle, MAX_EXPENSE_CENTS, MAX_EXPENSE_TITLE,
-  restoreExpenseRequest, validExpense, type ExpenseRequest,
+  expenseRoster, validExpense, type ExpenseRequest,
 } from "@/lib/api/expense-request";
 import { formatMoney } from "@/lib/format";
 
 interface Person {
   id: string;
   name: string;
-}
-
-const REQUEST_CHANGED = "expense-request-changed";
-const noRequest = () => "";
-function subscribe(onChange: () => void) {
-  window.addEventListener(REQUEST_CHANGED, onChange);
-  return () => window.removeEventListener(REQUEST_CHANGED, onChange);
 }
 
 export function AddCostForm({
@@ -48,18 +43,16 @@ export function AddCostForm({
   const [digits, setDigits] = useState("");
   const [payer, setPayer] = useState(meId);
   const [inSplit, setInSplit] = useState(() => defaultExpenseMembers(item, members.map((m) => m.id)));
-  const storageKey = `expense-request:${tripId}:${meId}`;
-  const raw = useSyncExternalStore(subscribe, () => {
-    try { return sessionStorage.getItem(storageKey) ?? ""; } catch { return ""; }
-  }, noRequest);
-  const pending = restoreExpenseRequest(raw, tripId, meId);
+  const router = useRouter();
+  const { pending, storeRequest } = usePendingExpense(tripId, meId);
   const [error, setError] = useState("");
   const cents = Number(digits || "0");
-  const ordered = members.map((m) => m.id).filter((id) => inSplit.includes(id));
+  const roster = expenseRoster(payer, inSplit, members.map((member) => member.id));
+  const ordered = roster.needsReview ? [] : roster.eligibleSelection;
   const shares = cents > 0 && ordered.length ? splitEvenly(cents, ordered) : [];
   const each = shares.length ? shares[shares.length - 1].shareCents : 0;
   const uneven = shares.length > 1 && shares[0].shareCents !== each;
-  const canSave = canWrite && !missingItem && members.some((m) => m.id === payer)
+  const canSave = canWrite && !missingItem && !roster.needsReview && members.some((m) => m.id === payer)
     && validExpense({ title, amountCents: cents, paidBy: payer, memberIds: ordered });
   const name = (id: string) => (id === meId ? "You" : members.find((m) => m.id === id)?.name ?? "?");
 
@@ -71,12 +64,6 @@ export function AddCostForm({
 
   function toggle(id: string) {
     setInSplit(inSplit.includes(id) ? inSplit.filter((x) => x !== id) : [...inSplit, id]);
-  }
-
-  function storeRequest(request: ExpenseRequest | null) {
-    if (request) sessionStorage.setItem(storageKey, JSON.stringify(request));
-    else sessionStorage.removeItem(storageKey);
-    window.dispatchEvent(new Event(REQUEST_CHANGED));
   }
 
   async function save(retry?: ExpenseRequest) {
@@ -95,7 +82,10 @@ export function AddCostForm({
       }
       const result = await createExpense(request);
       if (result.ok || !retry) storeRequest(null);
-      if (!result.ok) setError(result.error.message);
+      if (!result.ok) {
+        setError(result.error.message);
+        if (result.error.code === "invalid" || result.error.code === "forbidden") router.refresh();
+      }
       return result;
     }, () => onSuccess.createExpense(tripId));
   }
@@ -153,6 +143,20 @@ export function AddCostForm({
           </span>
         </div>
 
+        {roster.needsReview && (
+          <section aria-label="Review the expense split" className="grid gap-2 rounded-2xl border-2 border-owe p-4">
+            <p role="alert" className="font-semibold">Trip membership changed. Review the split before saving.</p>
+            {roster.unavailablePayer && <p>Choose a new payer. The previous payer is no longer active.</p>}
+            {roster.unavailableMembers.length > 0 && <p>
+              {roster.unavailableMembers.length === 1 ? "One selected person is" : `${roster.unavailableMembers.length} selected people are`} no longer active.
+            </p>}
+            <button type="button" className="min-h-10 text-left font-semibold text-brand"
+              onClick={() => {
+                setInSplit(roster.eligibleSelection);
+                if (roster.unavailablePayer) setPayer("");
+              }}>Review updated split</button>
+          </section>
+        )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Paid by</legend>
           <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
@@ -162,6 +166,7 @@ export function AddCostForm({
                 type="button"
                 aria-pressed={payer === m.id}
                 onClick={() => setPayer(m.id)}
+                disabled={roster.needsReview}
                 className={`h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${
                   payer === m.id ? "bg-ink text-white" : "border border-line bg-surface"
                 }`}
@@ -184,6 +189,7 @@ export function AddCostForm({
                   aria-pressed={on}
                   aria-label={`${name(m.id)}${on ? ", in the split" : ", left out"}`}
                   onClick={() => toggle(m.id)}
+                  disabled={roster.needsReview}
                   className="flex flex-col items-center gap-1"
                 >
                   <span className={`rounded-full p-0.5 ${on ? "ring-2 ring-brand" : ""}`}>
@@ -216,7 +222,7 @@ export function AddCostForm({
           disabled={!canSave || saving}
           className="h-14 rounded-2xl bg-ink text-base font-semibold text-white disabled:opacity-40"
         >
-          {saving ? "Saving…" : `Save · ${name(payer)} paid`}
+          {saving ? "Saving…" : payer ? `Save · ${name(payer)} paid` : "Choose a payer"}
         </button>
         </fieldset>
         )}

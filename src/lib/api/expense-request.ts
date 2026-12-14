@@ -39,3 +39,16 @@ export function restoreExpenseRequest(raw: string, tripId: string, actorId: stri
   } catch { /* Invalid local storage is not a request. */ }
   return null;
 }
+
+/** A refreshed roster is advisory. Only an explicit review may remove a selection. */
+export function expenseRoster(paidBy: string, selected: string[], active: string[]) {
+  const eligible = new Set(active);
+  const unavailableMembers = selected.filter((id) => !eligible.has(id));
+  const unavailablePayer = !!paidBy && !eligible.has(paidBy);
+  return {
+    unavailableMembers,
+    unavailablePayer,
+    needsReview: unavailablePayer || unavailableMembers.length > 0,
+    eligibleSelection: active.filter((id) => selected.includes(id)),
+  };
+}
