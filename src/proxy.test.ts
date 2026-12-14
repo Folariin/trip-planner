@@ -24,12 +24,12 @@ describe("proxy", () => {
     expect(rewriteOf(res)).toBe("http://localhost:3000/setup");
   });
 
-  it("sends pages of unconnected features to /setup, naming the feature", async () => {
+  it("opens connected pages and sends catch-up to its setup screen", async () => {
     setEnv({ NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF: "prodprodprodprodprod" });
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/plan")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/new")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/join/abc")))).toBeNull();
-    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/add-cost")))).toBe("http://localhost:3000/setup?feature=expenses");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/add-cost")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/catch-up")))).toBe("http://localhost:3000/setup?feature=catchUp");
   });
 
