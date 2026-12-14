@@ -47,7 +47,8 @@ it("records equal costs once, preserves shares, and orders writes against depart
 
   // Drop a successful response after Supabase commits, then recover via the normal API.
   const { url, key } = localStack();
-  const session = data(await owner.client.auth.getSession()).session!;
+  const { data: { session }, error: sessionError } = await owner.client.auth.getSession();
+  if (sessionError || !session) throw new Error("Missing expense test session");
   const lost = { ...request, requestId: randomUUID(), title: "Lost response fixture", itemId: null };
   let discarded = false;
   const unreliable = createClient<Database>(url, key, {
