@@ -17,6 +17,11 @@ revoke execute on function public.update_expense(uuid, text, bigint, uuid, jsonb
   public.delete_expense(uuid), public.join_expense(uuid), public.remove_from_expense(uuid, uuid)
   from public, anon, authenticated;
 
+-- Settlement history remains readable. PR L owns the API write contracts.
+revoke execute on function public.record_settlement(uuid, uuid, bigint),
+  public.confirm_settlement(uuid), public.cancel_settlement(uuid)
+  from public, anon, authenticated, service_role;
+
 create function public.create_expense(
   p_trip_id uuid, p_actor_id uuid, p_request_id uuid, p_title text,
   p_amount_cents bigint, p_paid_by uuid, p_member_ids uuid[], p_item_id uuid default null
@@ -89,6 +94,11 @@ begin
       raise exception 'Expense request already used with different details' using errcode = 'PT409';
     end if;
     return v_receipt.expense_id;
+  end if;
+
+  -- Keep the invisible-only ranges aligned with validExpenseTitle().
+  if v_title collate "C" ~ U&'^[\0001-\0020\007F-\00A0\00AD\034F\061C\115F-\1160\1680\17B4-\17B5\180B-\180F\2000-\200F\2028-\202F\205F-\206F\2800\3000\3164\FE00-\FE0F\FEFF\FFA0\FFF0-\FFFB\+01BCA0-\+01BCA3\+01D173-\+01D17A\+0E0000-\+0E0FFF]+$' then
+    raise exception 'Enter a visible expense title' using errcode = '22023';
   end if;
 
   if not coalesce(p_paid_by = any(v_active), false)

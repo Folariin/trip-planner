@@ -6,7 +6,7 @@ import { createSupabaseTrip } from "@/lib/api/sources/trip-writes";
 import { decodeTripRequest, encodeTripRequest } from "@/lib/api/trip-request";
 import { supabaseIdentity } from "@/lib/auth/supabase";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, type TestClient } from "./local-stack";
+import { anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
 
 const porto = { name: "Porto", destination: "Portugal", currency: "EUR", startDate: "2027-04-05", endDate: "2027-04-07" };
 
@@ -109,11 +109,8 @@ describe("real trip creation and retrieval", () => {
       p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_actor_id: alex.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
       p_member_ids: [alex.id, bea.id],
     }));
-    const confirmed = successful(await bea.client.rpc("record_settlement", {
-      p_trip_id: id, p_to_user: alex.id, p_amount_cents: 20,
-    }));
-    expect((await alex.client.rpc("confirm_settlement", { p_settlement_id: confirmed })).error).toBeNull();
-    successful(await bea.client.rpc("record_settlement", { p_trip_id: id, p_to_user: alex.id, p_amount_cents: 10 }));
+    await seedSettlement(id, bea.id, alex.id, 20, true);
+    await seedSettlement(id, bea.id, alex.id, 10, false);
     expect((await bea.client.rpc("leave_trip", { p_trip_id: id })).error).toBeNull();
 
     const reads = tripReads(bea.client);
@@ -174,12 +171,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
       p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
       p_member_ids: participants,
     }));
-    const settlement = successful(await bea.client.rpc("record_settlement", {
-      p_trip_id: id, p_to_user: organizer.id, p_amount_cents: 10,
-    }));
-    if (index !== 2) {
-      expect((await organizer.client.rpc("confirm_settlement", { p_settlement_id: settlement })).error).toBeNull();
-    }
+    await seedSettlement(id, bea.id, organizer.id, 10, index !== 2);
   }
 
   // Impose the same smaller limit in normal CI, while still querying real local

@@ -18,9 +18,21 @@ export function expenseTitle(value: string): string {
   return value.replace(/^[\p{White_Space}\uFEFF]+|[\p{White_Space}\uFEFF]+$/gu, "");
 }
 
+// Keep these invisible-only ranges aligned with create_expense().
+export function validExpenseTitle(title: string): boolean {
+  const normalized = expenseTitle(title);
+  return [...normalized].length <= MAX_EXPENSE_TITLE
+    && !normalized.includes("\u0000")
+    // eslint-disable-next-line no-control-regex -- control-only titles are invisible.
+    && /[^\u0001-\u0020\u007F-\u00A0\u00AD\u034F\u061C\u115F-\u1160\u1680\u17B4-\u17B5\u180B-\u180F\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFFB\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]/u.test(normalized);
+}
+
 export function validExpense(input: Pick<ExpenseRequest, "title" | "amountCents" | "paidBy" | "memberIds">): boolean {
-  const length = [...expenseTitle(input.title)].length;
-  return length > 0 && length <= MAX_EXPENSE_TITLE && Number.isInteger(input.amountCents)
+  return validExpenseTitle(input.title) && validExpenseDetails(input);
+}
+
+function validExpenseDetails(input: Pick<ExpenseRequest, "amountCents" | "paidBy" | "memberIds">): boolean {
+  return Number.isInteger(input.amountCents)
     && input.amountCents > 0 && input.amountCents <= MAX_EXPENSE_CENTS
     && !!input.paidBy && input.memberIds.length > 0 && new Set(input.memberIds).size === input.memberIds.length;
 }
@@ -35,7 +47,9 @@ export function restoreExpenseRequest(raw: string, tripId: string, actorId: stri
     if (request?.tripId === tripId && request.actorId === actorId && typeof request.requestId === "string"
       && typeof request.title === "string" && typeof request.paidBy === "string" && Array.isArray(request.memberIds)
       && request.memberIds.every((member) => typeof member === "string")
-      && (request.itemId === null || typeof request.itemId === "string") && validExpense(request)) return request;
+      && (request.itemId === null || typeof request.itemId === "string")
+      && [...expenseTitle(request.title)].length > 0 && [...expenseTitle(request.title)].length <= MAX_EXPENSE_TITLE
+      && validExpenseDetails(request)) return request;
   } catch { /* Invalid local storage is not a request. */ }
   return null;
 }

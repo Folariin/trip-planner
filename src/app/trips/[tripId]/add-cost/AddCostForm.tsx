@@ -12,7 +12,7 @@ import { onSuccess } from "@/lib/api/effects";
 import { splitEvenly } from "@/lib/balances";
 import {
   defaultExpenseMembers, expenseTitle, MAX_EXPENSE_CENTS, MAX_EXPENSE_TITLE,
-  expenseRoster, validExpense, type ExpenseRequest,
+  expenseRoster, validExpense, validExpenseTitle, type ExpenseRequest,
 } from "@/lib/api/expense-request";
 import { formatMoney } from "@/lib/format";
 
@@ -125,7 +125,8 @@ export function AddCostForm({
         />
 
         <p id="cost-title-help" className="text-sm text-muted">
-          {[...expenseTitle(title)].length > MAX_EXPENSE_TITLE ? "Use 120 characters or fewer." : "Enter a title and a positive amount."}
+          {[...expenseTitle(title)].length > MAX_EXPENSE_TITLE ? "Use 120 characters or fewer."
+            : title && !validExpenseTitle(title) ? "Enter a title with visible characters." : "Enter a title and a positive amount."}
         </p>
         <div className="flex flex-col items-center gap-1">
           <output aria-live="polite" className="font-display text-6xl leading-none font-bold tracking-tighter">

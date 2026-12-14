@@ -2,7 +2,7 @@
 -- Everything runs in one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(36);
 
 -- People: Alex (organizer), Bea (member), Cal (outsider), Dee (late joiner)
 insert into auth.users (id) values
@@ -118,6 +118,19 @@ select throws_like($$ select public.set_member_role(test_get('trip'), auth.uid()
   'A member cannot make themselves organizer');
 
 -- ---------------------------------------------------------------- settlements
+select throws_ok($$ select public.record_settlement(test_get('trip'), auth.uid(), 20) $$,
+  '42501'::char(5), null::text, 'API callers cannot record a settlement');
+select throws_ok($$ select public.confirm_settlement(gen_random_uuid()) $$,
+  '42501'::char(5), null::text, 'API callers cannot confirm a settlement');
+select throws_ok($$ select public.cancel_settlement(gen_random_uuid()) $$,
+  '42501'::char(5), null::text, 'API callers cannot cancel a settlement');
+select ok(not (
+  has_function_privilege('service_role', 'public.record_settlement(uuid,uuid,bigint)', 'EXECUTE')
+  or has_function_privilege('service_role', 'public.confirm_settlement(uuid)', 'EXECUTE')
+  or has_function_privilege('service_role', 'public.cancel_settlement(uuid)', 'EXECUTE')
+), 'Settlement RPCs are also private to database code for privileged API clients');
+-- Keep coverage of the internal functions using the owner and fixture JWT claims.
+reset role;
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
 select set_config('test.payment', public.record_settlement(test_get('trip'),
   '00000000-0000-0000-0000-0000000000a1', 50000)::text, true);
@@ -125,6 +138,7 @@ select throws_like($$ select public.confirm_settlement(test_get('payment')) $$, 
   'The payer cannot confirm their own payment');
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select public.confirm_settlement(test_get('payment'));
+set local role authenticated;
 select ok((select confirmed_at is not null from public.settlements where id = test_get('payment')),
   'The receiver confirms the payment');
 

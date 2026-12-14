@@ -86,7 +86,8 @@ it("records equal costs once, preserves shares, and orders writes against depart
   for (const invalid of [
     { p_amount_cents: 0 }, { p_amount_cents: 100_000_000 }, { p_member_ids: [] },
     { p_member_ids: [guest.id, guest.id] }, { p_member_ids: [outsider.id] }, { p_paid_by: outsider.id },
-    { p_title: "\u00a0\u0085" }, { p_title: "a".repeat(121) },
+    { p_title: "\u00a0\u0085" }, { p_title: "\u200b\u200d\u2060" },
+    { p_title: "\ufe0f\u3164\u2800" }, { p_title: "a".repeat(121) },
   ]) {
     expect((await owner.client.rpc("create_expense", { ...args, ...invalid })).error?.code).toBe("22023");
   }
@@ -101,6 +102,14 @@ it("records equal costs once, preserves shares, and orders writes against depart
   expect((await reads.listExpenses(tripId)).find((cost) => cost.id === standalone)).toMatchObject({
     itemId: null, paidBy: owner.id, shares: [{ memberId: guest.id, shareCents: 99 }],
   });
+  for (const client of [owner.client, guest.client, anonymousVisitor()]) {
+    const replies = await Promise.all([
+      client.rpc("record_settlement", { p_trip_id: tripId, p_to_user: guest.id, p_amount_cents: 1 }),
+      client.rpc("confirm_settlement", { p_settlement_id: randomUUID() }),
+      client.rpc("cancel_settlement", { p_settlement_id: randomUUID() }),
+    ]);
+    for (const reply of replies) expect(reply.error?.code).toBe("42501");
+  }
   const [parallel, departure] = await Promise.all([
     owner.client.rpc("create_expense", { ...args, p_request_id: randomUUID(), p_title: "Gas" }),
     guest.client.rpc("leave_trip", { p_trip_id: tripId }),

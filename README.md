@@ -80,7 +80,7 @@ Open http://localhost:3000.
 | `npm test` | Run unit tests |
 | `npm run db:test` | Run database permission and privilege tests (needs `npm run db:start`) |
 | `npm run db:types` | Regenerate `src/lib/supabase/database.types.ts` from the local database |
-| `npm run test:integration` | Integration tests against the local stack (set `SUPABASE_TEST_URL` / `SUPABASE_TEST_KEY` from `npx supabase status -o env`) |
+| `npm run test:integration` | Integration tests against the local stack (set `SUPABASE_TEST_URL`, `SUPABASE_TEST_KEY`, and fixture-only `SUPABASE_TEST_SERVICE_ROLE_KEY` from the local CLI `API_URL`, `ANON_KEY`, and `SERVICE_ROLE_KEY`) |
 
 ## Project structure
 

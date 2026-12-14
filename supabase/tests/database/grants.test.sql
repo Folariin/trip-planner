@@ -123,10 +123,7 @@ select 'authenticated', f from unnest(array[
   'reset_invite_code(uuid)',
   'create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
-  'set_item_participation(uuid,boolean,uuid,uuid)',
-  'record_settlement(uuid,uuid,bigint)',
-  'confirm_settlement(uuid)',
-  'cancel_settlement(uuid)'
+  'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;
 
 insert into expected_function_privs values ('anon', 'get_trip_preview(text)');

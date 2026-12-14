@@ -1,12 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../supabase/database.types";
-import { validExpense, type ExpenseRequest } from "../expense-request";
+import type { ExpenseRequest } from "../expense-request";
 import type { Result } from "../types";
 
 export async function writeSupabaseExpense(
   client: SupabaseClient<Database>, request: ExpenseRequest,
 ): Promise<Result<{ id: string }>> {
-  if (!validExpense(request)) return { ok: false, error: { code: "invalid", message: "Check the title, amount, payer and split." } };
   const { data, error, status } = await client.rpc("create_expense", {
     p_trip_id: request.tripId, p_actor_id: request.actorId, p_request_id: request.requestId,
     p_title: request.title, p_amount_cents: request.amountCents, p_paid_by: request.paidBy,

@@ -42,3 +42,16 @@ export async function newUser(displayName?: string): Promise<{ client: TestClien
   }
   return { client, id: data.user.id };
 }
+
+/** Fixture-only writer on the disposable localhost stack. App clients still use the publishable key. */
+export async function seedSettlement(tripId: string, from: string, to: string, cents: number, confirmed: boolean) {
+  const { url } = localStack();
+  const key = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("Set SUPABASE_TEST_SERVICE_ROLE_KEY from the local CLI SERVICE_ROLE_KEY.");
+  const fixture = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error } = await fixture.from("settlements").insert({
+    trip_id: tripId, from_user: from, to_user: to, amount_cents: cents, created_by: from,
+    confirmed_at: confirmed ? new Date().toISOString() : null,
+  });
+  if (error) throw new Error("Seeding local settlement history failed: " + error.message);
+}

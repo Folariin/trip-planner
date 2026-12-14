@@ -172,6 +172,9 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
                   <p className="text-sm text-muted">
                     {formatMoney(e.amountCents, cur)} · paid by {name(e.paidBy)} · {e.shares.length} people
                   </p>
+                  {e.createdBy !== e.paidBy && <p className="text-sm text-muted">
+                    Recorded by {trip.members.find((member) => member.id === e.createdBy)?.displayName ?? "a former member"}
+                  </p>}
                 </div>
                 {mine === null ? (
                   <span className="shrink-0 text-sm text-muted">Not in</span>
