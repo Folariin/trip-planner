@@ -1,9 +1,11 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { writeSupabaseExpense } from "@/lib/api/sources/expense-writes";
 import { computeBudget } from "@/lib/budget";
-import { anonymousVisitor, newUser } from "./local-stack";
+import { anonymousVisitor, localStack, newUser } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -43,9 +45,29 @@ it("records equal costs once, preserves shares, and orders writes against depart
     { memberId: owner.id, shareCents: 501 }, { memberId: guest.id, shareCents: 500 },
   ]) });
 
-  // A committed response may be dropped. An exact retry still returns the first ID.
-  await writeSupabaseExpense(owner.client, request);
-  expect(await writeSupabaseExpense(owner.client, request)).toEqual(first[0]);
+  // Drop a successful response after Supabase commits, then recover via the normal API.
+  const { url, key } = localStack();
+  const session = data(await owner.client.auth.getSession()).session!;
+  const lost = { ...request, requestId: randomUUID(), title: "Lost response fixture", itemId: null };
+  let discarded = false;
+  const unreliable = createClient<Database>(url, key, {
+    accessToken: async () => session.access_token,
+    global: { fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (String(input).endsWith("/rpc/create_expense") && response.ok) {
+        discarded = true;
+        throw new TypeError("Fixture dropped a successful response");
+      }
+      return response;
+    } },
+  });
+  await expect(writeSupabaseExpense(unreliable, lost)).rejects.toThrow("outcome is unknown");
+  expect(discarded).toBe(true);
+  const committed = (await reads.listExpenses(tripId)).find((cost) => cost.title === lost.title);
+  expect(committed).toBeDefined();
+  await expect(writeSupabaseExpense(owner.client, lost)).resolves.toEqual({ ok: true, data: { id: committed!.id } });
+  const beforeFailures = await reads.listExpenses(tripId);
+  expect(beforeFailures).toHaveLength(2);
   for (const person of [owner, guest]) {
     expect((await person.client.rpc("set_item_participation", {
       p_item_id: itemId, p_expected_user: person.id, p_user_id: person.id, p_taking_part: false,
@@ -53,7 +75,7 @@ it("records equal costs once, preserves shares, and orders writes against depart
   }
   const items = await reads.listItems(tripId);
   expect(items[0]).toMatchObject({ everyoneParticipates: false, participantIds: [] });
-  expect(await reads.listExpenses(tripId)).toEqual(costs);
+  expect(await reads.listExpenses(tripId)).toEqual(beforeFailures);
   expect(computeBudget(owner.id, [owner.id, guest.id], items, costs)).toMatchObject({
     estimatedTotalCents: 1001, spentCents: 1001, myEstimateCents: 501,
   });
@@ -71,7 +93,7 @@ it("records equal costs once, preserves shares, and orders writes against depart
   expect((await guest.client.rpc("create_expense", args)).error?.code).toBe("42501");
   expect((await outsider.client.rpc("create_expense", { ...args, p_actor_id: outsider.id })).error?.code).toBe("42501");
   expect((await anonymousVisitor().rpc("create_expense", args)).error?.code).toBe("42501");
-  expect(await reads.listExpenses(tripId)).toEqual(costs);
+  expect(await reads.listExpenses(tripId)).toEqual(beforeFailures);
 
   // Reuse the failed request ID. A rejected write left neither receipt nor expense.
   const standalone = data(await owner.client.rpc("create_expense", args));
@@ -85,7 +107,7 @@ it("records equal costs once, preserves shares, and orders writes against depart
   expect(departure.error).toBeNull();
   if (parallel.error) expect(parallel.error.code).toBe("22023");
   const finalCosts = await reads.listExpenses(tripId);
-  expect(finalCosts).toHaveLength(parallel.error ? 2 : 3);
+  expect(finalCosts).toHaveLength(parallel.error ? 3 : 4);
   expect(finalCosts.find((cost) => cost.id === costs[0].id)).toEqual(costs[0]);
   expect((await guest.client.rpc("create_expense", {
     ...args, p_actor_id: guest.id, p_request_id: randomUUID(),

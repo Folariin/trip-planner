@@ -172,7 +172,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
     }
     successful(await organizer.client.rpc("create_expense", {
       p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
-      p_member_ids: participants,),
+      p_member_ids: participants,
     }));
     const settlement = successful(await bea.client.rpc("record_settlement", {
       p_trip_id: id, p_to_user: organizer.id, p_amount_cents: 10,
