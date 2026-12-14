@@ -76,6 +76,7 @@ function trace(page) {
     assert.match(await estimate.innerText(), /10\.01/);
     await tab(owner, "Plan").click();
     await visible(owner.getByText("your recorded share", exact).first());
+    await visible(owner.getByRole("list", { name: "Recorded costs" }).getByText(/10\.01/));
     await tab(owner, "Money").click();
     await owner.getByRole("link", { name: /add (a )?cost/i }).click();
     await owner.locator("#cost-title").fill("Parking");
@@ -101,6 +102,7 @@ function trace(page) {
     await button(member, "I’m out").click();
     await visible(text(owner, "Nobody participating"));
     await visible(owner.getByText("your recorded share", exact).first());
+    await visible(owner.getByRole("list", { name: "Recorded costs" }).getByText(/10\.01/));
     await owner.locator("article").filter({ hasText: "Train tickets" }).getByRole("link", { name: /record|cost/i }).click();
     await visible(text(owner, "Choose who it’s for"));
     assert.equal(await owner.getByRole("button", { name: /left out/ }).count(), 2);

@@ -270,6 +270,16 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                     <button type="button" disabled={busy || !!pending} onClick={() => openEditor(item, true)}
                       aria-label={"Delete " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold text-owe disabled:opacity-50">Delete</button>
                   </div>}
+                  {linked.length > 0 && (
+                    <ul aria-label="Recorded costs" className="space-y-1 text-sm">
+                      {linked.map((cost) => (
+                        <li key={cost.id} className="flex justify-between gap-2">
+                          <Link href={`/trips/${trip.id}/money`} className="min-w-0 break-words text-brand">{cost.title}</Link>
+                          <span className="shrink-0 font-semibold">{formatMoney(cost.amountCents, trip.currency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {(canParticipate || canAddCost) && <div className="flex gap-2">
                     {canParticipate && (
                       <button
