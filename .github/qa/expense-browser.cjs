@@ -94,6 +94,7 @@ function trace(page) {
     await visible(button(owner, "Retry this cost"));
     await button(owner, "Retry this cost").click();
     await owner.waitForURL("**/money");
+    await visible(text(owner, "Parking"));
     assert.equal(await owner.getByText("Parking", exact).count(), 1);
     await tab(owner, "Plan").click();
     await tab(member, "Plan").click();
