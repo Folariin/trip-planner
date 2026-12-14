@@ -415,3 +415,7 @@ Notifications invalidate the server-rendered data. They are neither a source of 
 The 30-second fallback stays enabled for visible, online trip tabs, including healthy connections. An idle tab can therefore request two server refreshes per minute, with the associated trip reads and rendering work. Review usage and database load once all relevant writes reliably emit invalidations, then evaluate a less frequent or connection-dependent fallback. [Issue #121](https://github.com/Folariin/trip-planner/issues/121)
 
 After each environment receives the migration and matching application build, verify hosted Realtime with two independent authenticated sessions. Confirm the receiver observes committed itinerary and participation updates via WebSocket before the reconciliation timer, verify reconnect and missed-update recovery, and confirm a signed-out or unrelated subscriber receives no trip events. Record this evidence separately from migration dry runs and local acceptance.
+
+### Unfinished financial writes
+
+The database owner retains the legacy expense and settlement functions. The hotfix removes execution grants for API roles, preserving historical reads and existing financial records. PR #122 can still replace the revoked legacy signature with its receipt-based creation RPC when the expense release hold is lifted. Later migrations must explicitly grant only the completed mutation contracts. Integration fixtures use psql against the disposable local stack to seed historical records without reopening write access through PostgREST.

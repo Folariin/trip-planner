@@ -1,3 +1,4 @@
+import { moneyFixture } from "./money-fixtures";
 /**
  * API privileges and Row Level Security, checked through the real API (Auth + PostgREST) of the
  * local stack: what the database tests check in SQL, seen the way the app will see it.
@@ -92,8 +93,29 @@ describe("signed-in users", () => {
     expect(names.data?.map((p) => p.display_name)).toEqual(["Alex", "Bea"]);
   });
 
-  it("money goes through functions, and only the payer can remove someone", async () => {
-    const created = await alex.client.rpc("create_expense", {
+  it("rejects all unfinished money RPCs through PostgREST, including for an active organizer", async () => {
+    const id = crypto.randomUUID();
+    const shares = [{ user_id: alex.id, share_cents: 100 }];
+    const expense = { p_title: "Fixture", p_amount_cents: 100, p_paid_by: alex.id, p_shares: shares };
+    const attempted = [
+      ["create_expense", { ...expense, p_trip_id: tripId }],
+      ["update_expense", { ...expense, p_expense_id: id, p_split_type: "equal" }],
+      ["delete_expense", { p_expense_id: id }],
+      ["join_expense", { p_expense_id: id }],
+      ["remove_from_expense", { p_expense_id: id, p_user_id: alex.id }],
+      ["record_settlement", { p_trip_id: tripId, p_to_user: bea.id, p_amount_cents: 1 }],
+      ["confirm_settlement", { p_settlement_id: id }],
+      ["cancel_settlement", { p_settlement_id: id }],
+    ] as const;
+    for (const client of [alex.client, bea.client, cal.client, anonymousVisitor()]) {
+      for (const [name, args] of attempted) {
+        expect((await untyped(client).rpc(name, args)).error?.code, name).toBe(PERMISSION_DENIED);
+      }
+    }
+  });
+
+  it("preserves readable expense shares while API removals are disabled", async () => {
+    const created = await moneyFixture(alex.client, "create_expense", {
       p_trip_id: tripId,
       p_title: "Dinner",
       p_amount_cents: 1000,
@@ -107,7 +129,7 @@ describe("signed-in users", () => {
     const shares = await bea.client.from("expense_shares").select("share_cents").eq("expense_id", created.data!);
     expect(shares.data?.map((s) => s.share_cents).reduce((a, b) => a + b, 0)).toBe(1000);
     const removed = await bea.client.rpc("remove_from_expense", { p_expense_id: created.data!, p_user_id: alex.id });
-    expect(removed.error?.message).toMatch(/Only the payer/);
+    expect(removed.error?.code).toBe("42501");
   });
 
   it("members see a trip's items and can add themselves to one; outsiders see nothing", async () => {
