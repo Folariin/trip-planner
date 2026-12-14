@@ -77,7 +77,7 @@ function trace(page) {
     await tab(owner, "Plan").click();
     await visible(owner.getByText("your recorded share", exact).first());
     await tab(owner, "Money").click();
-    await owner.getByRole("link", { name: /add cost/i }).click();
+    await owner.getByRole("link", { name: /add (a )?cost/i }).click();
     await owner.locator("#cost-title").fill("Parking");
     await owner.getByRole("button", { name: "You, in the split" }).click();
     await amount(owner, "479");
