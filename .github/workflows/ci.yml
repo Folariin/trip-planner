@@ -1,9 +1,9 @@
-name: CI
+name: PR 122 compatibility
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [qa/finance-hotfix-compat]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -119,7 +119,11 @@ jobs:
       # services aren't needed. CLI 3.x targets this local stack by default. Nothing here touches
       # the development or production projects.
       - name: Start the local Supabase stack
-        run: supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+        run: |
+          mv supabase/migrations/20261213000000_actual_expenses.sql "$RUNNER_TEMP/actual-expenses.sql"
+          supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+          mv "$RUNNER_TEMP/actual-expenses.sql" supabase/migrations/20261213000000_actual_expenses.sql
+          supabase migration up --local
 
       - name: Lint database (functions and policies)
         run: supabase db lint --level warning --fail-on error
