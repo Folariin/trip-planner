@@ -115,11 +115,11 @@ jobs:
           echo "Supabase CLI $installed"
           case "$installed" in *"$SUPABASE_CLI_VERSION"*) ;; *) echo "::error::Expected CLI $SUPABASE_CLI_VERSION, got $installed"; exit 1 ;; esac
 
-      # Postgres, Auth, PostgREST and the API gateway, with every migration applied. The other
+      # Postgres, Auth, PostgREST, Realtime and the API gateway, with every migration applied. The other
       # services aren't needed. CLI 3.x targets this local stack by default. Nothing here touches
       # the development or production projects.
       - name: Start the local Supabase stack
-        run: supabase start -x studio,postgres-meta,mailpit,realtime,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+        run: supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
 
       - name: Lint database (functions and policies)
         run: supabase db lint --level warning --fail-on error
