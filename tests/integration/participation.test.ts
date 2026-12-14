@@ -1,3 +1,4 @@
+import { moneyFixture } from "./money-fixtures";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
@@ -53,7 +54,7 @@ it("serializes participation, preserves Everyone and Nobody, and leaves paid sha
   expect((await reads.listItems(tripId))[0].participantIds).toEqual([member.id]);
   data(await set(organizer, true));
   expect((await reads.listItems(tripId))[0]).toMatchObject({ everyoneParticipates: true, participantIds: [] });
-  const expense = data(await organizer.client.rpc("create_expense", {
+  const expense = data(await moneyFixture(organizer.client, "create_expense", {
     p_trip_id: tripId, p_item_id: itemId, p_title: "Trail fee", p_amount_cents: 1001, p_paid_by: organizer.id,
     p_shares: [{ user_id: creator.id, share_cents: 500 }, { user_id: organizer.id, share_cents: 501 }],
   }));

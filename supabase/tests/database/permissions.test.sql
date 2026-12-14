@@ -65,6 +65,8 @@ select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$ insert into public.expenses (trip_id, title, amount_cents, paid_by)
   values (test_get('trip'), 'Sneaky', 100, auth.uid()) $$, '42501'::char(5), null::text,
   'Expenses cannot be written directly');
+-- Exercise internal money behavior under the owner with fixture JWT claims.
+reset role;
 select lives_ok($$ select set_config('test.expense', public.create_expense(
     test_get('trip'), 'Apartment', 100000, '00000000-0000-0000-0000-0000000000a1',
     '[{"user_id":"00000000-0000-0000-0000-0000000000a1","share_cents":50000},
@@ -111,6 +113,8 @@ select lives_ok($$ select public.remove_from_expense(test_get('expense'), '00000
 select is((select count(*)::int from public.expense_shares where expense_id = test_get('expense')), 2,
   'The split is back to two people');
 
+set local role authenticated;
+
 -- ---------------------------------------------------------------- items vs money
 select lives_ok($$ select public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(), test_get('item'), 1) $$, 'A member can delete an item');
 select is((select item_id from public.expenses where id = test_get('expense')), null::uuid,
@@ -141,6 +145,7 @@ select throws_like($$ select public.set_member_role(test_get('trip'), auth.uid()
   'A member cannot make themselves organizer');
 
 -- ---------------------------------------------------------------- settlements
+reset role;
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
 select set_config('test.payment', public.record_settlement(test_get('trip'),
   '00000000-0000-0000-0000-0000000000a1', 50000)::text, true);
@@ -148,6 +153,7 @@ select throws_like($$ select public.confirm_settlement(test_get('payment')) $$, 
   'The payer cannot confirm their own payment');
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select public.confirm_settlement(test_get('payment'));
+set local role authenticated;
 select ok((select confirmed_at is not null from public.settlements where id = test_get('payment')),
   'The receiver confirms the payment');
 

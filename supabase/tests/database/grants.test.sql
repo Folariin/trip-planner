@@ -121,16 +121,8 @@ select 'authenticated', f from unnest(array[
   'leave_trip(uuid)',
   'set_member_role(uuid,uuid,member_role)',
   'reset_invite_code(uuid)',
-  'create_expense(uuid,text,bigint,uuid,jsonb,split_type,uuid)',
-  'update_expense(uuid,text,bigint,uuid,jsonb,split_type)',
-  'delete_expense(uuid)',
-  'join_expense(uuid)',
-  'remove_from_expense(uuid,uuid)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
-  'set_item_participation(uuid,boolean,uuid,uuid)',
-  'record_settlement(uuid,uuid,bigint)',
-  'confirm_settlement(uuid)',
-  'cancel_settlement(uuid)'
+  'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;
 
 insert into expected_function_privs values ('anon', 'get_trip_preview(text)');

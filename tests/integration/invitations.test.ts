@@ -1,3 +1,4 @@
+import { moneyFixture } from "./money-fixtures";
 import { randomUUID } from "node:crypto";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
@@ -115,14 +116,14 @@ it("reactivates a former organizer once as a member and preserves earlier shares
   const earlier = data(await member.client.from("trip_members").select("joined_at,role")
     .eq("trip_id", tripId).eq("user_id", member.id).single());
   expect(earlier.role).toBe("organizer");
-  data(await organizer.client.rpc("create_expense", {
+  data(await moneyFixture(organizer.client, "create_expense", {
     p_trip_id: tripId, p_title: "Dinner", p_amount_cents: 100, p_paid_by: organizer.id,
     p_shares: [{ user_id: organizer.id, share_cents: 50 }, { user_id: member.id, share_cents: 50 }],
   }));
-  const settlement = data(await member.client.rpc("record_settlement", {
+  const settlement = data(await moneyFixture(member.client, "record_settlement", {
     p_trip_id: tripId, p_to_user: organizer.id, p_amount_cents: 20,
   }));
-  expect((await organizer.client.rpc("confirm_settlement", { p_settlement_id: settlement })).error).toBeNull();
+  expect((await moneyFixture(organizer.client, "confirm_settlement", { p_settlement_id: settlement })).error).toBeNull();
   expect((await member.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
   const me = await readCurrentUser(member.client);
   await expect(readInviteMembership(member.client, code, me)).resolves.toEqual({ tripId, status: "left" });
