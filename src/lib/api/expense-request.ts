@@ -1,0 +1,41 @@
+import { participantsFor, type Participation } from "../budget";
+
+export const MAX_EXPENSE_CENTS = 99_999_999;
+export const MAX_EXPENSE_TITLE = 120;
+
+export interface ExpenseRequest {
+  tripId: string;
+  actorId: string;
+  requestId: string;
+  title: string;
+  amountCents: number;
+  paidBy: string;
+  memberIds: string[];
+  itemId: string | null;
+}
+
+export function expenseTitle(value: string): string {
+  return value.replace(/^[\p{White_Space}\uFEFF]+|[\p{White_Space}\uFEFF]+$/gu, "");
+}
+
+export function validExpense(input: Pick<ExpenseRequest, "title" | "amountCents" | "paidBy" | "memberIds">): boolean {
+  const length = [...expenseTitle(input.title)].length;
+  return length > 0 && length <= MAX_EXPENSE_TITLE && Number.isInteger(input.amountCents)
+    && input.amountCents > 0 && input.amountCents <= MAX_EXPENSE_CENTS
+    && !!input.paidBy && input.memberIds.length > 0 && new Set(input.memberIds).size === input.memberIds.length;
+}
+
+export function defaultExpenseMembers(item: Participation | null, activeIds: string[]): string[] {
+  return item ? participantsFor(item, new Set(activeIds)) : activeIds;
+}
+
+export function restoreExpenseRequest(raw: string, tripId: string, actorId: string): ExpenseRequest | null {
+  try {
+    const request = JSON.parse(raw) as ExpenseRequest;
+    if (request?.tripId === tripId && request.actorId === actorId && typeof request.requestId === "string"
+      && typeof request.title === "string" && typeof request.paidBy === "string" && Array.isArray(request.memberIds)
+      && request.memberIds.every((member) => typeof member === "string")
+      && (request.itemId === null || typeof request.itemId === "string") && validExpense(request)) return request;
+  } catch { /* Invalid local storage is not a request. */ }
+  return null;
+}

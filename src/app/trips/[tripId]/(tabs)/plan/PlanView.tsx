@@ -281,12 +281,12 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                         {amIn ? "I’m out" : "I’m in"}
                       </button>
                     )}
-                    {canAddCost && linked.length === 0 && (
+                    {canAddCost && (
                       <Link
                         href={`/trips/${trip.id}/add-cost?item=${item.id}`}
                         className="flex h-10 items-center rounded-xl border border-line px-3.5 text-sm font-semibold"
                       >
-                        Record what was paid
+                        {linked.length ? "Record another cost" : "Record what was paid"}
                       </Link>
                     )}
                   </div>}

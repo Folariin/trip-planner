@@ -109,3 +109,5 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 
 - Organizer-only screens for editing roles
 - Playwright end-to-end tests (M5)
+
+PR I connects actual linked and standalone costs with equal splits. Expense editing, deletion, custom splits, and settlement actions remain deferred.

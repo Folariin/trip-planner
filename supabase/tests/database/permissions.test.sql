@@ -2,7 +2,7 @@
 -- Everything runs in one transaction and is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(32);
 
 -- People: Alex (organizer), Bea (member), Cal (outsider), Dee (late joiner)
 insert into auth.users (id) values
@@ -66,50 +66,26 @@ select throws_ok($$ insert into public.expenses (trip_id, title, amount_cents, p
   values (test_get('trip'), 'Sneaky', 100, auth.uid()) $$, '42501'::char(5), null::text,
   'Expenses cannot be written directly');
 select lives_ok($$ select set_config('test.expense', public.create_expense(
-    test_get('trip'), 'Apartment', 100000, '00000000-0000-0000-0000-0000000000a1',
-    '[{"user_id":"00000000-0000-0000-0000-0000000000a1","share_cents":50000},
-      {"user_id":"00000000-0000-0000-0000-0000000000b2","share_cents":50000}]'::jsonb,
-    'equal', test_get('item'))::text, true) $$,
+    test_get('trip'), auth.uid(), gen_random_uuid(), 'Apartment', 100000, auth.uid(),
+    array[auth.uid(), '00000000-0000-0000-0000-0000000000b2'::uuid], test_get('item'))::text, true) $$,
   'An expense and its shares are saved together');
-select throws_like($$ select public.create_expense(test_get('trip'), 'Bad maths', 1000,
-    '00000000-0000-0000-0000-0000000000a1',
-    '[{"user_id":"00000000-0000-0000-0000-0000000000a1","share_cents":400}]'::jsonb) $$, '%add up%',
-  'Shares that don''t add up to the amount are refused');
-select throws_like($$ select public.create_expense(test_get('trip'), 'Outsider', 1000,
-    '00000000-0000-0000-0000-0000000000a1',
-    '[{"user_id":"00000000-0000-0000-0000-0000000000c3","share_cents":1000}]'::jsonb) $$,
-  '%must be in the trip%', 'An outsider cannot be put in a split');
+select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
+    'Zero', 0, auth.uid(), array[auth.uid()]) $$, '%valid title, amount%', 'Zero is refused');
+select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
+    'Outsider', 1000, auth.uid(), array['00000000-0000-0000-0000-0000000000c3'::uuid]) $$,
+  '%must be active in this trip%', 'An outsider cannot be put in a split');
 
 select public.test_as('00000000-0000-0000-0000-0000000000c3');
-select throws_like($$ select public.create_expense(test_get('trip'), 'Cal''s', 1000,
-    '00000000-0000-0000-0000-0000000000c3',
-    '[{"user_id":"00000000-0000-0000-0000-0000000000c3","share_cents":1000}]'::jsonb) $$,
-  '%not in this trip%', 'An outsider cannot add costs');
-
--- ---------------------------------------------------------------- late joiner
-select public.test_as('00000000-0000-0000-0000-0000000000d4');
-select public.join_trip(current_setting('test.code'), 'Dee');
-select lives_ok($$ select public.join_expense(test_get('expense')) $$, 'A late joiner can add themselves to an equal split');
-select is((select count(*)::int from public.expense_shares where expense_id = test_get('expense')), 3,
-  'The split now has three people');
-select is((select sum(share_cents)::bigint from public.expense_shares where expense_id = test_get('expense')), 100000::bigint,
-  'Shares still add up to the amount after recalculating');
-select ok((select bool_and(share_cents in (33333, 33334)) from public.expense_shares where expense_id = test_get('expense')),
-  'Everyone''s share went down to a third');
-select ok(exists (select 1 from public.activity where action = 'expense.joined'), 'The payer is told through the activity feed');
-
-select public.test_as('00000000-0000-0000-0000-0000000000b2');
-select throws_like($$ select public.remove_from_expense(test_get('expense'), '00000000-0000-0000-0000-0000000000d4') $$,
-  '%Only the payer%', 'Someone who isn''t the payer cannot remove people from a cost');
-select throws_like($$ select public.update_expense(test_get('expense'), 'Changed', 1, '00000000-0000-0000-0000-0000000000b2',
-    '[{"user_id":"00000000-0000-0000-0000-0000000000b2","share_cents":1}]'::jsonb, 'custom') $$,
-  '%Only the payer%', 'Someone who isn''t the payer, creator or organizer cannot change a cost');
-
+select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
+    'Outside', 1000, auth.uid(), array[auth.uid()]) $$, '%Active trip membership%', 'An outsider cannot add costs');
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
-select lives_ok($$ select public.remove_from_expense(test_get('expense'), '00000000-0000-0000-0000-0000000000d4') $$,
-  'The payer can undo a late joiner');
-select is((select count(*)::int from public.expense_shares where expense_id = test_get('expense')), 2,
-  'The split is back to two people');
+select throws_like($$ select public.join_expense(test_get('expense')) $$, '%permission denied%', 'Catch-up is gated');
+select throws_like($$ select public.remove_from_expense(test_get('expense'), auth.uid()) $$, '%permission denied%', 'Share removal is gated');
+select throws_like($$ select public.delete_expense(test_get('expense')) $$, '%permission denied%', 'Deletion is gated');
+select throws_like($$ select public.update_expense(test_get('expense'), 'Changed', 1, auth.uid(), '[]', 'custom') $$,
+  '%permission denied%', 'Editing and custom splitting are gated');
+select is((select sum(share_cents)::bigint from public.expense_shares where expense_id = test_get('expense')), 100000::bigint,
+  'Shares still add up to the amount');
 
 -- ---------------------------------------------------------------- items vs money
 select lives_ok($$ select public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(), test_get('item'), 1) $$, 'A member can delete an item');

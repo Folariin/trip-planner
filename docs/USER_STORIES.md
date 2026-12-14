@@ -193,10 +193,10 @@ As a **member**, I want one screen that shows the whole trip and its budget, so 
 
 As a **member**, I want to record what someone paid, who paid it and who it's for, so that we can split it fairly.
 
-- [ ] Amount is entered in the trip currency and stored in cents
-- [ ] Payer defaults to me; "split between" defaults to the item's participants, or everyone
-- [ ] Split is equal by default; leftover cents are spread so shares always add up to the total
-- [ ] The expense and its split are saved together with `create_expense()`; if anything fails, nothing is saved
+- [x] Amount is entered in the trip currency and stored in cents
+- [x] Payer defaults to me; "split between" defaults to the item's participants, or everyone
+- [x] Split is equal by default; leftover cents are spread so shares always add up to the total
+- [x] The expense and its split are saved together with `create_expense()`; if anything fails, nothing is saved
 
 ### US-11 Custom split
 *Milestone 3*
@@ -211,7 +211,7 @@ As a **member**, I want to set exact amounts per person, so that uneven costs ar
 
 As a **member**, I want to log a cost that isn't on the itinerary (groceries, gas), so that it's included in balances.
 
-- [ ] Expenses have a title, amount, payer and who it's split between, with no item needed
+- [x] Expenses have a title, amount, payer and who it's split between, with no item needed
 
 ### US-24 Correct an expense
 *Milestone 3*

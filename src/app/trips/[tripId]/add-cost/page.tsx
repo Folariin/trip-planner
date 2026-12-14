@@ -1,6 +1,8 @@
+import { isDemoMode } from "@/lib/config";
 import { notFound } from "next/navigation";
 import { requireCurrentUser } from "@/lib/api/require";
 import { getTrip, listItems } from "@/lib/api/server";
+import { isConnected } from "@/lib/api/status";
 import { AddCostForm } from "./AddCostForm";
 
 export default async function AddCostPage({
@@ -20,9 +22,11 @@ export default async function AddCostPage({
     <AddCostForm
       tripId={trip.id}
       currency={trip.currency}
+      canWrite={!isDemoMode() && isConnected("expenses") && active.some((member) => member.id === me.id)}
+      missingItem={!!itemId && !item}
       meId={me.id}
       members={active.map((m) => ({ id: m.id, name: m.displayName }))}
-      item={item ? { id: item.id, title: item.title, participantIds: item.participantIds, estimatedCents: item.estimatedCents } : null}
+      item={item ? { id: item.id, title: item.title, participantIds: item.participantIds, everyoneParticipates: item.everyoneParticipates, estimatedCents: item.estimatedCents } : null}
     />
   );
 }

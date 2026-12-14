@@ -1,3 +1,4 @@
+import { isDemoMode } from "@/lib/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
@@ -17,7 +18,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
   if (!trip) notFound();
 
   const canSettle = isConnected("settlements");
-  const canAddCost = isConnected("expenses");
+  const canAddCost = !isDemoMode() && isConnected("expenses") && trip.members.some((m) => m.id === me.id && m.status === "active");
   const cur = trip.currency;
   const name = (id: string) => (id === me.id ? "You" : trip.members.find((m) => m.id === id)?.displayName ?? "Someone");
   const activeIds = trip.members.filter((m) => m.status === "active").map((m) => m.id);

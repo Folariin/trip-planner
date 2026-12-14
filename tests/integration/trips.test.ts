@@ -106,8 +106,8 @@ describe("real trip creation and retrieval", () => {
       p_item: { title: "Lunch", type: "food", status: "planned", estimatedCents: 0 },
     })) };
     successful(await alex.client.rpc("create_expense", {
-      p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_item_id: item.id,
-      p_shares: [{ user_id: alex.id, share_cents: 50 }, { user_id: bea.id, share_cents: 50 }],
+      p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_actor_id: alex.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
+      p_member_ids: [alex.id, bea.id],
     }));
     const confirmed = successful(await bea.client.rpc("record_settlement", {
       p_trip_id: id, p_to_user: alex.id, p_amount_cents: 20,
@@ -171,8 +171,8 @@ it("paginates every trip collection and calculates balances beyond a two-row API
       successful(await organizer.client.rpc("set_item_participation", { p_item_id: item.id, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part }));
     }
     successful(await organizer.client.rpc("create_expense", {
-      p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_item_id: item.id,
-      p_shares: participants.map((user_id) => ({ user_id, share_cents: 300 })),
+      p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
+      p_member_ids: participants,),
     }));
     const settlement = successful(await bea.client.rpc("record_settlement", {
       p_trip_id: id, p_to_user: organizer.id, p_amount_cents: 10,

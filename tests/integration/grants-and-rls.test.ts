@@ -92,22 +92,19 @@ describe("signed-in users", () => {
     expect(names.data?.map((p) => p.display_name)).toEqual(["Alex", "Bea"]);
   });
 
-  it("money goes through functions, and only the payer can remove someone", async () => {
+  it("money goes through functions, and share removal remains gated", async () => {
     const created = await alex.client.rpc("create_expense", {
       p_trip_id: tripId,
       p_title: "Dinner",
       p_amount_cents: 1000,
-      p_paid_by: alex.id,
-      p_shares: [
-        { user_id: alex.id, share_cents: 500 },
-        { user_id: bea.id, share_cents: 500 },
-      ],
+      p_paid_by: alex.id, p_actor_id: alex.id, p_request_id: crypto.randomUUID(),
+      p_member_ids: [alex.id, bea.id],
     });
     expect(created.error).toBeNull();
     const shares = await bea.client.from("expense_shares").select("share_cents").eq("expense_id", created.data!);
     expect(shares.data?.map((s) => s.share_cents).reduce((a, b) => a + b, 0)).toBe(1000);
     const removed = await bea.client.rpc("remove_from_expense", { p_expense_id: created.data!, p_user_id: alex.id });
-    expect(removed.error?.message).toMatch(/Only the payer/);
+    expect(removed.error?.code).toBe("42501");
   });
 
   it("members see a trip's items and can add themselves to one; outsiders see nothing", async () => {

@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Avatar } from "@/components/ui/Avatar";
 import { useMutation } from "@/components/useMutation";
 import { createExpense } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
 import { splitEvenly } from "@/lib/balances";
+import {
+  defaultExpenseMembers, expenseTitle, MAX_EXPENSE_CENTS, MAX_EXPENSE_TITLE,
+  restoreExpenseRequest, validExpense, type ExpenseRequest,
+} from "@/lib/api/expense-request";
 import { formatMoney } from "@/lib/format";
 
 interface Person {
@@ -14,7 +19,12 @@ interface Person {
   name: string;
 }
 
-const MAX_DIGITS = 8; // up to $999,999.99
+const REQUEST_CHANGED = "expense-request-changed";
+const noRequest = () => "";
+function subscribe(onChange: () => void) {
+  window.addEventListener(REQUEST_CHANGED, onChange);
+  return () => window.removeEventListener(REQUEST_CHANGED, onChange);
+}
 
 export function AddCostForm({
   tripId,
@@ -22,67 +32,111 @@ export function AddCostForm({
   meId,
   members,
   item,
+  canWrite,
+  missingItem,
 }: {
   tripId: string;
   currency: string;
   meId: string;
   members: Person[];
-  item: { id: string; title: string; participantIds: string[]; estimatedCents: number | null } | null;
+  item: { id: string; title: string; participantIds: string[]; everyoneParticipates?: boolean; estimatedCents: number | null } | null;
+  canWrite: boolean;
+  missingItem: boolean;
 }) {
   const { run, busy: saving } = useMutation();
   const [title, setTitle] = useState(item?.title ?? "");
   const [digits, setDigits] = useState("");
   const [payer, setPayer] = useState(meId);
-  const defaultSplit = item && item.participantIds.length ? item.participantIds : members.map((m) => m.id);
-  const [inSplit, setInSplit] = useState<string[]>(defaultSplit);
-
+  const [inSplit, setInSplit] = useState(() => defaultExpenseMembers(item, members.map((m) => m.id)));
+  const storageKey = `expense-request:${tripId}:${meId}`;
+  const raw = useSyncExternalStore(subscribe, () => {
+    try { return sessionStorage.getItem(storageKey) ?? ""; } catch { return ""; }
+  }, noRequest);
+  const pending = restoreExpenseRequest(raw, tripId, meId);
+  const [error, setError] = useState("");
   const cents = Number(digits || "0");
   const ordered = members.map((m) => m.id).filter((id) => inSplit.includes(id));
   const shares = cents > 0 && ordered.length ? splitEvenly(cents, ordered) : [];
   const each = shares.length ? shares[shares.length - 1].shareCents : 0;
   const uneven = shares.length > 1 && shares[0].shareCents !== each;
-  const canSave = cents > 0 && ordered.length > 0 && title.trim().length > 0;
+  const canSave = canWrite && !missingItem && members.some((m) => m.id === payer)
+    && validExpense({ title, amountCents: cents, paidBy: payer, memberIds: ordered });
   const name = (id: string) => (id === meId ? "You" : members.find((m) => m.id === id)?.name ?? "?");
 
   function press(key: string) {
     if (key === "del") return setDigits(digits.slice(0, -1));
     const next = (digits + key).replace(/^0+/, "");
-    if (next.length <= MAX_DIGITS) setDigits(next);
+    if (Number(next) <= MAX_EXPENSE_CENTS) setDigits(next);
   }
 
   function toggle(id: string) {
     setInSplit(inSplit.includes(id) ? inSplit.filter((x) => x !== id) : [...inSplit, id]);
   }
 
-  async function save() {
-    if (!canSave) return;
-    await run(
-      () =>
-        createExpense(tripId, {
-          title: title.trim(),
-          amountCents: cents,
-          paidBy: payer,
-          shares,
-          splitType: "equal",
-          itemId: item?.id ?? null,
-        }),
-      () => onSuccess.createExpense(tripId),
-    );
+  function storeRequest(request: ExpenseRequest | null) {
+    if (request) sessionStorage.setItem(storageKey, JSON.stringify(request));
+    else sessionStorage.removeItem(storageKey);
+    window.dispatchEvent(new Event(REQUEST_CHANGED));
   }
 
+  async function save(retry?: ExpenseRequest) {
+    if (!canWrite || (!retry && (!canSave || pending))) return;
+    setError("");
+    await run(async () => {
+      const request = retry ?? {
+        tripId, actorId: meId, requestId: crypto.randomUUID(), title: expenseTitle(title),
+        amountCents: cents, paidBy: payer, memberIds: ordered, itemId: item?.id ?? null,
+      };
+      try { storeRequest(request); }
+      catch {
+        const message = "This browser could not store the request for safe recovery.";
+        setError(message);
+        return { ok: false as const, error: { code: "unavailable" as const, message } };
+      }
+      const result = await createExpense(request);
+      if (result.ok || !retry) storeRequest(null);
+      if (!result.ok) setError(result.error.message);
+      return result;
+    }, () => onSuccess.createExpense(tripId));
+  }
+
+  const moneyHref = `/trips/${tripId}/money`;
   return (
     <>
-      <ScreenHeader backHref={`/trips/${tripId}/plan`} backLabel="Cancel" title="Record a cost" />
+      <ScreenHeader backHref={moneyHref} backLabel="Back to Money" title="Record a cost" />
       <main className="flex flex-1 flex-col gap-4 px-5 pb-5">
+        {error && <p role="alert" className="text-sm text-owe">{error}</p>}
+        {pending ? (
+          <section className="grid gap-3 rounded-2xl border border-line p-4">
+            <h2 className="font-semibold">Confirm “{pending.title}” · {formatMoney(pending.amountCents, currency)}</h2>
+            <p role="status" className="text-sm text-muted">
+              {saving ? "Checking this cost…" : "This cost may already have been recorded. Check Money or retry the same request."}
+            </p>
+            {canWrite && <button type="button" disabled={saving} onClick={() => void save(pending)}
+              className="min-h-11 rounded-xl bg-ink px-3 font-semibold text-white">Retry this cost</button>}
+            <Link href={moneyHref} className="min-h-10 font-semibold text-brand">Check Money</Link>
+            <button type="button" disabled={saving} className="min-h-10 text-sm font-semibold"
+              onClick={() => {
+                if (window.confirm("Stop retrying this request? If the cost was saved, it will stay in Money.")) storeRequest(null);
+              }}>Dismiss recovery</button>
+          </section>
+        ) : !canWrite || missingItem ? (
+          <p role="status" className="text-sm text-muted">{missingItem ? "This itinerary item is no longer available." : "Recording costs is available to active trip members in live trips."}</p>
+        ) : (
+        <fieldset disabled={saving} className="flex flex-1 flex-col gap-4">
         <label htmlFor="cost-title" className="sr-only">What was it for?</label>
         <input
           id="cost-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="What was it for?"
+          aria-describedby="cost-title-help"
           className="h-12 rounded-2xl border-2 border-line bg-surface px-4 text-center text-base font-semibold outline-none focus:border-brand"
         />
 
+        <p id="cost-title-help" className="text-sm text-muted">
+          {[...expenseTitle(title)].length > MAX_EXPENSE_TITLE ? "Use 120 characters or fewer." : "Enter a title and a positive amount."}
+        </p>
         <div className="flex flex-col items-center gap-1">
           <output aria-live="polite" className="font-display text-6xl leading-none font-bold tracking-tighter">
             {formatMoney(cents, currency)}
@@ -119,7 +173,7 @@ export function AddCostForm({
         </fieldset>
 
         <fieldset>
-          <legend className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Split between · tap to leave out</legend>
+          <legend className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Split between · tap to include or exclude</legend>
           <div className="grid grid-cols-5 gap-2">
             {members.map((m) => {
               const on = inSplit.includes(m.id);
@@ -158,12 +212,14 @@ export function AddCostForm({
 
         <button
           type="button"
-          onClick={save}
+          onClick={() => void save()}
           disabled={!canSave || saving}
           className="h-14 rounded-2xl bg-ink text-base font-semibold text-white disabled:opacity-40"
         >
           {saving ? "Saving…" : `Save · ${name(payer)} paid`}
         </button>
+        </fieldset>
+        )}
       </main>
     </>
   );
