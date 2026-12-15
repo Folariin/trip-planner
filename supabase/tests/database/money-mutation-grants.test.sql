@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(36);
 
 select ok(to_regprocedure('public.create_expense(uuid,text,bigint,uuid,jsonb,public.split_type,uuid)') is null, 'Legacy expense creation signature is gone');
 
@@ -21,6 +21,23 @@ select is(
 )
 from mutations
 cross join (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
+
+with mutations(signature) as (values
+  ('public.create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid,jsonb)'),
+  ('public.update_expense(uuid,uuid,uuid,uuid,integer,text,bigint,uuid,uuid[],jsonb)'),
+  ('public.delete_expense(uuid,uuid,uuid,uuid,integer)')
+)
+select is(
+  has_function_privilege(role_name, signature, 'EXECUTE'),
+  role_name in ('authenticated', current_user::text),
+  format('%s execution of %s', role_name, signature)
+)
+from mutations
+cross join (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
+
+select ok(not has_function_privilege('authenticated',
+  'private.write_expense(uuid,uuid,uuid,uuid,integer,text,text,bigint,uuid,uuid[],uuid,jsonb)', 'EXECUTE'),
+  'Authenticated clients cannot execute the private expense writer');
 
 select * from finish();
 rollback;

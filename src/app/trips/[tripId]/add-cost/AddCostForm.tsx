@@ -146,14 +146,16 @@ export function AddCostForm({
           <section className="grid gap-3 rounded-2xl border border-line p-4">
             <h2 className="font-semibold">Confirm {pending.operation === "delete" ? "deletion of " : pending.operation === "update" ? "changes to " : ""}“{pending.title}” · {formatMoney(pending.amountCents, currency)}</h2>
             <p role="status" className="text-sm text-muted">
-              {saving ? "Checking this cost…" : "This cost may already have been recorded. Check Money or retry the same request."}
+              {saving ? "Checking the request…" : canRetry
+                ? "This change may already have been applied. Check Money or retry the same request."
+                : "Only the original profile with active trip membership can confirm this change. Check Money to review the available history."}
             </p>
             {canRetry && <button type="button" disabled={saving} onClick={() => void save(pending)}
               className="min-h-11 rounded-xl bg-ink px-3 font-semibold text-white">Retry this cost</button>}
             <Link href={moneyHref} className="min-h-10 font-semibold text-brand">Check Money</Link>
             <button type="button" disabled={saving} className="min-h-10 text-sm font-semibold"
               onClick={() => {
-                if (window.confirm("Stop retrying this request? If the cost was saved, it will stay in Money.")) storeRequest(null);
+                if (window.confirm("Dismiss recovery for this request? Any change already applied will remain in effect.")) storeRequest(null);
               }}>Dismiss recovery</button>
           </section>
         ) : (!canWrite && !baseExpense) || missingItem || (editing && !baseExpense) ? (
@@ -294,15 +296,6 @@ export function AddCostForm({
               ? `Remaining ${formatMoney(cents - allocations.allocated, currency)}`
               : `Over by ${formatMoney(allocations.allocated - cents, currency)}`}</p>
             {!allocations.valid && <p className="text-sm text-muted">Enter a valid amount for each person. A share can be zero.</p>}
-          {baseExpense && canWrite && !stale && (
-          confirmingDelete ? (
-            <section aria-label="Confirm expense deletion" className="grid gap-2 rounded-xl border border-owe p-3">
-              <p>Deleting this cost changes members’ balances. The itinerary item and any recorded settlements stay in place.</p>
-              <button type="button" className="min-h-11 font-semibold text-owe" onClick={() => void save(undefined, true)}>Delete cost permanently</button>
-              <button type="button" className="min-h-11" onClick={() => setConfirmingDelete(false)}>Keep cost</button>
-            </section>
-          ) : <button type="button" className="min-h-11 font-semibold text-owe" onClick={() => setConfirmingDelete(true)}>Delete cost</button>
-        )}
         </fieldset>
         )}
         <div className="mt-auto grid grid-cols-3 gap-2" role="group" aria-label="Amount keypad">
