@@ -57,8 +57,8 @@ export function restoreExpenseRequest(raw: string, tripId: string, actorId: stri
       && typeof request.title === "string" && typeof request.paidBy === "string" && Array.isArray(request.memberIds)
       && request.memberIds.every((member) => typeof member === "string")
       && (request.itemId === null || typeof request.itemId === "string")
-      && [...expenseTitle(request.title)].length > 0 && [...expenseTitle(request.title)].length <= MAX_EXPENSE_TITLE
-      && validExpenseDetails(request)) return request;
+      && (request.operation === "delete" || ([...expenseTitle(request.title)].length > 0
+        && [...expenseTitle(request.title)].length <= MAX_EXPENSE_TITLE && validExpenseDetails(request)))) return request;
   } catch { /* Invalid local storage is not a request. */ }
   return null;
 }
