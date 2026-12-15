@@ -41,6 +41,8 @@ export const onSuccess = {
   setParticipation: (takingPart: boolean, own = true) => stay(own ? takingPart ? "You’re in" : "You’re out" : "Participants updated"),
 
   // Money
+  writeExpense: (tripId: string, operation?: "create" | "update" | "delete") =>
+    go(operation === "delete" ? "Cost deleted" : operation === "update" ? "Cost updated" : "Cost saved", `/trips/${tripId}/money`),
   createExpense: (tripId: string) => go("Cost saved", `/trips/${tripId}/money`),
   updateExpense: () => stay("Cost updated"),
   deleteExpense: () => stay("Cost deleted"),
