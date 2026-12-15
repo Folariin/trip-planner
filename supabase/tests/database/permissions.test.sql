@@ -73,11 +73,11 @@ select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(),
     'Zero', 0, auth.uid(), array[auth.uid()]) $$, '%valid title, amount%', 'Zero is refused');
 select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
     'Outsider', 1000, auth.uid(), array['00000000-0000-0000-0000-0000000000c3'::uuid]) $$,
-  '%must be active in this trip%', 'An outsider cannot be put in a split');
+  '%must be for active members of this trip%', 'An outsider cannot be put in a split');
 
 select public.test_as('00000000-0000-0000-0000-0000000000c3');
 select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
-    'Outside', 1000, auth.uid(), array[auth.uid()]) $$, '%Active trip membership%', 'An outsider cannot add costs');
+    'Outside', 1000, auth.uid(), array[auth.uid()]) $$, '%Active membership and the original profile%', 'An outsider cannot add costs');
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select throws_like($$ select public.join_expense(test_get('expense')) $$, '%permission denied%', 'Catch-up is gated');
 select throws_like($$ select public.remove_from_expense(test_get('expense'), auth.uid()) $$, '%permission denied%', 'Share removal is gated');
