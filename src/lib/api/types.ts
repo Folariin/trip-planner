@@ -136,7 +136,11 @@ export interface ItemInput {
   estimatedCents?: number | null;
 }
 
-[];
+export interface ExpenseInput {
+  title: string;
+  amountCents: number;
+  paidBy: MemberId;
+  shares: { memberId: MemberId; shareCents: number }[];
   splitType: SplitType;
   itemId?: string | null;
 }
