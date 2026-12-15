@@ -117,7 +117,7 @@ describe("writes", () => {
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
         await api.joinTrip("lisbon-demo", "Kim"),
         await api.setParticipation("walk", "kim", true, "kim"),
-        await api.createExpense({ tripId: "lisbon", actorId: "kim", requestId: "draft", title: "Cost",
+        await api.writeExpense({ tripId: "lisbon", actorId: "kim", requestId: "draft", title: "Cost",
           amountCents: 1, paidBy: "kim", memberIds: ["kim"], itemId: null }),
       ]) {
         expect(result).toMatchObject({ ok: false, error: { code: "not_implemented" } });

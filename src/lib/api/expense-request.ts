@@ -1,3 +1,5 @@
+import { parseToCents } from "../money";
+import type { Trip, TripExpense } from "./types";
 import { participantsFor, type Participation } from "../budget";
 
 export const MAX_EXPENSE_CENTS = 99_999_999;
@@ -12,6 +14,10 @@ export interface ExpenseRequest {
   paidBy: string;
   memberIds: string[];
   itemId: string | null;
+  operation?: "update" | "delete";
+  expenseId?: string;
+  revision?: number;
+  customShares?: { user_id: string; share_cents: number }[];
 }
 
 export function expenseTitle(value: string): string {
@@ -43,6 +49,10 @@ export function defaultExpenseMembers(item: Participation | null, activeIds: str
 export function restoreExpenseRequest(raw: string, tripId: string, actorId: string): ExpenseRequest | null {
   try {
     const request = JSON.parse(raw) as ExpenseRequest;
+    if (request?.operation !== undefined && (
+      !["update", "delete"].includes(request.operation) || typeof request.expenseId !== "string"
+      || !Number.isInteger(request.revision) || (request.revision ?? 0) < 1
+    )) return null;
     if (request?.tripId === tripId && request.actorId === actorId && typeof request.requestId === "string"
       && typeof request.title === "string" && typeof request.paidBy === "string" && Array.isArray(request.memberIds)
       && request.memberIds.every((member) => typeof member === "string")
@@ -63,5 +73,22 @@ export function expenseRoster(paidBy: string, selected: string[], active: string
     unavailablePayer,
     needsReview: unavailablePayer || unavailableMembers.length > 0,
     eligibleSelection: active.filter((id) => selected.includes(id)),
+  };
+}
+
+export function canManageExpense(trip: Trip, viewer: string, expense: TripExpense): boolean {
+  const member = trip.members.find((person) => person.id === viewer);
+  return member?.status === "active"
+    && (member.role === "organizer" || expense.paidBy === viewer || expense.createdBy === viewer);
+}
+
+export function customExpenseShares(selected: string[], amounts: Record<string, string>) {
+  const parsed = selected.map((user_id) => ({ user_id, share_cents: parseToCents(amounts[user_id] ?? "") }));
+  const shares = parsed.filter((share): share is { user_id: string; share_cents: number } =>
+    share.share_cents !== null && share.share_cents >= 0 && share.share_cents <= MAX_EXPENSE_CENTS);
+  return {
+    shares,
+    valid: selected.length > 0 && shares.length === selected.length && new Set(selected).size === selected.length,
+    allocated: shares.reduce((total, share) => total + share.share_cents, 0),
   };
 }

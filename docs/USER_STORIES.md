@@ -203,8 +203,8 @@ As a **member**, I want to record what someone paid, who paid it and who it's fo
 
 As a **member**, I want to set exact amounts per person, so that uneven costs are handled.
 
-- [ ] I can switch to "custom amounts"
-- [ ] I can't save unless the amounts add up to the total
+- [x] I can switch to "custom amounts"
+- [x] I can't save unless the amounts add up to the total
 
 ### US-12 Standalone expense
 *Milestone 3*
@@ -218,9 +218,10 @@ As a **member**, I want to log a cost that isn't on the itinerary (groceries, ga
 
 As the **payer, the person who added it, or the organizer**, I want to fix or delete a wrong expense, so that balances are right.
 
-- [ ] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
-- [ ] Other members can see the expense but not change it
+- [x] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
+- [x] Other members can see the expense but not change it
 - [ ] Corrections and deletions appear in the activity feed with who made them
+  - PR J records actor-attributed activity events. The activity feed UI is tracked separately.
 
 ### US-13 See balances
 *Milestone 3*

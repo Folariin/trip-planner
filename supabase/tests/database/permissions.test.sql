@@ -81,9 +81,10 @@ select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(),
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select throws_like($$ select public.join_expense(test_get('expense')) $$, '%permission denied%', 'Catch-up is gated');
 select throws_like($$ select public.remove_from_expense(test_get('expense'), auth.uid()) $$, '%permission denied%', 'Share removal is gated');
-select throws_like($$ select public.delete_expense(test_get('expense')) $$, '%permission denied%', 'Deletion is gated');
-select throws_like($$ select public.update_expense(test_get('expense'), 'Changed', 1, auth.uid(), '[]', 'custom') $$,
-  '%permission denied%', 'Editing and custom splitting are gated');
+select throws_ok($$ select public.delete_expense(test_get('trip'), gen_random_uuid(), gen_random_uuid(), test_get('expense'), 1) $$,
+  '42501'::char(5), null::text, 'Deletion requires the signed-in actor');
+select throws_ok($$ select public.update_expense(test_get('trip'), gen_random_uuid(), gen_random_uuid(), test_get('expense'), 1,
+    'Changed', 1, auth.uid(), array[auth.uid()]) $$, '42501'::char(5), null::text, 'Correction requires the signed-in actor');
 select is((select sum(share_cents)::bigint from public.expense_shares where expense_id = test_get('expense')), 100000::bigint,
   'Shares still add up to the amount');
 

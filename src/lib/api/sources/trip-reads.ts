@@ -8,7 +8,7 @@ import type { Item, Trip, TripExpense, TripSettlement, TripSummary } from "../ty
 type Tables = Database["public"]["Tables"];
 type Row<T extends keyof Tables> = Tables[T]["Row"];
 type TripFields = Pick<Row<"trips">, "id" | "name" | "destination" | "start_date" | "end_date" | "currency">;
-type ExpenseRow = Pick<Row<"expenses">, "id" | "trip_id" | "item_id" | "title" | "amount_cents" | "paid_by" | "split_type" | "created_by" | "created_at"> & {
+type ExpenseRow = Pick<Row<"expenses">, "id" | "trip_id" | "item_id" | "title" | "amount_cents" | "paid_by" | "split_type" | "created_by" | "created_at"> & { revision?: number } & {
   expense_shares: Pick<Row<"expense_shares">, "user_id" | "share_cents">[];
 };
 type SettlementRow = Pick<Row<"settlements">, "id" | "trip_id" | "from_user" | "to_user" | "amount_cents" | "confirmed_at">;
@@ -17,7 +17,7 @@ type ItemRow = Pick<Database["public"]["Views"]["itinerary_items"]["Row"],
   "estimated_cost_cents" | "created_by" | "revision" | "participant_ids" | "everyone_participates">;
 
 const tripFields = "id,name,destination,start_date,end_date,currency";
-const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at";
+const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at,revision";
 const settlementFields = "id,trip_id,from_user,to_user,amount_cents,confirmed_at";
 const PAGE_SIZE = 200;
 const TRIP_READ_CONCURRENCY = 4;
@@ -93,7 +93,7 @@ export function mapExpense(row: ExpenseRow): TripExpense {
   return {
     id: row.id, tripId: row.trip_id, itemId: row.item_id, title: row.title,
     amountCents: cents(row.amount_cents), paidBy: row.paid_by, splitType: row.split_type,
-    createdBy: row.created_by, createdAt: row.created_at,
+    createdBy: row.created_by, createdAt: row.created_at, revision: row.revision,
     shares: row.expense_shares.map((share) => ({ memberId: share.user_id, shareCents: cents(share.share_cents) })),
   };
 }

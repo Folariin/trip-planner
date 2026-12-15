@@ -121,7 +121,7 @@ begin
 end;
 $$;
 
+-- The combined release opens creation and corrections in the next migration.
+-- Keep this intermediate receipt-based function private during deployment.
 revoke all on function public.create_expense(uuid, uuid, uuid, text, bigint, uuid, uuid[], uuid)
-  from public, anon, authenticated;
-grant execute on function public.create_expense(uuid, uuid, uuid, text, bigint, uuid, uuid[], uuid)
-  to authenticated;
+  from public, anon, authenticated, service_role;

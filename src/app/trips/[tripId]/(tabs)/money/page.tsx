@@ -1,3 +1,4 @@
+import { canManageExpense } from "@/lib/api/expense-request";
 import { PendingExpenseNotice } from "@/components/PendingExpenseNotice";
 import { isDemoMode } from "@/lib/config";
 import Link from "next/link";
@@ -175,6 +176,10 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
                   {e.createdBy !== e.paidBy && <p className="text-sm text-muted">
                     Recorded by {trip.members.find((member) => member.id === e.createdBy)?.displayName ?? "a former member"}
                   </p>}
+                  {canAddCost && canManageExpense(trip, me.id, e) && (
+                    <Link href={`/trips/${trip.id}/add-cost?expense=${e.id}`} aria-label={`Edit ${e.title}`}
+                      className="inline-flex min-h-10 items-center font-semibold text-brand">Edit cost</Link>
+                  )}
                 </div>
                 {mine === null ? (
                   <span className="shrink-0 text-sm text-muted">Not in</span>

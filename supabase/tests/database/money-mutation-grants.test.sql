@@ -1,12 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(23);
 
 select ok(to_regprocedure('public.create_expense(uuid,text,bigint,uuid,jsonb,public.split_type,uuid)') is null, 'Legacy expense creation signature is gone');
 
+select ok(to_regprocedure('public.update_expense(uuid,text,bigint,uuid,jsonb,public.split_type)') is null, 'Unversioned correction signature is gone');
+select ok(to_regprocedure('public.delete_expense(uuid)') is null, 'Unversioned deletion signature is gone');
+
 with mutations(signature) as (values
-  ('public.update_expense(uuid,text,bigint,uuid,jsonb,public.split_type)'),
-  ('public.delete_expense(uuid)'),
   ('public.join_expense(uuid)'),
   ('public.remove_from_expense(uuid,uuid)'),
   ('public.record_settlement(uuid,uuid,bigint)'),
