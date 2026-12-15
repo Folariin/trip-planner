@@ -132,8 +132,7 @@ export function AddCostForm({
       return result;
     }, () => {
       const operation = retry?.operation ?? (deleting ? "delete" : baseExpense ? "update" : undefined);
-      const effect = onSuccess.createExpense(tripId);
-      return { ...effect, message: operation === "delete" ? "Cost deleted" : operation === "update" ? "Cost updated" : effect.message };
+      return onSuccess.writeExpense(tripId, operation);
     });
   }
 
