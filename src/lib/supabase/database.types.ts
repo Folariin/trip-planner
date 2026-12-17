@@ -251,7 +251,7 @@ isOneToOne: false
 { Args: { "p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_expected_creator"?: string,"p_name": string,"p_start_date"?: string,"p_trip_id": string }; Returns: string
                            },
 "delete_expense":
-{ Args: { "p_actor_id": string,"p_expense_id": string,"p_request_id": string,"p_revision": number,"p_trip_id": string }; Returns: string
+{ Args: { "p_actor_id": string,"p_confirm_former_balances"?: boolean,"p_expense_id": string,"p_request_id": string,"p_revision": number,"p_trip_id": string }; Returns: string
                            },
 "equal_shares":
 { Args: { "p_amount_cents": number,"p_users": (string)[] }; Returns: {

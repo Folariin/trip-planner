@@ -5,7 +5,8 @@ alter table public.expenses add column revision integer not null default 1 check
 create function private.write_expense(
   p_trip_id uuid, p_actor_id uuid, p_request_id uuid, p_expense_id uuid,
   p_revision integer, p_operation text, p_title text, p_amount_cents bigint,
-  p_paid_by uuid, p_member_ids uuid[], p_item_id uuid, p_custom_shares jsonb
+  p_paid_by uuid, p_member_ids uuid[], p_item_id uuid, p_custom_shares jsonb,
+  p_confirm_former_balances boolean default false
 )
 returns uuid
 language plpgsql
@@ -124,8 +125,13 @@ begin
   select coalesce(array_agg(user_id), '{}') into v_locked from public.expense_shares
     where expense_id = p_expense_id and not (user_id = any(v_active));
   if p_operation = 'delete' then
-    if not v_organizer and (cardinality(v_locked) > 0 or not (v_old.paid_by = any(v_active))) then
-      raise exception 'Only an active organizer can delete a cost involving former members' using errcode = '42501';
+    if cardinality(v_locked) > 0 or not (v_old.paid_by = any(v_active)) then
+      if not v_organizer then
+        raise exception 'Only an active organizer can delete a cost involving former members' using errcode = '42501';
+      end if;
+      if p_confirm_former_balances is not true then
+        raise exception 'Confirm the impact on former members’ balances before deleting' using errcode = 'PT412';
+      end if;
     end if;
     delete from public.expenses where id = v_id;
     perform public.log(p_trip_id, 'expense.deleted', v_old.title, v_id);
@@ -180,7 +186,7 @@ begin
 end;
 $$;
 
-revoke all on function private.write_expense(uuid, uuid, uuid, uuid, integer, text, text, bigint, uuid, uuid[], uuid, jsonb)
+revoke all on function private.write_expense(uuid, uuid, uuid, uuid, integer, text, text, bigint, uuid, uuid[], uuid, jsonb, boolean)
   from public, anon, authenticated, service_role;
 
 drop function public.create_expense(uuid, uuid, uuid, text, bigint, uuid, uuid[], uuid);
@@ -201,14 +207,15 @@ as $$ select private.write_expense(p_trip_id, p_actor_id, p_request_id, p_expens
 
 drop function public.delete_expense(uuid);
 create function public.delete_expense(
-  p_trip_id uuid, p_actor_id uuid, p_request_id uuid, p_expense_id uuid, p_revision integer
+  p_trip_id uuid, p_actor_id uuid, p_request_id uuid, p_expense_id uuid, p_revision integer,
+  p_confirm_former_balances boolean default false
 ) returns uuid language sql security definer set search_path = ''
 as $$ select private.write_expense(p_trip_id, p_actor_id, p_request_id, p_expense_id, p_revision, 'delete',
-  null, null, null, null, null, null); $$;
+  null, null, null, null, null, null, p_confirm_former_balances); $$;
 
 revoke all on function public.create_expense(uuid, uuid, uuid, text, bigint, uuid, uuid[], uuid, jsonb),
   public.update_expense(uuid, uuid, uuid, uuid, integer, text, bigint, uuid, uuid[], jsonb),
-  public.delete_expense(uuid, uuid, uuid, uuid, integer) from public, anon, authenticated, service_role;
+  public.delete_expense(uuid, uuid, uuid, uuid, integer, boolean) from public, anon, authenticated, service_role;
 grant execute on function public.create_expense(uuid, uuid, uuid, text, bigint, uuid, uuid[], uuid, jsonb),
   public.update_expense(uuid, uuid, uuid, uuid, integer, text, bigint, uuid, uuid[], jsonb),
-  public.delete_expense(uuid, uuid, uuid, uuid, integer) to authenticated;
+  public.delete_expense(uuid, uuid, uuid, uuid, integer, boolean) to authenticated;

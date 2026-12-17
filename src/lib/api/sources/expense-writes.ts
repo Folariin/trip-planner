@@ -12,7 +12,7 @@ export async function writeSupabaseExpense(
     p_member_ids: request.memberIds, p_custom_shares: request.customShares,
   };
   const target = { p_expense_id: request.expenseId!, p_revision: request.revision! };
-  const query = request.operation === "delete" ? client.rpc("delete_expense", { ...identity, ...target })
+  const query = request.operation === "delete" ? client.rpc("delete_expense", { ...identity, ...target, p_confirm_former_balances: request.confirmFormerBalances })
     : request.operation === "update" ? client.rpc("update_expense", { ...identity, ...target, ...details })
     : client.rpc("create_expense", { ...identity, ...details, p_item_id: request.itemId ?? undefined });
   const { data, error, status } = await query.abortSignal(AbortSignal.timeout(15_000));
@@ -23,6 +23,7 @@ export async function writeSupabaseExpense(
   if (status === 401 || status === 403 || error?.code === "42501") {
     return { ok: false, error: { code: "forbidden", message: "This profile does not have permission to make this expense change." } };
   }
+  if (error?.code === "PT412") return { ok: false, error: { code: "invalid", message: "Confirm the impact on former members’ balances before deleting." } };
   if (error?.code === "22023") return { ok: false, error: { code: "invalid", message: "Check the cost details and choose active trip members." } };
   if (error?.code === "PT404") return { ok: false, error: { code: "not_found", message: "This expense or linked item is no longer in the trip." } };
   if (error?.code === "PT409") return { ok: false, error: { code: "conflict", message: "The cost changed or this request ID was already used. Review the saved cost in Money." } };

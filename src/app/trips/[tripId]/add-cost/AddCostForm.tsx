@@ -107,7 +107,7 @@ export function AddCostForm({
 
   async function save(retry?: ExpenseRequest, deleting = false) {
     if (retry ? !canRetry : !canWrite || pending || (deleting
-      ? !canDelete || !baseExpense?.revision || stale
+      ? !confirmingDelete || !canDelete || !baseExpense?.revision || stale
       : !canSave)) return;
     setError("");
     await run(async () => {
@@ -120,6 +120,7 @@ export function AddCostForm({
         itemId: item?.id ?? null,
         ...(baseExpense && { operation: deleting ? "delete" as const : "update" as const,
           expenseId: baseExpense.id, revision: baseExpense.revision }),
+        ...(deleting && isOrganizer && { confirmFormerBalances: true }),
         ...(!deleting && custom && { customShares: allocations.shares }),
       };
       try { storeRequest(request); }

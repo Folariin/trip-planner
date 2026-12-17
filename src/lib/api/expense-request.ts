@@ -16,6 +16,7 @@ export interface ExpenseRequest {
   itemId: string | null;
   operation?: "update" | "delete";
   expenseId?: string;
+  confirmFormerBalances?: boolean;
   revision?: number;
   customShares?: { user_id: string; share_cents: number }[];
 }
