@@ -65,7 +65,7 @@ try {
   await button(guest, "Join the trip").click();
   const jwt = (await (await attempted).allHeaders()).authorization.split(" ")[1];
   const visitor = createClient(api, key, { accessToken: async () => jwt });
-  const user = data(await visitor.auth.getUser(jwt));
+  const user = data(await owner.auth.getUser(jwt));
   await guest.waitForURL("**/catch-up?joined=1");
   await visible(guest.getByRole("heading", { name: "Catch up on Alpine weekend" }));
   await visible(guest.getByText("Live updates connected", { exact: true }));
