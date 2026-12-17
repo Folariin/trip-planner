@@ -90,9 +90,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `deleteExpense` | `delete_expense()` | — | stay, refresh | ⬜ (US-24) |
 | `joinExpenses` | `join_expense()` per id | Catch up | → Plan | 🟡 |
 | `removeFromExpense` | `remove_from_expense()` | — | stay, refresh | ⬜ payer undo (US-22) |
-| `recordSettlement` | `record_settlement()` | Money ("I paid") | stay, refresh | 🟡 |
-| `confirmSettlement` | `confirm_settlement()` | Money (receiver) | stay, refresh | 🟡 |
-| `cancelSettlement` | `cancel_settlement()` | Money | stay, refresh | 🟡 |
+| `writeSettlement` | `write_settlement()` | Money: record, confirm or cancel | stay, refresh | ✅ |
 
 ## Works for real in demo mode
 
