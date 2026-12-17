@@ -73,47 +73,11 @@ jobs:
           CHECKS_FILE: checks.md
         run: bash .github/scripts/check-management-access.sh project pooler auth
 
-      - name: Project is running
+      - name: Project health and anonymous sign-ins
         if: ${{ !cancelled() && steps.settings.outcome == 'success' }}
-        run: |
-          code=$(curl -sS -o project.json -w '%{http_code}' \
-            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-            "https://api.supabase.com/v1/projects/$PROJECT_REF")
-          [ "$code" = "200" ] || { rm -f project.json; echo "::error::Can't read the project (HTTP $code)."; exit 1; }
-          status=$(jq -r '.status' project.json)
-          region=$(jq -r '.region' project.json)
-          rm -f project.json
-          echo "Project status: $status ($region)"
-          echo "| Project status | \`$status\` ($region) |" >> checks.md
-          if [ "$status" != "ACTIVE_HEALTHY" ]; then
-            echo "::error::Project status is $status. A free project pauses after a week without activity: restore it in the Supabase dashboard."
-            exit 1
-          fi
-
-      - name: Anonymous sign-ins are enabled
-        if: ${{ !cancelled() && steps.settings.outcome == 'success' }}
-        run: |
-          code=$(curl -sS -o auth.json -w '%{http_code}' \
-            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-            "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth")
-          if [ "$code" != "200" ]; then
-            rm -f auth.json
-            echo "| Anonymous sign-ins | not checked (token can't read auth config) |" >> checks.md
-            echo "::error::Can't read the auth config (HTTP $code), so anonymous sign-ins weren't checked. Check them by hand: Authentication → Sign In / Providers."
-            exit 1
-          fi
-          anon=$(jq -r '.external_anonymous_users_enabled' auth.json)
-          signup_disabled=$(jq -r '.disable_signup' auth.json)
-          captcha=$(jq -r '.security_captcha_enabled' auth.json)
-          rm -f auth.json
-          echo "Anonymous sign-ins: $anon | sign-ups disabled: $signup_disabled | CAPTCHA: $captcha"
-          {
-            echo "| Anonymous sign-ins | \`$anon\` |"
-            echo "| Sign-ups disabled | \`$signup_disabled\` |"
-            echo "| CAPTCHA | \`$captcha\` |"
-          } >> checks.md
-          [ "$anon" = "true" ] || { echo "::error::Anonymous sign-ins are off. Turn on Authentication → Sign In / Providers → Anonymous sign-ins."; exit 1; }
-          [ "$signup_disabled" != "true" ] || { echo "::error::New sign-ups are disabled, which also blocks anonymous sign-ins."; exit 1; }
+        env:
+          CHECKS_FILE: checks.md
+        run: bash .github/scripts/check-target-health.sh
 
       - name: Link project
         id: link

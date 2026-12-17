@@ -13,7 +13,7 @@
  │   actions)       │        │  Realtime (live updates)     │
  └──────────────────┘        └──────────────────────────────┘
           ▲                                ▲
-          │ deploys on push                │ migrations on merge to main
+          │ releases after verification                │ migrations on merge to main
  ┌────────┴────────────────────────────────┴─────┐
  │  GitHub: repo + Actions (CI, db-migrate)      │
  └───────────────────────────────────────────────┘
@@ -28,8 +28,8 @@ There are two Supabase projects, so previews and testing never touch real trips:
 | Environment | App | Supabase project | Schema changes applied by |
 | --- | --- | --- | --- |
 | Local | `npm run dev` | Local stack (`npm run db:start`), or the development project | `npx supabase db reset` (local) |
-| Development / preview | Vercel preview URL per PR | **development** project | Manual run of *Deploy database migrations* → `development` |
-| Production | Vercel production URL | **production** project | Automatically on merge to `main` |
+| Development / preview | Vercel preview URL per PR | **development** project | Automatically on `main`, before production |
+| Production | Vercel production URL | **production** project | Automatically on `main`, after development verification |
 
 GitHub keeps each project's settings in a matching **GitHub environment** (Settings → Environments). **Development settings have their own names**, so a development job never refers to a production secret at all:
 
@@ -48,7 +48,7 @@ GitHub keeps each project's settings in a matching **GitHub environment** (Setti
 The access token needs permission to read the project, its database pooling config (`database_pooling_config_read`) and its auth config (`auth_config_read`).
 
 Guard rails:
-- **No inheritance.** Each workflow has one "Load … settings" step per target, guarded by `if:` (`.github/scripts/load-target-settings.sh`), and each references only its own target's names. GitHub fills in a missing environment secret from the repository, so referencing `secrets.SUPABASE_DB_PASSWORD` in a development job could quietly hand it the production password. With the split, a missing development setting is just empty, and the job fails.
+- **No inheritance.** The reusable migration job and standalone verification have one "Load … settings" step per target, guarded by `if:` (`.github/scripts/load-target-settings.sh`), and each references only its own target's names. GitHub fills in a missing environment secret from the repository, so referencing `secrets.SUPABASE_DB_PASSWORD` in a development job could quietly hand it the production password. With the split, a missing development setting is just empty, and the job fails.
 - **Never production from development.** `.github/scripts/supabase-target.sh` refuses a development job unless:
   - the `development` environment sets `SUPABASE_TARGET=development` and its own `SUPABASE_DEV_PROJECT_REF`, access token and password
   - `SUPABASE_PRODUCTION_PROJECT_REF` is set, and the development ref is **not** the production ref
@@ -82,10 +82,8 @@ Only **publishable** (`sb_publishable_…`) or **legacy anon** keys may be in `N
 
 1. Write a new file in `supabase/migrations/`. CI applies every migration to a throwaway database and runs the permission tests.
 2. The PR also runs a **dry run against production**, showing exactly what merging would apply.
-3. To try it on real infrastructure first, run *Deploy database migrations* manually on the branch: environment `development`, dry run off.
-4. Merging to `main` applies it to **production**, then checks nothing is left pending.
-5. If a deploy fails (paused project, wrong password), fix the cause and re-run the workflow manually: environment `production`, dry run off. No schema change is needed; `db push` only applies what's missing.
-6. **Unexpected history stops everything.** If the database has migrations the repo doesn't, or a pending migration is older than one already applied, "Migration status before" fails, and neither the dry run nor the apply runs. The job summary lists every version. Resolve it by hand (add the missing files, or repair the database's history), then re-run.
+3. A push to main waits for CI on that exact SHA, applies and verifies development and then production, and stages a Vercel Production build. The workflow rechecks the commit before promoting it.
+4. See the [release setup and recovery runbook](RELEASE.md) for owner configuration, manual dry runs and retries.
 
 ## Data model
 
@@ -344,15 +342,16 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 
 | Trigger | Target | Does |
 | --- | --- | --- |
-| Push to `main` changing migrations or this workflow | production | Applies migrations, then fails if any are still pending |
-| Pull request changing migrations or this workflow | production | **Dry run only**, changes nothing |
-| Manual run | development or production (you choose) | Dry run (default) or apply |
+| Every push to `main` | development, then production | Apply and verify each database, then release the verified app commit |
+| Same-repository PR changing migrations or deployment automation | production | Read-only dry run |
+| Manual dry run | chosen environment | Read-only dry run, including from a topic branch |
+| Manual apply on `main` | development, or development followed by production | Require successful CI. Production selection also releases the app |
 
 **GitHub runners have no IPv6**, and a project's direct database address is IPv6-only, so the CLI has to connect through the IPv4 connection pooler. `supabase link` looks up the pooler address with the access token, and silently skips it if the token isn't allowed to read it. The workflow checks right after `link`, and fails with an explanation if no pooler address was recorded.
 
 Migration status is read with `supabase migration list --remote --output-format json`. In CLI 3.x, `-o json` is a different, legacy flag and still prints a text table. The script refuses anything but the expected JSON shape and never prints the raw output, which identifies the project. Its behaviour on each CLI 3.5.0 output format is tested in `.github/scripts/tests/` (run in CI).
 
-Every run links the project, writes a table of applied and pending migrations to the job summary, and runs `supabase db push --remote` (`--dry-run`, or `--yes` to apply). With CLI 3.x both flags matter: without `--remote` the CLI targets a local database, and without `--yes` it refuses to change a hosted database from CI. That combination is what broke the first deploys.
+The reusable `db-target.yml` job links the selected project and checks migration history before any push. It uses `supabase db push --remote --dry-run` for dry runs and `supabase db push --remote --yes` for applies with pending migrations. An apply checks history again, requires zero pending migrations, verifies the project's health and anonymous sign-ins, and runs the read-only trip constraint audit. A single workflow-level queue serializes all hosted applies and app releases. Dry runs are read-only and use separate groups.
 
 ### `verify-infra.yml`: checks a project's setup (read-only)
 
@@ -375,7 +374,9 @@ The CLI is pinned to one exact version (currently **3.5.0**) in `package.json`, 
 3. On the PR, check that the database job and the production dry run pass, then run *Verify infrastructure*.
 
 ### Vercel: app deploys
-Vercel's GitHub integration builds every PR as a preview and deploys `main` to production. No workflow file is needed. Make the CI checks required on `main` in GitHub branch protection, so nothing broken gets merged.
+Vercel’s Git integration builds previews. The branch rule in [vercel.json](../vercel.json) disables Git-triggered deployments of main. The release workflow checks successful push CI for the exact current SHA, then serializes development verification, production verification, and app release in one queue. It builds on Vercel without assigning production domains and checks the current SHA and CI again before promotion. Read-only dry runs use separate concurrency groups.
+
+Follow the [release setup and recovery runbook](RELEASE.md) before merging the workflow. Previously deployed application code must stay compatible with migrations until the new build is serving traffic.
 
 ### Secrets and settings
 
@@ -428,7 +429,7 @@ Money displays a recovery link for an unresolved expense belonging to the curren
 
 #### Production release hold
 
-Keep PR I unmerged until PR J delivers expense editing and deletion. Vercel production tracks main, and the migration workflow applies pending migrations to production when they reach main. The browser calls Supabase with a publishable key, so an app-side environment check cannot restrict a granted RPC. Local builds and isolated development previews can test recording against a development database that has the PR migrations.
+Release expense recording, editing and deletion together through the combined release PR. After a merge to main, the release pipeline requires exact-commit CI and verifies both databases before it promotes the app on Vercel. The browser calls Supabase with a publishable key, so an app-side environment check cannot restrict a granted RPC. Local builds and isolated development previews can test recording against a development database that has the PR migrations.
 
 The production baseline includes the financial RPC security hotfix from PR #123. API callers cannot execute the legacy expense and settlement mutations, and the receipt-based creation signature is absent. The combined PR I and PR J release enables creation, editing and deletion together. PR L owns restoring settlement write access.
 
