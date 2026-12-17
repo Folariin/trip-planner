@@ -82,10 +82,8 @@ Only **publishable** (`sb_publishable_…`) or **legacy anon** keys may be in `N
 
 1. Write a new file in `supabase/migrations/`. CI applies every migration to a throwaway database and runs the permission tests.
 2. The PR also runs a **dry run against production**, showing exactly what merging would apply.
-3. A push to `main` applies and verifies **development**, then applies and verifies **production**. Production is skipped unless development passed. GitHub releases the app only after both jobs pass. Keep migrations compatible with the running app during this interval. PR preview apps can be ahead of the shared development schema, so test branch migrations locally.
-4. For troubleshooting, open Actions → **Deploy database migrations** → **Run workflow**. Dry run is the default and targets only the selected database. For an apply, select the `main` branch and turn off dry run. Selecting development only runs development. Selecting production runs both stages in order. Manual database runs leave the app release to the automatic workflow.
-5. If a deployment fails, fix the cause and rerun the failed run if its commit is still current. Rerunning all jobs is safe too: the CLI applies only pending migrations, and verification still runs when nothing is pending. If main has advanced, use the latest main run. For a Vercel-only failure, rerun the failed release job after fixing its configuration.
-6. The deploy job stops before a push when the database has migrations missing from the checkout or a pending migration is older than an applied one. Review the history table and reconcile the mismatch deliberately before retrying. Automation never resets a hosted database.
+3. A push to main waits for CI on that exact SHA, applies and verifies development and then production, and stages a Vercel Production build. The workflow rechecks the commit before promoting it.
+4. See the [release setup and recovery runbook](RELEASE.md) for owner configuration, manual dry runs and retries.
 
 ## Data model
 
@@ -347,7 +345,7 @@ Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to
 | Every push to `main` | development, then production | Apply and verify each database, then release the verified app commit |
 | Same-repository PR changing migrations or deployment automation | production | Read-only dry run |
 | Manual dry run | chosen environment | Read-only dry run, including from a topic branch |
-| Manual apply on `main` | development, or development followed by production | Apply and verify, with no app release |
+| Manual apply on `main` | development, or development followed by production | Require successful CI. Production selection also releases the app |
 
 **GitHub runners have no IPv6**, and a project's direct database address is IPv6-only, so the CLI has to connect through the IPv4 connection pooler. `supabase link` looks up the pooler address with the access token, and silently skips it if the token isn't allowed to read it. The workflow checks right after `link`, and fails with an explanation if no pooler address was recorded.
 
@@ -376,11 +374,9 @@ The CLI is pinned to one exact version (currently **3.5.0**) in `package.json`, 
 3. On the PR, check that the database job and the production dry run pass, then run *Verify infrastructure*.
 
 ### Vercel: app deploys
-Vercel's Git integration still builds PR previews. The branch rule in [`vercel.json`](../vercel.json) disables direct Git deployments of `main`. After verifying both databases, the GitHub release job checks that its commit is still at the tip of `main` and sends that checkout to Vercel for a Production build. Older queued runs skip the app release when a newer commit has reached main. Keep CI required on main.
+Vercel’s Git integration builds previews. The branch rule in [vercel.json](../vercel.json) disables Git-triggered deployments of main. The release workflow checks successful push CI for the exact current SHA, then serializes development verification, production verification, and app release in one queue. It builds on Vercel without assigning production domains and checks the current SHA and CI again before promotion. Read-only dry runs use separate concurrency groups.
 
-**Before merging the release workflow**, create the GitHub environment `production-release` with a deployment branch policy restricted to `main`. Set the environment variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` from the existing Vercel project, and the environment secret `VERCEL_TOKEN` using a token scoped to the account or team that can deploy that project. This release environment does not need any Supabase deployment credentials. Keep Vercel's Production build variables configured as below. Let any earlier hosted migration run finish before merging the workflow change.
-
-A missing release setting or build failure leaves the existing production deployment serving traffic. Restore the setting and rerun the failed job for current main. Keep direct Git production deploys disabled so a retry cannot bypass the schema gate.
+Follow the [release setup and recovery runbook](RELEASE.md) before merging the workflow. Previously deployed application code must stay compatible with migrations until the new build is serving traffic.
 
 ### Secrets and settings
 

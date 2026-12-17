@@ -46,6 +46,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: supabase/setup-cli@v3
@@ -89,6 +90,12 @@ jobs:
           echo "::error title=No IPv4 pooler::supabase link didn't record the connection pooler."
           bash .github/scripts/check-management-access.sh pooler
           exit 1
+
+      - name: Check this commit is still current before database writes
+        if: env.DRY_RUN == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/check-release-commit.sh current
 
       - name: Check history, apply or dry run, and verify
         run: bash .github/scripts/deploy-migrations.sh

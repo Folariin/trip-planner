@@ -130,3 +130,5 @@ Open http://localhost:3000.
 - **New tables, policies or functions come with permission tests** in `supabase/tests/database/`.
 - **Branches:** `feat/...`, `fix/...`, `chore/...`. Open a PR into `main`; CI must pass before merging.
 - **Database changes** always go in a new file in `supabase/migrations/`. Never edit a migration that has already run.
+
+Production release setup and recovery are documented in the [release runbook](docs/RELEASE.md).

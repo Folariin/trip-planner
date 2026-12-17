@@ -1,4 +1,4 @@
-name: Deploy database migrations
+name: Release main and migrate databases
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Development only, or development followed by production on apply
+        description: Development only, or both databases followed by the app on apply
         type: choice
         options: [development, production]
         default: development
@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # Serialize the whole write-and-release sequence, including manual apply and retries.
 # Dry runs are read-only and do not occupy the deployment queue.
@@ -46,7 +47,22 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_ACCESS_TOKEN || '' }}
       SUPABASE_DB_PASSWORD: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_DB_PASSWORD || '' }}
 
+  ci-gate:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Wait for successful push CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/check-release-commit.sh wait-ci
+
   development:
+    needs: ci-gate
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
     uses: ./.github/workflows/db-target.yml
     with:
@@ -68,46 +84,23 @@ jobs:
   release:
     name: Release production app
     needs: production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     environment: production-release
     steps:
-      - name: Check the release is still at main
-        id: current
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
-          [[ "$current" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::Could not verify the main commit."; exit 1; }
-          if [[ "$GITHUB_SHA" == "$current" ]]; then
-            echo 'release=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'A newer main commit will release through its own verified run.'
-          fi
-
       - uses: actions/checkout@v7
-        if: steps.current.outputs.release == 'true'
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
-        if: steps.current.outputs.release == 'true'
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
-      # Keep the build on Vercel so its Production environment and system variables are available.
-      - name: Deploy verified commit to Vercel
-        if: steps.current.outputs.release == 'true'
+      - name: Build and promote the verified commit
         env:
+          GH_TOKEN: ${{ github.token }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          set -euo pipefail
-          : "${VERCEL_ORG_ID:?Set VERCEL_ORG_ID in production-release}"
-          : "${VERCEL_PROJECT_ID:?Set VERCEL_PROJECT_ID in production-release}"
-          : "${VERCEL_TOKEN:?Set VERCEL_TOKEN in production-release}"
-          npx --yes vercel@69.1.0 deploy --prod --yes --token "$VERCEL_TOKEN"
+        run: bash .github/scripts/release-vercel.sh

@@ -63,12 +63,13 @@ for path in sorted(wf_dir.glob("*.yml")):
 caller = (wf_dir / "db-migrate.yml").read_text()
 target = (wf_dir / "db-target.yml").read_text()
 jobs = dict(re.findall(r"^  ([\w-]+):\n((?:^(?:    .*|\s*)\n)*)", caller.split("jobs:\n", 1)[1], re.M))
-development, production, release, dry_run = (jobs.get(name, "") for name in ("development", "production", "release", "dry-run"))
-report("environment: development" in development and "dry_run: false" in development, "main flow applies to development")
+gate, development, production, release, dry_run = (jobs.get(name, "") for name in ("ci-gate", "development", "production", "release", "dry-run"))
+report("needs: ci-gate" in development and "check-release-commit.sh wait-ci" in gate
+       and "actions: read" in caller and "environment: development" in development and "dry_run: false" in development, "successful exact main CI is required before development")
 report("needs: development" in production and "environment: production" in production and "dry_run: false" in production,
        "production applies only after development succeeds")
-report("needs: production" in release and "github.event_name == 'push'" in release and "environment: production-release" in release,
-       "production app release follows production verification and cannot run on PR/manual DB runs")
+report("needs: production" in release and "environment: production-release" in release,
+       "production app release follows production verification and depends on the successful production apply")
 report(all("pull_request" not in job and not re.search(r"always\(\)|failure\(\)|!cancelled\(\)", job)
            for job in (development, production, release)),
        "write and release jobs never override successful dependency requirements or run on PRs")
@@ -87,9 +88,10 @@ report("hosted-database-deployment" in caller and "queue: max" in caller and "ca
 report("Check history, apply or dry run, and verify" in target and "bash .github/scripts/deploy-migrations.sh" in target
        and target.index("Require main for hosted writes") < target.index("Link project"),
        "reusable job guards the write ref and calls the verified deployment sequence")
-report("ref: ${{ github.sha }}" in release and "steps.current.outputs.release == 'true'" in release
-       and 'vercel@' in release and ' deploy --prod ' in release,
-       "Vercel deploys the verified main commit after checking that it is still current")
+report("ref: ${{ github.sha }}" in release and "release-vercel.sh" in release
+       and "check-release-commit.sh current" in target
+       and target.index("check-release-commit.sh current") < target.index("bash .github/scripts/deploy-migrations.sh"),
+       "database writes and Vercel release verify the current commit")
 config = json.loads((wf_dir.parent.parent / "vercel.json").read_text())
 report(config["git"]["deploymentEnabled"] == {"main": False}, "Vercel direct main deploys are off and PR previews remain on")
 
