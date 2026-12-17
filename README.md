@@ -52,7 +52,7 @@ npm install
 cp .env.example .env.local   # then fill in the settings for the local or development stack
 ```
 
-For a personal hosted development project, link and explicitly target that project. For the shared development project, use the Deploy database migrations workflow. For a local stack, use `npm run db:start` instead.
+For a personal hosted development project, link and explicitly target that project. For the shared development project, migrations deploy after merging to `main`. See [Deployment and recovery](docs/ARCHITECTURE.md#migration-strategy) for the manual workflow and production release setup. For a local stack, use `npm run db:start` instead.
 
 ```bash
 npx supabase link --project-ref <your-project-ref>
@@ -130,3 +130,5 @@ Open http://localhost:3000.
 - **New tables, policies or functions come with permission tests** in `supabase/tests/database/`.
 - **Branches:** `feat/...`, `fix/...`, `chore/...`. Open a PR into `main`; CI must pass before merging.
 - **Database changes** always go in a new file in `supabase/migrations/`. Never edit a migration that has already run.
+
+Production release setup and recovery are documented in the [release runbook](docs/RELEASE.md).
