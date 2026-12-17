@@ -1,0 +1,54 @@
+name: Expense browser acceptance
+on:
+  push:
+    branches: [qa/combined-expense-release]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - run: npm ci
+      - name: Verify the combined release never opens creation alone
+        run: |
+          set -euo pipefail
+          mv supabase/migrations/20261213000000_actual_expenses.sql "$RUNNER_TEMP/actual-expenses.sql"
+          mv supabase/migrations/20261214000000_manage_expenses.sql "$RUNNER_TEMP/manage-expenses.sql"
+          supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+          eval "$(supabase status -o env 2>/dev/null | grep '^DB_URL=')"
+          test "$(psql "$DB_URL" -XAtc "select count(*) from supabase_migrations.schema_migrations")" = 10
+          mv "$RUNNER_TEMP/actual-expenses.sql" supabase/migrations/20261213000000_actual_expenses.sql
+          supabase migration up --local
+          test "$(psql "$DB_URL" -XAtc "select count(*) from supabase_migrations.schema_migrations")" = 11
+          test "$(psql "$DB_URL" -XAtc "select not has_function_privilege('authenticated','public.create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid)','EXECUTE')")" = t
+          echo 'PASS creation stays private after only the PR I migration'
+          mv "$RUNNER_TEMP/manage-expenses.sql" supabase/migrations/20261214000000_manage_expenses.sql
+          supabase migration up --local
+          test "$(psql "$DB_URL" -XAtc "select count(*) from supabase_migrations.schema_migrations")" = 12
+          echo 'PASS isolated upgrade from the 10-migration main baseline'
+      - name: Record real linked and standalone expenses in two Chrome contexts
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY)=')"
+          test "$API_URL" = 'http://127.0.0.1:54321'
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-package-lock playwright@1.57.0
+          npm run build
+          npm run start -- --port 3210 > "$RUNNER_TEMP/expense-app.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/expense-app.log"' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:3210/trips/new >/dev/null; then break; fi
+            sleep 1
+          done
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          node .github/qa/expense-recording.cjs
+          node .github/qa/expense-browser.cjs
