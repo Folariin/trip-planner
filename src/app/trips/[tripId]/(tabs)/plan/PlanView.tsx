@@ -15,6 +15,7 @@ import { safeItemUrl } from "@/lib/api/item-input";
 import { ItemDialog } from "./ItemDialog";
 import { PendingItemChange } from "./PendingItemChange";
 import { onSuccess } from "@/lib/api/effects";
+import { appliesToItem } from "@/lib/catchUp";
 import { shareOf } from "@/lib/balances";
 import { estimateShares, isEveryone, participantsFor } from "@/lib/budget";
 import { dayParts, formatDay, formatMoney, formatTime } from "@/lib/format";
@@ -27,7 +28,7 @@ const subscribe = (callback: () => void) => {
 };
 const emptyPending = () => "";
 
-export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost, canManage, initialDay }: {
+export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCost, canManage, initialDay, initialMineOnly }: {
   trip: Trip;
   items: Item[];
   expenses: TripExpense[];
@@ -36,6 +37,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   canAddCost: boolean;
   canManage: boolean;
   initialDay: string | null;
+  initialMineOnly: boolean;
 }) {
   const { run, busy } = useMutation();
   const [participationRecovery, setParticipationRecovery] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
   }
   const latest = editor?.item ? items.find((item) => item.id === editor.item?.id) : undefined;
   const retryPending = pending && canManage ? () => send(pending, true) : undefined;
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(initialMineOnly);
   const [hideIdeas, setHideIdeas] = useState(false);
 
   const active = trip.members.filter((m) => m.status === "active");
@@ -120,17 +122,15 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
     return map;
   }, [expenses]);
 
-  const appliesToMe = (item: Item) =>
-    participantsFor(item, activeIds).includes(meId) ||
-    (expensesByItem.get(item.id) ?? []).some((e) => e.shares.some((s) => s.memberId === meId));
-
-  const visible = items
+  const filtered = items.filter((item) =>
+    (!mineOnly || appliesToItem(item, activeIds, meId, expensesByItem.get(item.id) ?? []))
+    && (!hideIdeas || item.status !== "proposed"),
+  );
+  const visible = filtered
     .filter((i) => (selected === UNSCHEDULED ? !i.day : i.day === selected))
-    .filter((i) => !mineOnly || appliesToMe(i))
-    .filter((i) => !hideIdeas || i.status !== "proposed")
     .sort((a, b) => (a.startTime ?? "99").localeCompare(b.startTime ?? "99"));
 
-  const countFor = (day: string) => items.filter((i) => (day === UNSCHEDULED ? !i.day : i.day === day)).length;
+  const countFor = (day: string) => filtered.filter((i) => (day === UNSCHEDULED ? !i.day : i.day === day)).length;
 
   function changeParticipation(item: Item, memberId: string | null, takingPart: boolean) {
     if (participationRecovery) return;
@@ -192,6 +192,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
 
       <div className="flex flex-wrap gap-2">
         <FilterChip on={mineOnly} onClick={() => setMineOnly(!mineOnly)}>What applies to me</FilterChip>
+        <Link href={`/trips/${trip.id}/catch-up`} className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-semibold text-brand">Catch up</Link>
         <FilterChip on={hideIdeas} onClick={() => setHideIdeas(!hideIdeas)}>Hide proposed</FilterChip>
       </div>
 

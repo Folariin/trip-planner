@@ -101,7 +101,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
   - balances and settle-up suggestions (`balances.ts`). Money uses confirmed transfers and includes former members. Pending payments appear in history and reduce the sender’s actionable suggestions.
   - a $0 share (you're in a cost that rounded to nothing) is shown as "you're in, $0 share", not as "Not in"
   - trip budget, including free vs. not-yet-estimated items (`budget.ts`)
-  - late-joiner catch-up (`catchUp.ts`): existing shares are always shown and counted, equal splits are previewed with `addMemberToEqualSplit()`, custom splits are never guessed and go to the payer
+  - read-only catch-up: newly joined trips with content show itinerary estimates, existing commitments, and eligible equal-split previews. Plan links back to catch-up. Expense joining and undo are deferred.
 
 ## Other gaps before the MVP
 

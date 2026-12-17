@@ -6,13 +6,13 @@ import { PlanView } from "./PlanView";
 
 export default async function PlanPage({ params, searchParams }: {
   params: Promise<{ tripId: string }>;
-  searchParams: Promise<{ day?: string | string[] }>;
+  searchParams: Promise<{ day?: string | string[]; mine?: string | string[] }>;
 }) {
-  const [{ tripId }, { day }] = await Promise.all([params, searchParams]);
+  const [{ tripId }, { day, mine }] = await Promise.all([params, searchParams]);
   const [trip, items, expenses, me] = await Promise.all([getTrip(tripId), listItems(tripId), listExpenses(tripId), requireCurrentUser()]);
   if (!trip) notFound();
   const active = !isDemoMode() && trip.members.some((member) => member.id === me.id && member.status === "active");
-  return <PlanView initialDay={typeof day === "string" ? day : null} trip={trip} items={items} expenses={expenses} meId={me.id}
+  return <PlanView initialMineOnly={mine === "1"} initialDay={typeof day === "string" ? day : null} trip={trip} items={items} expenses={expenses} meId={me.id}
     canManage={active && isConnected("itinerary")}
     canParticipate={active && isConnected("participation")} canAddCost={active && isConnected("expenses")} />;
 }

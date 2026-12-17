@@ -1,243 +1,127 @@
-"use client";
-
 import Link from "next/link";
-import { useMemo, useState } from "react";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
-import { useMutation } from "@/components/useMutation";
-import { joinExpenses, type ItemType } from "@/lib/api";
-import { onSuccess } from "@/lib/api/effects";
-import { catchUpTotals, type CatchUpEntry, type CentsRange } from "@/lib/catchUp";
+import type { Item, Member, TripExpense } from "@/lib/api/types";
+import type { Balance } from "@/lib/balances";
+import { activityGroups, planCatchUp } from "@/lib/catchUp";
 import { formatDay, formatMoney } from "@/lib/format";
 
-export interface CatchUpCost {
-  title: string;
-  type: ItemType;
-  when: string | null;
-  payerName: string;
-  amountCents: number;
-  entry: CatchUpEntry;
-}
+const sections = { booked: "Booked", planned: "Planned", proposed: "Proposed" } as const;
 
-type JoinableCost = CatchUpCost & { entry: Extract<CatchUpEntry, { kind: "joinable" }> };
-
-export function CatchUpFlow({
-  tripId,
-  myName,
-  currency,
-  counts,
-  costs,
-}: {
+export function CatchUpFlow({ tripId, tripName, currency, viewer, members, items, expenses, balance }: {
   tripId: string;
-  myName: string;
+  tripName: string;
   currency: string;
-  counts: { booked: number; planned: number; proposed: number };
-  costs: CatchUpCost[];
+  viewer: Member;
+  members: Member[];
+  items: Item[];
+  expenses: TripExpense[];
+  balance: Balance;
 }) {
-  const { run, busy } = useMutation();
-  const money = (c: number) => formatMoney(c, currency);
-  const range = (r: CentsRange) => (r.min === r.max ? money(r.max) : `${money(r.min)}–${money(r.max)}`);
-
-  const existing = costs.filter((c) => c.entry.kind === "existing");
-  const joinable = costs.filter((c): c is JoinableCost => c.entry.kind === "joinable");
-  const custom = costs.filter((c) => c.entry.kind === "custom");
-
-  // step: -1 = intro, 0..joinable.length-1 = questions, joinable.length = summary
-  const [step, setStep] = useState(-1);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const totals = useMemo(() => catchUpTotals(costs.map((c) => c.entry), selected), [costs, selected]);
-  const current = step >= 0 && step < joinable.length ? joinable[step] : null;
-  const summary = step >= joinable.length;
-
-  function answer(inIt: boolean) {
-    if (!current) return;
-    const next = new Set(selected);
-    if (inIt) next.add(current.entry.expenseId);
-    else next.delete(current.entry.expenseId);
-    setSelected(next);
-    setStep(step + 1);
-  }
-
-  function confirm() {
-    if (totals.toJoin.length === 0) return;
-    void run(() => joinExpenses(totals.toJoin), () => onSuccess.joinExpenses(tripId));
-  }
+  const money = (cents: number) => formatMoney(cents, currency);
+  const names = new Map(members.map((member) => [member.id, member.displayName]));
+  const name = (id: string) => names.get(id) ?? "the payer";
+  const active = new Set(members.filter((member) => member.status === "active").map((member) => member.id));
+  const groups = activityGroups(items, active, viewer.id);
+  const entries = planCatchUp(expenses, viewer.id, active);
+  const plan = `/trips/${tripId}/plan`;
+  const card = "grid gap-2 rounded-2xl border border-line bg-surface p-4";
 
   return (
     <>
-      <ScreenHeader backHref={`/trips/${tripId}/plan`} backLabel="Skip to the plan" />
+      <ScreenHeader backHref={plan} backLabel="Skip to Plan" title="Catch up" />
       <main className="flex flex-1 flex-col gap-5 px-5 pb-6">
-        {joinable.length > 0 && step >= 0 && (
-          <div className="flex gap-1.5" aria-label={summary ? "Summary" : `Question ${step + 1} of ${joinable.length}`}>
-            {joinable.map((c, i) => (
-              <span key={c.entry.expenseId} className={`h-1.5 flex-1 rounded-full ${i < step ? "bg-brand" : i === step ? "bg-ink" : "bg-line"}`} />
-            ))}
+        <h1 className="font-display text-3xl font-bold tracking-tight">Catch up on {tripName}</h1>
+        {viewer.status === "left" && <p className="text-sm text-muted">You’ve left this trip. You can still review your recorded costs and balance.</p>}
+        {items.length === 0 && expenses.length === 0 && <p className="rounded-2xl bg-brand-soft p-4">There are no activities or recorded expenses yet.</p>}
+        <section aria-labelledby="commitments" className={card}>
+          <h2 id="commitments" className="font-semibold">Your recorded commitments</h2>
+          <p className="text-sm">Your recorded expense shares: <strong>{money(balance.shareCents)}</strong></p>
+          <p className="text-sm">You paid: <strong>{money(balance.paidCents)}</strong></p>
+          <p className="text-sm">{balance.netCents === 0 ? "Your balance is settled." :
+            `${balance.netCents < 0 ? "You owe" : "You’re owed"} ${money(Math.abs(balance.netCents))} after confirmed payments.`}</p>
+        </section>
+
+        <section aria-labelledby="activity-summary" className="grid gap-3">
+          <h2 id="activity-summary" className="text-lg font-bold">Itinerary and estimates</h2>
+          <p className="text-sm text-muted">Estimates are based on current participants. Recorded expenses are listed separately below.</p>
+          <div className="grid grid-cols-3 gap-2">
+            {Object.entries(sections).map(([status, label]) => {
+              const group = groups[status as keyof typeof sections];
+              return <a key={status} href={`#catch-up-${status}`} className={card}>
+                <span className="font-display text-2xl font-bold">{group.length}</span>
+                <span className="text-sm text-muted">{label}</span>
+              </a>;
+            })}
           </div>
-        )}
+          {(["booked", "planned", "proposed"] as const).map((status) => (
+            <section key={status} id={`catch-up-${status}`} aria-labelledby={`catch-up-title-${status}`} className="grid gap-2">
+              <h3 id={`catch-up-title-${status}`} className="font-semibold">{sections[status]}</h3>
+              {groups[status].length === 0 ? <p className="text-sm text-muted">No {status} activities.</p> : (
+                <ul className="grid gap-2">
+                  {groups[status].map(({ item, shares, mine }) => {
+                    const amounts = shares.map((share) => share.shareCents);
+                    const min = Math.min(...amounts), max = Math.max(...amounts);
+                    return (
+                      <li key={item.id} className={card}>
+                        <div className="flex items-center gap-2">
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: ITEM_TYPE_STYLE[item.type].bg, color: ITEM_TYPE_STYLE[item.type].fg }}>
+                            <Icon name={item.type} size={16} />
+                          </span>
+                          <span className="font-semibold wrap-anywhere">{item.title}</span>
+                        </div>
+                        {item.day && <p className="text-sm text-muted">{formatDay(item.day)}</p>}
+                        <p className="text-sm text-muted">{item.estimatedCents === null ? "No estimate yet" :
+                          `Group estimate: ${money(item.estimatedCents)}`}</p>
+                        {amounts.length > 0 && <p className="text-sm text-muted">
+                          Estimated per person: {min === max ? money(min) : `${money(min)}–${money(max)}`}
+                          {mine !== undefined && ` · Your estimate: ${money(mine)}`}
+                        </p>}
+                        {item.estimatedCents !== null && !amounts.length && <p className="text-sm text-muted">No participants to split this estimate.</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          ))}
+        </section>
 
-        {step === -1 && (
-          <section className="flex flex-1 flex-col gap-5">
-            <div>
-              <p className="font-semibold text-brand">You’re in, {myName}</p>
-              <h1 className="mt-1 font-display text-3xl leading-tight font-bold tracking-tight">Here’s what you missed</h1>
-            </div>
-            <dl className="grid grid-cols-3 gap-2">
-              <Count label="Booked" value={counts.booked} />
-              <Count label="Planned" value={counts.planned} />
-              <Count label="Ideas" value={counts.proposed} />
-            </dl>
-            {existing.length > 0 && (
-              <p className="rounded-2xl bg-owe-soft p-4 text-sm">
-                You’re already in {existing.length} {existing.length === 1 ? "cost" : "costs"}:{" "}
-                <span className="font-bold">{money(totals.existingCents)}</span> so far.
-              </p>
-            )}
-            <p className="text-muted">
-              {joinable.length > 0
-                ? `The group has paid for ${joinable.length} more ${joinable.length === 1 ? "thing" : "things"} you’re not in yet. Say which you’re part of, and your share is worked out for you.`
-                : "There’s nothing else for you to join right now."}
-            </p>
-            <button type="button" onClick={() => setStep(joinable.length > 0 ? 0 : joinable.length)} className="mt-auto h-14 rounded-2xl bg-ink text-base font-semibold text-white">
-              {joinable.length > 0 ? "Go through them" : "See my summary"}
-            </button>
-          </section>
-        )}
-
-        {current && (
-          <section key={current.entry.expenseId} className="animate-rise flex flex-1 flex-col gap-5">
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="font-display text-2xl leading-tight font-bold tracking-tight">Were you part of this?</h1>
-              <div className="shrink-0 text-right">
-                <p className="text-xs text-muted">Your share so far</p>
-                <p className="text-lg font-bold text-owe">{money(totals.totalCents)}</p>
-              </div>
-            </div>
-
-            <article className="flex flex-1 flex-col gap-4 rounded-3xl border border-line bg-surface p-5">
-              <span
-                className="flex size-12 items-center justify-center rounded-2xl"
-                style={{ backgroundColor: ITEM_TYPE_STYLE[current.type].bg, color: ITEM_TYPE_STYLE[current.type].fg }}
-              >
-                <Icon name={current.type} size={24} />
-              </span>
-              <div>
-                <h2 className="font-display text-3xl leading-tight font-bold tracking-tight">{current.title}</h2>
-                <p className="mt-1 text-muted">{current.when ? formatDay(current.when) : "Not on a specific day"}</p>
-              </div>
-              <div className="mt-auto grid grid-cols-2 gap-3 border-t border-line pt-4">
-                <div>
-                  <p className="text-sm text-muted">Total, paid by {current.payerName}</p>
-                  <p className="text-xl font-bold">{money(current.amountCents)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted">Your share if you’re in</p>
-                  <p className="text-xl font-bold text-brand">{money(current.entry.myShareCents)}</p>
-                </div>
-              </div>
-              <p className="text-sm text-muted">
-                Everyone else goes from {range(current.entry.othersBefore)} to {range(current.entry.othersAfter)}.
-              </p>
-            </article>
-
-            <div className="flex gap-3">
-              <button type="button" onClick={() => answer(false)} className="h-14 flex-1 rounded-2xl border-2 border-line bg-surface text-base font-semibold">
-                Not me
-              </button>
-              <button type="button" onClick={() => answer(true)} className="h-14 flex-[1.4] rounded-2xl bg-brand text-base font-semibold text-white">
-                I’m in
-              </button>
-            </div>
-          </section>
-        )}
-
-        {summary && (
-          <section className="animate-rise flex flex-1 flex-col gap-4">
-            <h1 className="font-display text-3xl leading-tight font-bold tracking-tight">All caught up</h1>
-
-            {existing.length > 0 && (
-              <SummaryGroup title="Already yours" note="Added by the payer. Ask them if this is wrong.">
-                {existing.map((c) => (
-                  <SummaryRow key={c.entry.expenseId} title={c.title} value={money(c.entry.kind === "existing" ? c.entry.myShareCents : 0)} strong />
-                ))}
-              </SummaryGroup>
-            )}
-
-            {joinable.length > 0 && (
-              <SummaryGroup title="You chose">
-                {joinable.map((c) => (
-                  <SummaryRow
-                    key={c.entry.expenseId}
-                    title={c.title}
-                    value={selected.has(c.entry.expenseId) ? money(c.entry.myShareCents) : "Not me"}
-                    strong={selected.has(c.entry.expenseId)}
-                  />
-                ))}
-              </SummaryGroup>
-            )}
-
-            {custom.length > 0 && (
-              <SummaryGroup title="Needs the payer" note="These have custom splits, so you can’t add yourself. The payer has to adjust them.">
-                {custom.map((c) => (
-                  <SummaryRow key={c.entry.expenseId} title={c.title} value={`Ask ${c.payerName}`} />
-                ))}
-              </SummaryGroup>
-            )}
-
-            <div className="flex items-baseline justify-between px-1">
-              <span className="text-ink-soft">Your share{custom.length ? " (so far)" : ""}</span>
-              <span className="font-display text-3xl font-bold">{money(totals.totalCents)}</span>
-            </div>
-
-            {joinable.length > 0 && (
-              <button type="button" onClick={() => setStep(0)} className="self-start text-sm font-semibold text-muted">
-                Change my answers
-              </button>
-            )}
-
-            <div className="mt-auto flex flex-col gap-2">
-              {totals.toJoin.length > 0 ? (
-                <>
-                  <p className="text-center text-sm text-muted">The people who paid will be told and can undo it.</p>
-                  <button type="button" onClick={confirm} disabled={busy} className="h-14 rounded-2xl bg-ink text-base font-semibold text-white disabled:opacity-60">
-                    {busy ? "Saving…" : `Join ${totals.toJoin.length} ${totals.toJoin.length === 1 ? "cost" : "costs"}`}
-                  </button>
-                </>
-              ) : null}
-              <Link href={`/trips/${tripId}/plan`} className="flex h-12 items-center justify-center font-semibold text-brand">
-                See the plan
-              </Link>
-            </div>
-          </section>
-        )}
+        <section aria-labelledby="recorded-expenses" className="grid gap-3">
+          <h2 id="recorded-expenses" className="text-lg font-bold">Recorded expenses</h2>
+          {!expenses.length && <p className="text-sm text-muted">No expenses have been recorded.</p>}
+          {expenses.map((expense, index) => {
+            const entry = entries[index];
+            return (
+              <article className={card} key={expense.id}>
+                <h3 className="font-semibold wrap-anywhere">{expense.title}</h3>
+                <p className="text-sm text-muted">Recorded total: {money(expense.amountCents)} · paid by {name(expense.paidBy)}</p>
+                {entry.kind === "existing" && <p className="text-sm font-semibold">Your recorded share: {money(entry.myShareCents)}</p>}
+                {entry.kind === "custom" && viewer.status === "active" && <p className="text-sm">Ask {name(expense.paidBy)} to add you.</p>}
+                {entry.kind === "unavailable" && <p className="text-sm text-muted">{entry.reason === "former-viewer"
+                  ? "You have no recorded share in this expense." : "This split includes former members whose shares must stay fixed."}</p>}
+                {entry.kind === "custom" && viewer.status === "left" && <p className="text-sm text-muted">You have no recorded share in this expense.</p>}
+                {entry.kind === "joinable" && (
+                  <details className="rounded-xl bg-brand-soft p-3">
+                    <summary className="cursor-pointer text-sm font-semibold">Preview joining · your hypothetical share {money(entry.myShareCents)}</summary>
+                    <p className="mt-2 text-sm">Preview only. Your recorded commitments stay the same.</p>
+                    <ul className="mt-2 grid gap-1 text-sm">
+                      {entry.sharesIfJoined.filter((share) => share.memberId !== viewer.id).map((share) => (
+                        <li key={share.memberId}>{name(share.memberId)} · {money(expense.shares.find((before) => before.memberId === share.memberId)!.shareCents)} recorded → {money(share.shareCents)} hypothetical</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </article>
+            );
+          })}
+        </section>
+        <div className="grid gap-2">
+          <Link href={plan} className="flex min-h-12 items-center justify-center rounded-2xl bg-ink font-semibold text-white">Continue to Plan</Link>
+          <Link href={`${plan}?mine=1`} className="flex min-h-12 items-center justify-center font-semibold text-brand">See what applies to me</Link>
+        </div>
       </main>
     </>
-  );
-}
-
-function Count({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex flex-col-reverse rounded-2xl border border-line bg-surface p-3">
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className="font-display text-2xl font-bold">{value}</dd>
-    </div>
-  );
-}
-
-function SummaryGroup({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">{title}</h2>
-      <ul className="divide-y divide-line-soft rounded-2xl border border-line bg-surface px-4">{children}</ul>
-      {note && <p className="text-xs text-muted">{note}</p>}
-    </div>
-  );
-}
-
-function SummaryRow({ title, value, strong }: { title: string; value: string; strong?: boolean }) {
-  return (
-    <li className="flex items-center justify-between gap-3 py-3">
-      <span className="font-semibold">{title}</span>
-      <span className={strong ? "font-bold" : "text-muted"}>{value}</span>
-    </li>
   );
 }
