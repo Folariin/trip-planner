@@ -18,8 +18,18 @@ jobs:
         with:
           version: 3.5.0
       - run: npm ci
-      - name: Start disposable database
-        run: supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+      - name: Upgrade disposable database from the deployed baseline
+        run: |
+          set -euo pipefail
+          migration=20261217000000_settlement_writes.sql
+          mv "supabase/migrations/$migration" "$RUNNER_TEMP/$migration"
+          supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+          eval "$(supabase status -o env 2>/dev/null | grep '^DB_URL=')"
+          test "$(psql "$DB_URL" -XAtc "select count(*) from supabase_migrations.schema_migrations")" = 12
+          mv "$RUNNER_TEMP/$migration" "supabase/migrations/$migration"
+          supabase migration up --local
+          test "$(psql "$DB_URL" -XAtc "select count(*) from supabase_migrations.schema_migrations")" = 13
+          echo 'PASS isolated upgrade from the 12-migration baseline' 
       - name: Verify read-only balances in two Chrome contexts
         run: |
           set -euo pipefail
