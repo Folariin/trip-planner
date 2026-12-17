@@ -24,13 +24,13 @@ describe("proxy", () => {
     expect(rewriteOf(res)).toBe("http://localhost:3000/setup");
   });
 
-  it("opens connected pages and sends catch-up to its setup screen", async () => {
+  it("opens connected pages including read-only catch-up", async () => {
     setEnv({ NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", NEXT_PUBLIC_SUPABASE_PRODUCTION_PROJECT_REF: "prodprodprodprodprod" });
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/plan")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/new")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/join/abc")))).toBeNull();
     expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/add-cost")))).toBeNull();
-    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/catch-up")))).toBe("http://localhost:3000/setup?feature=catchUp");
+    expect(rewriteOf(await proxy(new NextRequest("http://localhost:3000/trips/abc/catch-up")))).toBeNull();
   });
 
   it("lets the home page through in Supabase mode (identity is connected), without signing anyone in", async () => {

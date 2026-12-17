@@ -106,10 +106,10 @@ Goal: record real spending and settle up correctly.
 
 Goal: the feature this app exists for.
 
-- [ ] **M** Catch up screen: booked / planned / proposed and estimated cost per person (US-15)
+- [x] **M** Catch up screen: booked / planned / proposed and estimated cost per person (US-15)
 - [ ] **M** Join existing costs: preview new shares, confirm with `join_expense()`, custom splits say "ask the payer" (US-16)
 - [ ] **S** Payer notice and undo with `remove_from_expense()` (US-22)
-- [ ] **S** "What applies to me" filter (US-17)
+- [x] **S** "What applies to me" filter (US-17)
 - [ ] **M** Leave a trip with `leave_trip()`; left members shown in balances (US-23)
 - [ ] **M** Activity feed from the `activity` table (US-18)
 

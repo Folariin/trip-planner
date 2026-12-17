@@ -1,34 +1,29 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { TripLiveUpdates } from "@/components/TripLiveUpdates";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getTrip, listExpenses, listItems } from "@/lib/api/server";
-import { planCatchUp } from "@/lib/catchUp";
-import { CatchUpFlow, type CatchUpCost } from "./CatchUpFlow";
+import { getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
+import { computeBalances } from "@/lib/balances";
+import { hasCatchUpContent } from "@/lib/catchUp";
+import { isDemoMode } from "@/lib/config";
+import { CatchUpFlow } from "./CatchUpFlow";
 
-export default async function CatchUpPage({ params }: { params: Promise<{ tripId: string }> }) {
-  const { tripId } = await params;
+export default async function CatchUpPage({ params, searchParams }: {
+  params: Promise<{ tripId: string }>;
+  searchParams: Promise<{ joined?: string }>;
+}) {
+  const [{ tripId }, { joined }] = await Promise.all([params, searchParams]);
   const [trip, items, expenses, me] = await Promise.all([getTrip(tripId), listItems(tripId), listExpenses(tripId), requireCurrentUser()]);
-  if (!trip) notFound();
+  const viewer = trip?.members.find((member) => member.id === me.id);
+  if (!trip || !viewer) notFound();
+  if (joined === "1" && !hasCatchUpContent(items, expenses)) redirect(`/trips/${tripId}/plan`);
 
-  const name = (id: string) => trip.members.find((m) => m.id === id)?.displayName ?? "the payer";
-  const counts = {
-    booked: items.filter((i) => i.status === "booked").length,
-    planned: items.filter((i) => i.status === "planned").length,
-    proposed: items.filter((i) => i.status === "proposed").length,
-  };
-
-  // All share maths comes from planCatchUp(), which uses the same splitting engine as everything else.
-  const entries = planCatchUp(expenses, me.id);
-  const costs: CatchUpCost[] = expenses.map((e, i) => {
-    const item = e.itemId ? items.find((it) => it.id === e.itemId) : undefined;
-    return {
-      title: e.title,
-      type: item?.type ?? "other",
-      when: item?.day ?? null,
-      payerName: name(e.paidBy),
-      amountCents: e.amountCents,
-      entry: entries[i],
-    };
-  });
-
-  return <CatchUpFlow tripId={trip.id} myName={me.displayName} currency={trip.currency} counts={counts} costs={costs} />;
+  const settlements = await listSettlements(tripId);
+  const balance = computeBalances(trip.members.map((member) => member.id), expenses,
+    settlements.filter((payment) => payment.confirmedAt !== null)).find((entry) => entry.memberId === me.id)!;
+  return (
+    <TripLiveUpdates key={`${tripId}:${me.id}`} tripId={tripId} expectedUser={me.id} enabled={!isDemoMode()}>
+      <CatchUpFlow tripId={tripId} tripName={trip.name} currency={trip.currency} viewer={viewer}
+        members={trip.members} items={items} expenses={expenses} balance={balance} />
+    </TripLiveUpdates>
+  );
 }

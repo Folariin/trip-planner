@@ -275,7 +275,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 
 - An invitation code is a bearer credential. Share it with the intended group. PostgreSQL generates 16 random bytes for new trips and explicit organizer rotations. Existing 16-character codes keep working until an organizer rotates them. A nonstandard stored code stops the migration for review, leaving the link unchanged. API roles cannot set or select the credential column. The active-member share RPC is the only API read that returns it. The anonymous preview RPC requires an exact code and returns the trip name, destination, dates, and active display names. It has no trip or user IDs, roles, contact details, financial data, or itinerary. Opening a link creates no account. The route is marked noindex and uses a no-referrer policy.
 - Only authenticated callers can join. The app reuses the identity flow and sends the expected caller ID. The RPC checks the code, creates a profile only if it is missing, and adds an ordinary membership or reactivates a left row. Repeated or concurrent requests preserve active roles and saved names and log only one event per transition. An invitation returns a former organizer to ordinary membership and preserves the original join timestamp and financial records.
-- An active member opening a link goes directly to Plan. A new or returning member also lands on Plan after joining. The same lookup can recover a committed join when the response is lost. Retrying uses the original session. When the database confirms that the Auth account is gone, the user can explicitly clear that local session and then choose whether to join again. Invite management and catch-up have separate gates. Organizer-controlled revocation in the UI is required before public launch and tracked in [#56](https://github.com/Folariin/trip-planner/issues/56).
+- An active member opening a link goes directly to Plan. A new or returning member gets an authenticated Catch up summary if any items or expenses exist. Empty trips go to Plan. Members can skip the summary and revisit it from Plan. The same lookup can recover a committed join when the response is lost. Retrying uses the original session. When the database confirms that the Auth account is gone, the user can explicitly clear that local session and then choose whether to join again. Invite management and catch-up have separate gates. Organizer-controlled revocation in the UI is required before public launch and tracked in [#56](https://github.com/Folariin/trip-planner/issues/56).
 
 ### Supabase clients and sessions
 
@@ -301,7 +301,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 | `/trips/[id]/plan` | Day picker and timeline: statuses, participants, estimates |
 | `/trips/[id]/money` | What I owe, budget, everyone's balance, pending payments, costs |
 | `/trips/[id]/people` | Invite link, members, link an email, leave |
-| `/trips/[id]/catch-up` | Late joiner: one cost at a time |
+| `/trips/[id]/catch-up` | Read-only itinerary summary, recorded commitments and hypothetical splits |
 | `/trips/[id]/add-cost` | Record a cost with a keypad (`?item=` links it to an item) |
 
 ## Business logic
@@ -455,3 +455,9 @@ Payments represent transfers made outside the app. A current or former trip memb
 Settlement writes take the trip row lock before inspecting the ledger. This serializes payment state changes and orders them against expense writes that take a shared lock on the same trip row. Confirmation records receipt of the original transfer even if later expense corrections changed the balances. Settlement changes and activity events commit together. API clients call the actor-bound writer. The older settlement functions and catch-up functions remain revoked.
 
 Request receipts bind a mutation to its trip, original profile, UUID and exact payload. The browser keeps unresolved requests in that tab’s session storage and retries the exact request. Tab or storage loss can lose the recovery ID, so check history before recording again. The receipt retention follow-up applies to payment receipts too.
+
+### Read-only catch-up (PR M)
+
+Catch up uses the same authorized itinerary, expense and settlement reads as the trip tabs, with Realtime refresh. Existing expense shares, including zero-cent shares and former-member obligations, stay authoritative. Everyone follows the active roster. Selected attendance and Nobody are distinct. A linked recorded share independently brings an item into the personal Plan filter.
+
+Eligible equal splits use the shared cent splitter. Preview remainder priority starts with existing larger shares, uses member IDs to break ties, and places the new member last. Splits with a former participant are excluded from this preview to preserve recorded shares. The estimates and previews are displayed separately from actual expenses. Joining an expense, notifications and undo remain deferred to PR N.

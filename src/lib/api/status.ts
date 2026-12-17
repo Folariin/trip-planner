@@ -26,7 +26,7 @@ export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   participation: true,
   leaving: false,
   emailLinking: false,
-  catchUp: false,
+  catchUp: true,
 };
 
 export const isFeature = (value: unknown): value is Feature => FEATURES.some((feature) => feature === value);

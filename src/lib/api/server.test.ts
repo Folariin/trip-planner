@@ -59,7 +59,8 @@ describe("appDataStatus", () => {
     expect(appDataStatus("trips")).toEqual({ state: "ready", dataSource: "supabase" });
     expect(appDataStatus("invitations")).toEqual({ state: "ready", dataSource: "supabase" });
     expect(appDataStatus("inviteManagement")).toEqual({ state: "not-connected", feature: "inviteManagement" });
-    expect(appDataStatus("catchUp")).toEqual({ state: "not-connected", feature: "catchUp" });
+    expect(appDataStatus("catchUp")).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(appDataStatus("inviteManagement")).toEqual({ state: "not-connected", feature: "inviteManagement" });
     expect(appDataStatus(null)).toEqual({ state: "ready", dataSource: "supabase" });
     expect(isConnected("identity")).toBe(true);
     expect(isConnected("trips")).toBe(true);

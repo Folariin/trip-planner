@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addMemberToEqualSplit, computeBalances, splitEvenly } from "./balances";
-import { catchUpTotals, planCatchUp, type CatchUpExpense } from "./catchUp";
+import { activityGroups, appliesToItem, catchUpTotals, hasCatchUpContent, planCatchUp, type CatchUpExpense } from "./catchUp";
 
 const equal = (id: string, amountCents: number, people: string[], paidBy = people[0]): CatchUpExpense => ({
   id, amountCents, paidBy, splitType: "equal", shares: splitEvenly(amountCents, people),
@@ -103,5 +103,40 @@ describe("catchUpTotals", () => {
     const joined = expenses.map((e) => (e.id === "taxi" ? addMemberToEqualSplit(e, "kim") : e));
     const kim = computeBalances([...four, "kim"], joined).find((b) => b.memberId === "kim")!;
     expect(-kim.netCents).toBe(catchUpTotals(plan, new Set(["taxi"])).totalCents);
+  });
+});
+
+describe("read-only catch-up and Plan applicability", () => {
+  const active = new Set(["alex", "kim"]);
+  const everyone = { id: "hike", status: "booked", estimatedCents: 1001, everyoneParticipates: true, participantIds: [] } as const;
+  const item = { ...everyone, participantIds: [] as string[] };
+  const nobody = { ...item, everyoneParticipates: false };
+  const selected = { ...nobody, participantIds: ["alex"] };
+  it("uses explicit participation modes and includes a recorded zero-cent share", () => {
+    expect(appliesToItem(item, active, "kim", [])).toBe(true);
+    expect(appliesToItem(nobody, active, "kim", [])).toBe(false);
+    expect(appliesToItem(selected, active, "kim", [])).toBe(false);
+    expect(appliesToItem(selected, active, "alex", [])).toBe(true);
+    expect(appliesToItem(item, active, "former", [])).toBe(false);
+    expect(appliesToItem(nobody, active, "former", [custom("covered", [["former", 0], ["alex", 1]])])).toBe(true);
+  });
+
+  it("preserves former-member shares and disallows previews for former viewers", () => {
+    const locked = equal("locked", 501, ["alex", "former"]);
+    expect(planCatchUp([locked], "kim", active)[0]).toMatchObject({ kind: "unavailable", reason: "former-participant" });
+    expect(planCatchUp([locked], "former", active)[0]).toMatchObject({ kind: "existing", myShareCents: 250 });
+    expect(planCatchUp([equal("ordinary", 100, ["alex"])], "former", active)[0])
+      .toMatchObject({ kind: "unavailable", reason: "former-viewer" });
+  });
+
+  it("keeps scheduled estimates apart by status and preserves an explicit zero and the remainder", () => {
+    const groups = activityGroups([item, { ...nobody, id: "free", status: "planned", estimatedCents: 0 },
+      { ...item, id: "idea", status: "proposed", estimatedCents: null }], active, "kim");
+    expect(groups.booked[0].mine).toBe(500);
+    expect(groups.planned[0]).toMatchObject({ shares: [], item: { estimatedCents: 0 } });
+    expect(groups.proposed[0].shares).toEqual([]);
+    expect(hasCatchUpContent([], [])).toBe(false);
+    expect(hasCatchUpContent([item], [])).toBe(true);
+    expect(hasCatchUpContent([], [equal("cost", 1, ["alex"])] )).toBe(true);
   });
 });

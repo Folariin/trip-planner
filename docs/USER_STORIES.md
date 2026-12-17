@@ -149,8 +149,8 @@ As a **member**, I want to mark myself in or out of an activity, so that the gro
 
 As a **member**, I want to filter the itinerary to the things I'm part of, so that I can see my own plan.
 
-- [ ] Shows items I'm listed on, items with nobody listed (everyone), and items with an expense I'm in
-- [ ] Shows my estimated share next to each item
+- [x] Shows Everyone items, selected items I participate in, and items with an expense share I already have
+- [x] Shows my estimate where applicable and my actual share where a cost has been recorded
 
 ---
 
@@ -251,17 +251,17 @@ As a **member**, I want a short list of who should pay whom, and a way to record
 
 As a **late joiner**, I want a summary of what's been planned and what applies to me, so that I don't need anyone to explain it.
 
-- [ ] After joining a trip that already has items, I see a "Catch up" screen
-- [ ] It shows what's booked, planned and proposed, and the estimated cost per person
+- [x] After joining a trip with activities or expenses, I see a "Catch up" screen
+- [x] It shows what’s booked, planned and proposed, and the estimated cost per person
 
 ### US-16 Join existing costs
 *Milestone 4*
 
 As a **late joiner**, I want to pick which existing costs I'm part of and see my share before confirming, so that the split is fair.
 
-- [ ] I see a list of existing equal-split costs, each showing my share and everyone's new share
+- [x] I can preview eligible equal-split costs and see the hypothetical share for each person
 - [ ] Confirming adds me with `join_expense()`; shares are recalculated and still add up
-- [ ] Costs with a custom split say "Ask [payer] to add you" instead
+- [x] Costs with a custom split say "Ask [payer] to add you" instead
 - [ ] I can't add anyone else, and I can't remove anyone
 
 ### US-22 Review a late joiner's changes
