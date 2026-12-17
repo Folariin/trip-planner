@@ -1,4 +1,3 @@
-import { moneyFixture } from "./money-fixtures";
 import { randomUUID } from "node:crypto";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
@@ -7,7 +6,7 @@ import { createSupabaseTrip } from "@/lib/api/sources/trip-writes";
 import { decodeTripRequest, encodeTripRequest } from "@/lib/api/trip-request";
 import { supabaseIdentity } from "@/lib/auth/supabase";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, type TestClient } from "./local-stack";
+import { anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
 
 const porto = { name: "Porto", destination: "Portugal", currency: "EUR", startDate: "2027-04-05", endDate: "2027-04-07" };
 
@@ -106,15 +105,12 @@ describe("real trip creation and retrieval", () => {
       p_trip_id: id, p_request_id: randomUUID(), p_actor_id: alex.id,
       p_item: { title: "Lunch", type: "food", status: "planned", estimatedCents: 0 },
     })) };
-    successful(await moneyFixture(alex.client, "create_expense", {
-      p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_item_id: item.id,
-      p_shares: [{ user_id: alex.id, share_cents: 50 }, { user_id: bea.id, share_cents: 50 }],
+    successful(await alex.client.rpc("create_expense", {
+      p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_actor_id: alex.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
+      p_member_ids: [alex.id, bea.id],
     }));
-    const confirmed = successful(await moneyFixture(bea.client, "record_settlement", {
-      p_trip_id: id, p_to_user: alex.id, p_amount_cents: 20,
-    }));
-    expect((await moneyFixture(alex.client, "confirm_settlement", { p_settlement_id: confirmed })).error).toBeNull();
-    successful(await moneyFixture(bea.client, "record_settlement", { p_trip_id: id, p_to_user: alex.id, p_amount_cents: 10 }));
+    await seedSettlement(id, bea.id, alex.id, 20, true);
+    await seedSettlement(id, bea.id, alex.id, 10, false);
     expect((await bea.client.rpc("leave_trip", { p_trip_id: id })).error).toBeNull();
 
     const reads = tripReads(bea.client);
@@ -171,16 +167,11 @@ it("paginates every trip collection and calculates balances beyond a two-row API
     for (const p_taking_part of [false, true]) {
       successful(await organizer.client.rpc("set_item_participation", { p_item_id: item.id, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part }));
     }
-    successful(await moneyFixture(organizer.client, "create_expense", {
-      p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_item_id: item.id,
-      p_shares: participants.map((user_id) => ({ user_id, share_cents: 300 })),
+    successful(await organizer.client.rpc("create_expense", {
+      p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
+      p_member_ids: participants,
     }));
-    const settlement = successful(await moneyFixture(bea.client, "record_settlement", {
-      p_trip_id: id, p_to_user: organizer.id, p_amount_cents: 10,
-    }));
-    if (index !== 2) {
-      expect((await moneyFixture(organizer.client, "confirm_settlement", { p_settlement_id: settlement })).error).toBeNull();
-    }
+    await seedSettlement(id, bea.id, organizer.id, 10, index !== 2);
   }
 
   // Impose the same smaller limit in normal CI, while still querying real local

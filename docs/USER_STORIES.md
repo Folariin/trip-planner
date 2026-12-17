@@ -193,34 +193,35 @@ As a **member**, I want one screen that shows the whole trip and its budget, so 
 
 As a **member**, I want to record what someone paid, who paid it and who it's for, so that we can split it fairly.
 
-- [ ] Amount is entered in the trip currency and stored in cents
-- [ ] Payer defaults to me; "split between" defaults to the item's participants, or everyone
-- [ ] Split is equal by default; leftover cents are spread so shares always add up to the total
-- [ ] The expense and its split are saved together with `create_expense()`; if anything fails, nothing is saved
+- [x] Amount is entered in the trip currency and stored in cents
+- [x] Payer defaults to me; "split between" defaults to the item's participants, or everyone
+- [x] Split is equal by default; leftover cents are spread so shares always add up to the total
+- [x] The expense and its split are saved together with `create_expense()`; if anything fails, nothing is saved
 
 ### US-11 Custom split
 *Milestone 3*
 
 As a **member**, I want to set exact amounts per person, so that uneven costs are handled.
 
-- [ ] I can switch to "custom amounts"
-- [ ] I can't save unless the amounts add up to the total
+- [x] I can switch to "custom amounts"
+- [x] I can't save unless the amounts add up to the total
 
 ### US-12 Standalone expense
 *Milestone 3*
 
 As a **member**, I want to log a cost that isn't on the itinerary (groceries, gas), so that it's included in balances.
 
-- [ ] Expenses have a title, amount, payer and who it's split between, with no item needed
+- [x] Expenses have a title, amount, payer and who it's split between, with no item needed
 
 ### US-24 Correct an expense
 *Milestone 3*
 
 As the **payer, the person who added it, or the organizer**, I want to fix or delete a wrong expense, so that balances are right.
 
-- [ ] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
-- [ ] Other members can see the expense but not change it
+- [x] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
+- [x] Other members can see the expense but not change it
 - [ ] Corrections and deletions appear in the activity feed with who made them
+  - PR J records actor-attributed activity events. The activity feed UI is tracked separately.
 
 ### US-13 See balances
 *Milestone 3*

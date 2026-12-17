@@ -6,9 +6,10 @@
  */
 import { isDemoMode } from "../config";
 import type { JoinOptions } from "./sources/invite-writes";
+import type { ExpenseRequest } from "./expense-request";
 import type { ItemMutation } from "./item-input";
 import type { TripCreationOptions } from "./sources/trip-writes";
-import type { CurrentUser, ExpenseInput, MemberId, NewTrip, Result } from "./types";
+import type { CurrentUser, MemberId, NewTrip, Result } from "./types";
 
 export * from "./types";
 export { isDemoMode };
@@ -120,17 +121,15 @@ export async function setParticipation(itemId: string, userId: MemberId | null, 
 
 // ------------------------------------------------------------------ money
 
-/** DB: create_expense(...) */
-export const createExpense: (tripId: string, input: ExpenseInput) => Promise<Result<{ id: string }>> = () =>
-  notImplemented("Saving a cost");
-
-/** DB: update_expense(...) */
-export const updateExpense: (expenseId: string, input: ExpenseInput) => Promise<Result<null>> = () =>
-  notImplemented("Editing a cost");
-
-/** DB: delete_expense(expense) */
-export const deleteExpense: (expenseId: string) => Promise<Result<null>> = () =>
-  notImplemented("Deleting a cost");
+/** DB: receipt-backed expense creation, correction and deletion. */
+export async function writeExpense(request: ExpenseRequest): Promise<Result<{ id: string }>> {
+  if (isDemoMode()) return notImplemented("Saving a cost");
+  const [{ createClient }, { writeSupabaseExpense }] = await Promise.all([
+    import("../supabase/client"),
+    import("./sources/expense-writes"),
+  ]);
+  return writeSupabaseExpense(createClient(), request);
+}
 
 /** DB: join_expense(expense) */
 export const joinExpenses: (expenseIds: string[]) => Promise<Result<null>> = () =>

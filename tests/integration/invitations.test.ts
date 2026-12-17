@@ -1,4 +1,3 @@
-import { moneyFixture } from "./money-fixtures";
 import { randomUUID } from "node:crypto";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
@@ -7,7 +6,7 @@ import { joinSupabaseTrip } from "@/lib/api/sources/invite-writes";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { readCurrentUser, supabaseIdentity } from "@/lib/auth/supabase";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, type TestClient } from "./local-stack";
+import { anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing test data");
@@ -116,14 +115,11 @@ it("reactivates a former organizer once as a member and preserves earlier shares
   const earlier = data(await member.client.from("trip_members").select("joined_at,role")
     .eq("trip_id", tripId).eq("user_id", member.id).single());
   expect(earlier.role).toBe("organizer");
-  data(await moneyFixture(organizer.client, "create_expense", {
-    p_trip_id: tripId, p_title: "Dinner", p_amount_cents: 100, p_paid_by: organizer.id,
-    p_shares: [{ user_id: organizer.id, share_cents: 50 }, { user_id: member.id, share_cents: 50 }],
+  data(await organizer.client.rpc("create_expense", {
+    p_trip_id: tripId, p_title: "Dinner", p_amount_cents: 100, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(),
+    p_member_ids: [organizer.id, member.id],
   }));
-  const settlement = data(await moneyFixture(member.client, "record_settlement", {
-    p_trip_id: tripId, p_to_user: organizer.id, p_amount_cents: 20,
-  }));
-  expect((await moneyFixture(organizer.client, "confirm_settlement", { p_settlement_id: settlement })).error).toBeNull();
+  await seedSettlement(tripId, member.id, organizer.id, 20, true);
   expect((await member.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
   const me = await readCurrentUser(member.client);
   await expect(readInviteMembership(member.client, code, me)).resolves.toEqual({ tripId, status: "left" });

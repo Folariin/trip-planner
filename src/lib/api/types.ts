@@ -101,6 +101,7 @@ export interface TripExpense extends BudgetExpense {
   createdBy: MemberId;
   /** ISO timestamp */
   createdAt: string;
+  revision?: number;
 }
 
 export interface TripSettlement {

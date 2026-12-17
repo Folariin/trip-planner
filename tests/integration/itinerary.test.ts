@@ -1,4 +1,3 @@
-import { moneyFixture } from "./money-fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { randomUUID } from "node:crypto";
@@ -46,9 +45,9 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
   await expect(writeSupabaseItem(organizer.client, { ...edit, actorId: organizer.id, requestId: randomUUID() }))
     .resolves.toMatchObject({ ok: false, error: { code: "conflict" } });
 
-  const expenseId = requireData(await moneyFixture(organizer.client, "create_expense", {
-    p_trip_id: tripId, p_title: "Train", p_amount_cents: 3000, p_paid_by: organizer.id,
-    p_item_id: itemId, p_shares: [{ user_id: organizer.id, share_cents: 1500 }, { user_id: member.id, share_cents: 1500 }],
+  const expenseId = requireData(await organizer.client.rpc("create_expense", {
+    p_trip_id: tripId, p_title: "Train", p_amount_cents: 3000, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(),
+    p_item_id: itemId, p_member_ids: [organizer.id, member.id],
   }));
   expect((await organizer.client.rpc("set_item_participation", { p_item_id: itemId, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part: false })).error).toBeNull();
   const remove = { tripId, actorId: member.id, requestId: randomUUID(), itemId, revision: 2, item: null } satisfies ItemMutation;

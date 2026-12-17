@@ -98,7 +98,6 @@ describe("writes", () => {
   it("unfinished writes return not_implemented", async () => {
     const results = await Promise.all([
       api.resetInviteCode("lisbon"),
-      api.createExpense("lisbon", { title: "x", amountCents: 1, paidBy: "kim", shares: [], splitType: "equal" }),
       api.joinExpenses(["e-taxi"]),
       api.recordSettlement("lisbon", "alex", 100),
       api.confirmSettlement("s-sam-alex"),
@@ -118,6 +117,8 @@ describe("writes", () => {
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
         await api.joinTrip("lisbon-demo", "Kim"),
         await api.setParticipation("walk", "kim", true, "kim"),
+        await api.writeExpense({ tripId: "lisbon", actorId: "kim", requestId: "draft", title: "Cost",
+          amountCents: 1, paidBy: "kim", memberIds: ["kim"], itemId: null }),
       ]) {
         expect(result).toMatchObject({ ok: false, error: { code: "not_implemented" } });
       }

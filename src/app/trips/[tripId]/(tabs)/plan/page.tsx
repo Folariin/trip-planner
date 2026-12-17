@@ -14,5 +14,5 @@ export default async function PlanPage({ params, searchParams }: {
   const active = !isDemoMode() && trip.members.some((member) => member.id === me.id && member.status === "active");
   return <PlanView initialDay={typeof day === "string" ? day : null} trip={trip} items={items} expenses={expenses} meId={me.id}
     canManage={active && isConnected("itinerary")}
-    canParticipate={active && isConnected("participation")} canAddCost={isConnected("expenses")} />;
+    canParticipate={active && isConnected("participation")} canAddCost={active && isConnected("expenses")} />;
 }

@@ -1,3 +1,6 @@
+import { canManageExpense } from "@/lib/api/expense-request";
+import { PendingExpenseNotice } from "@/components/PendingExpenseNotice";
+import { isDemoMode } from "@/lib/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
@@ -17,7 +20,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
   if (!trip) notFound();
 
   const canSettle = isConnected("settlements");
-  const canAddCost = isConnected("expenses");
+  const canAddCost = !isDemoMode() && isConnected("expenses") && trip.members.some((m) => m.id === me.id && m.status === "active");
   const cur = trip.currency;
   const name = (id: string) => (id === me.id ? "You" : trip.members.find((m) => m.id === id)?.displayName ?? "Someone");
   const activeIds = trip.members.filter((m) => m.status === "active").map((m) => m.id);
@@ -35,6 +38,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
 
   return (
     <>
+      {!isDemoMode() && <PendingExpenseNotice key={me.id} tripId={trip.id} actorId={me.id} currency={trip.currency} />}
       {/* What I owe, or am owed */}
       {myPayments.length > 0 ? (
         myPayments.map((p) => (
@@ -169,6 +173,13 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
                   <p className="text-sm text-muted">
                     {formatMoney(e.amountCents, cur)} · paid by {name(e.paidBy)} · {e.shares.length} people
                   </p>
+                  {e.createdBy !== e.paidBy && <p className="text-sm text-muted">
+                    Recorded by {trip.members.find((member) => member.id === e.createdBy)?.displayName ?? "a former member"}
+                  </p>}
+                  {canAddCost && canManageExpense(trip, me.id, e) && (
+                    <Link href={`/trips/${trip.id}/add-cost?expense=${e.id}`} aria-label={`Edit ${e.title}`}
+                      className="inline-flex min-h-10 items-center font-semibold text-brand">Edit cost</Link>
+                  )}
                 </div>
                 {mine === null ? (
                   <span className="shrink-0 text-sm text-muted">Not in</span>

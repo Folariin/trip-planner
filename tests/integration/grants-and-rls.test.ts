@@ -1,4 +1,3 @@
-import { moneyFixture } from "./money-fixtures";
 /**
  * API privileges and Row Level Security, checked through the real API (Auth + PostgREST) of the
  * local stack: what the database tests check in SQL, seen the way the app will see it.
@@ -93,37 +92,13 @@ describe("signed-in users", () => {
     expect(names.data?.map((p) => p.display_name)).toEqual(["Alex", "Bea"]);
   });
 
-  it("rejects all unfinished money RPCs through PostgREST, including for an active organizer", async () => {
-    const id = crypto.randomUUID();
-    const shares = [{ user_id: alex.id, share_cents: 100 }];
-    const expense = { p_title: "Fixture", p_amount_cents: 100, p_paid_by: alex.id, p_shares: shares };
-    const attempted = [
-      ["create_expense", { ...expense, p_trip_id: tripId }],
-      ["update_expense", { ...expense, p_expense_id: id, p_split_type: "equal" }],
-      ["delete_expense", { p_expense_id: id }],
-      ["join_expense", { p_expense_id: id }],
-      ["remove_from_expense", { p_expense_id: id, p_user_id: alex.id }],
-      ["record_settlement", { p_trip_id: tripId, p_to_user: bea.id, p_amount_cents: 1 }],
-      ["confirm_settlement", { p_settlement_id: id }],
-      ["cancel_settlement", { p_settlement_id: id }],
-    ] as const;
-    for (const client of [alex.client, bea.client, cal.client, anonymousVisitor()]) {
-      for (const [name, args] of attempted) {
-        expect((await untyped(client).rpc(name, args)).error?.code, name).toBe(PERMISSION_DENIED);
-      }
-    }
-  });
-
-  it("preserves readable expense shares while API removals are disabled", async () => {
-    const created = await moneyFixture(alex.client, "create_expense", {
+  it("money goes through functions, and share removal remains gated", async () => {
+    const created = await alex.client.rpc("create_expense", {
       p_trip_id: tripId,
       p_title: "Dinner",
       p_amount_cents: 1000,
-      p_paid_by: alex.id,
-      p_shares: [
-        { user_id: alex.id, share_cents: 500 },
-        { user_id: bea.id, share_cents: 500 },
-      ],
+      p_paid_by: alex.id, p_actor_id: alex.id, p_request_id: crypto.randomUUID(),
+      p_member_ids: [alex.id, bea.id],
     });
     expect(created.error).toBeNull();
     const shares = await bea.client.from("expense_shares").select("share_cents").eq("expense_id", created.data!);

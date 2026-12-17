@@ -65,14 +65,14 @@ isOneToOne: false
                   ]
                 },"expenses": {
                   Row: {
-                    "amount_cents": number,"created_at": string,"created_by": string,"id": string,"item_id": string | null,"paid_by": string,"split_type": Database["public"]['Enums']["split_type"],"title": string,"trip_id": string,"updated_at": string
+                    "amount_cents": number,"created_at": string,"created_by": string,"id": string,"item_id": string | null,"paid_by": string,"revision": number,"split_type": Database["public"]['Enums']["split_type"],"title": string,"trip_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"created_at"?: string,"created_by"?: string,"id"?: string,"item_id"?: string | null,"paid_by": string,"split_type"?: Database["public"]['Enums']["split_type"],"title": string,"trip_id": string,"updated_at"?: string
+                    "amount_cents": number,"created_at"?: string,"created_by"?: string,"id"?: string,"item_id"?: string | null,"paid_by": string,"revision"?: number,"split_type"?: Database["public"]['Enums']["split_type"],"title": string,"trip_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "amount_cents"?: number,"created_at"?: string,"created_by"?: string,"id"?: string,"item_id"?: string | null,"paid_by"?: string,"split_type"?: Database["public"]['Enums']["split_type"],"title"?: string,"trip_id"?: string,"updated_at"?: string
+                    "amount_cents"?: number,"created_at"?: string,"created_by"?: string,"id"?: string,"item_id"?: string | null,"paid_by"?: string,"revision"?: number,"split_type"?: Database["public"]['Enums']["split_type"],"title"?: string,"trip_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -245,13 +245,13 @@ isOneToOne: false
 { Args: { "p_settlement_id": string }; Returns: undefined
                            },
 "create_expense":
-{ Args: { "p_amount_cents": number,"p_item_id"?: string,"p_paid_by": string,"p_shares": Json,"p_split_type"?: Database["public"]['Enums']["split_type"],"p_title": string,"p_trip_id": string }; Returns: string
+{ Args: { "p_actor_id": string,"p_amount_cents": number,"p_custom_shares"?: Json,"p_item_id"?: string,"p_member_ids": (string)[],"p_paid_by": string,"p_request_id": string,"p_title": string,"p_trip_id": string }; Returns: string
                            },
 "create_trip":
 { Args: { "p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_expected_creator"?: string,"p_name": string,"p_start_date"?: string,"p_trip_id": string }; Returns: string
                            },
 "delete_expense":
-{ Args: { "p_expense_id": string }; Returns: undefined
+{ Args: { "p_actor_id": string,"p_confirm_former_balances"?: boolean,"p_expense_id": string,"p_request_id": string,"p_revision": number,"p_trip_id": string }; Returns: string
                            },
 "equal_shares":
 { Args: { "p_amount_cents": number,"p_users": (string)[] }; Returns: {
@@ -311,7 +311,7 @@ isOneToOne: false
 { Args: { "p_role": Database["public"]['Enums']["member_role"],"p_trip_id": string,"p_user_id": string }; Returns: undefined
                            },
 "update_expense":
-{ Args: { "p_amount_cents": number,"p_expense_id": string,"p_paid_by": string,"p_shares": Json,"p_split_type": Database["public"]['Enums']["split_type"],"p_title": string }; Returns: undefined
+{ Args: { "p_actor_id": string,"p_amount_cents": number,"p_custom_shares"?: Json,"p_expense_id": string,"p_member_ids": (string)[],"p_paid_by": string,"p_request_id": string,"p_revision": number,"p_title": string,"p_trip_id": string }; Returns: string
                            },
 "write_expense_shares":
 { Args: { "p_allow_left"?: (string)[],"p_expense_id": string,"p_shares": Json,"p_trip_id": string }; Returns: undefined
