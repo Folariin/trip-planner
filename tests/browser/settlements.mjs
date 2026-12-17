@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createClient } from "@supabase/supabase-js";
 
-// The browser harness provides Playwright on NODE_PATH and a disposable local fixture key.
+// The browser harness provides Playwright on NODE_PATH.
 const load = createRequire(import.meta.url);
 const { chromium } = load("playwright");
 const api = process.env.NEXT_PUBLIC_SUPABASE_URL;
 assert.equal(api, "http://127.0.0.1:54321");
-assert.ok(process.env.SUPABASE_TEST_SERVICE_ROLE_KEY);
 
-const local = createClient(api, process.env.SUPABASE_TEST_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const former = createClient(api, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 const base = "http://127.0.0.1:3210";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
