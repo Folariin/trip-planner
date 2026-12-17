@@ -35,7 +35,7 @@ it("corrects and deletes custom expenses transactionally without touching record
     p_amount_cents: 1001, p_paid_by: payer.id, p_member_ids: members, p_item_id: itemId,
     p_custom_shares: custom([0, 201, 800]),
   };
-  const create = (args = start) => recorder.client.rpc("create_expense", args);
+  const create = (args: Database["public"]["Functions"]["create_expense"]["Args"] = start) => recorder.client.rpc("create_expense", args);
   for (const patch of [
     { p_custom_shares: custom([-1, 201, 801]) },
     { p_custom_shares: custom([1.5, 201, 798.5]) },
@@ -45,6 +45,10 @@ it("corrects and deletes custom expenses transactionally without touching record
   ]) expect((await create({ ...start, ...patch })).error?.code).toBe("22023");
 
   const id = data(await create());
+  const payerOnly = data(await create({ ...start, p_request_id: randomUUID(), p_title: "Former payer only",
+    p_member_ids: [organizer.id], p_custom_shares: [{ user_id: organizer.id, share_cents: 1001 }],
+    p_item_id: undefined,
+  }));
   expect(data(await create({ ...start, p_member_ids: [...members].reverse(),
     p_custom_shares: [...start.p_custom_shares].reverse() }))).toBe(id);
   expect((await create({ ...start, p_custom_shares: custom([1, 200, 800]) })).error?.code).toBe("PT409");
@@ -61,7 +65,7 @@ it("corrects and deletes custom expenses transactionally without touching record
     revision: 1, createdBy: recorder.id, paidBy: payer.id,
     shares: expect.arrayContaining([{ memberId: recorder.id, shareCents: 0 }]),
   });
-  expect(computeBudget(organizer.id, members, await reads.listItems(tripId), before).estimatedTotalCents).toBe(1101);
+  expect(computeBudget(organizer.id, members, await reads.listItems(tripId), before).estimatedTotalCents).toBe(2102);
 
   const edit = {
     p_trip_id: tripId, p_actor_id: recorder.id, p_request_id: randomUUID(), p_expense_id: id, p_revision: 1,
@@ -75,6 +79,7 @@ it("corrects and deletes custom expenses transactionally without touching record
   expect((await ordinary.client.rpc("delete_expense", remove(ordinary.id, 1))).error?.code).toBe("42501");
   expect((await ordinary.client.rpc("update_expense", { ...edit, p_actor_id: ordinary.id, p_trip_id: otherTrip })).error?.code).toBe("PT404");
   expect((await organizer.client.rpc("update_expense", edit)).error?.code).toBe("42501");
+  expect((await recorder.client.rpc("update_expense", { ...edit, p_paid_by: recorder.id })).error?.code).toBe("42501");
   expect((await anonymousVisitor().rpc("delete_expense", remove(recorder.id, 1))).error?.code).toBe("42501");
   expect((await recorder.client.rpc("update_expense", { ...edit, p_custom_shares: custom([0, 201, 1]) })).error?.code).toBe("22023");
   expect(await reads.listExpenses(tripId)).toEqual(before);
@@ -94,6 +99,13 @@ it("corrects and deletes custom expenses transactionally without touching record
     revision: 1, operation: "update" as const, title: edit.p_title, amountCents: edit.p_amount_cents,
     paidBy: payer.id, memberIds: members, itemId: null, customShares: edit.p_custom_shares };
   await expect(writeSupabaseExpense(drop, request)).rejects.toThrow(/unknown/);
+  const unavailable = createClient<Database>(url, key, {
+    accessToken: async () => session.access_token,
+    global: { fetch: async () => Response.json({ code: "PGRST202", message: "Missing RPC" }, { status: 404 }) },
+  });
+  await expect(writeSupabaseExpense(unavailable, request)).resolves.toMatchObject({
+    ok: false, error: { code: "unavailable", message: "Expense changes are temporarily unavailable. Please try again later." },
+  });
   for (const result of await Promise.all([
     writeSupabaseExpense(recorder.client, request), writeSupabaseExpense(recorder.client, request),
   ])) expect(result).toEqual({ ok: true, data: { id } });
@@ -106,8 +118,19 @@ it("corrects and deletes custom expenses transactionally without touching record
   ]);
   expect(revisions.filter((result) => result.data === id)).toHaveLength(1);
   expect(revisions.find((result) => result.error)?.error?.code).toBe("PT409");
+  const reassign = { ...edit, p_expense_id: payerOnly, p_revision: 1, p_actor_id: payer.id,
+    p_request_id: randomUUID(), p_title: "Former payer only", p_paid_by: organizer.id };
+  expect(data(await payer.client.rpc("update_expense", reassign))).toBe(payerOnly);
+  expect(data(await organizer.client.rpc("update_expense", {
+    ...reassign, p_actor_id: organizer.id, p_revision: 2, p_request_id: randomUUID(), p_paid_by: payer.id,
+    p_member_ids: [organizer.id], p_custom_shares: [{ user_id: organizer.id, share_cents: 1401 }],
+  }))).toBe(payerOnly);
   expect((await payer.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
   expect((await payer.client.rpc("delete_expense", remove(payer.id, 3))).error?.code).toBe("42501");
+  const removePayerOnly = (actorId: string) => ({ ...remove(actorId, 3), p_expense_id: payerOnly });
+  expect((await recorder.client.rpc("delete_expense", removePayerOnly(recorder.id))).error?.code).toBe("42501");
+  expect(data(await organizer.client.rpc("delete_expense", removePayerOnly(organizer.id)))).toBe(payerOnly);
+  expect((await recorder.client.rpc("delete_expense", remove(recorder.id, 3))).error?.code).toBe("42501");
   const afterLeave = { ...edit, p_request_id: randomUUID(), p_revision: 3 };
   expect((await recorder.client.rpc("update_expense", { ...afterLeave, p_custom_shares: custom([100, 200, 1101]) })).error?.code).toBe("22023");
   expect((await recorder.client.rpc("update_expense", { ...afterLeave, p_custom_shares: undefined })).error?.code).toBe("22023");
@@ -129,5 +152,5 @@ it("corrects and deletes custom expenses transactionally without touching record
   expect(items[0].id).toBe(itemId);
   expect(computeBudget(organizer.id, members, items, await reads.listExpenses(tripId)).estimatedTotalCents).toBe(2100);
   expect(data(await organizer.client.from("activity").select("actor_id")
-    .eq("trip_id", tripId).eq("action", "expense.deleted"))).toEqual([{ actor_id: organizer.id }]);
+    .eq("trip_id", tripId).eq("action", "expense.deleted").eq("ref_id", id))).toEqual([{ actor_id: organizer.id }]);
 }, 45_000);
