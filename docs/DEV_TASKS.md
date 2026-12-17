@@ -96,7 +96,7 @@ Goal: record real spending and settle up correctly.
 - [ ] **M** Edit and delete an expense with `update_expense()` / `delete_expense()` (US-24)
 - [ ] **S** Show estimate vs. actual on items and in the overview (US-25, US-28)
 - [x] **M** Read-only Money balances and settle-up suggestions using the shared balance engine (US-13)
-- [ ] **M** Settle up: "I paid", pending payments, receiver confirms, cancel (US-14)
+- [x] **M** Settle up: "I paid", pending payments, receiver confirms, cancel (US-14)
 
 **Done when:** after logging real costs, the settle-up list matches what you'd work out by hand, and nobody can change a cost that isn't theirs.
 

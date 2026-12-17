@@ -11,14 +11,14 @@ type TripFields = Pick<Row<"trips">, "id" | "name" | "destination" | "start_date
 type ExpenseRow = Pick<Row<"expenses">, "id" | "trip_id" | "item_id" | "title" | "amount_cents" | "paid_by" | "split_type" | "created_by" | "created_at"> & { revision?: number } & {
   expense_shares: Pick<Row<"expense_shares">, "user_id" | "share_cents">[];
 };
-type SettlementRow = Pick<Row<"settlements">, "id" | "trip_id" | "from_user" | "to_user" | "amount_cents" | "confirmed_at">;
+type SettlementRow = Pick<Row<"settlements">, "id" | "trip_id" | "from_user" | "to_user" | "amount_cents" | "confirmed_at"> & Partial<Pick<Row<"settlements">, "cancelled_at" | "created_at">>;
 type ItemRow = Pick<Database["public"]["Views"]["itinerary_items"]["Row"],
   "id" | "trip_id" | "type" | "status" | "title" | "day" | "start_time" | "location" | "url" | "notes" |
   "estimated_cost_cents" | "created_by" | "revision" | "participant_ids" | "everyone_participates">;
 
 const tripFields = "id,name,destination,start_date,end_date,currency";
 const expenseFields = "id,trip_id,item_id,title,amount_cents,paid_by,split_type,created_by,created_at,revision";
-const settlementFields = "id,trip_id,from_user,to_user,amount_cents,confirmed_at";
+const settlementFields = "id,trip_id,from_user,to_user,amount_cents,confirmed_at,cancelled_at,created_at";
 const PAGE_SIZE = 200;
 const TRIP_READ_CONCURRENCY = 4;
 
@@ -101,7 +101,7 @@ export function mapExpense(row: ExpenseRow): TripExpense {
 export function mapSettlement(row: SettlementRow): TripSettlement {
   return {
     id: row.id, tripId: row.trip_id, from: row.from_user, to: row.to_user,
-    amountCents: cents(row.amount_cents), confirmedAt: row.confirmed_at,
+    amountCents: cents(row.amount_cents), confirmedAt: row.confirmed_at, cancelledAt: row.cancelled_at, createdAt: row.created_at,
   };
 }
 

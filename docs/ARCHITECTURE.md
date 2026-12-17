@@ -290,7 +290,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 
 **Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting a write means replacing one function body. Screens don't change.
 
-**Screens don't do their own money maths.** Money derives balances and suggestions from the same confirmed ledger in `balances.ts`. It lists pending payments separately and prompts members to check them before sending money again. Expense-paid and share totals exclude transfers, and confirmed transfers affect only net balance. Calculations include former members. Budgets come from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
+**Screens don't do their own money maths.** Money derives balances and suggestions from the same confirmed ledger in `balances.ts`. Pending payments reduce the sender’s actionable suggestions through the shared engine. Payments in history show their pending, confirmed or cancelled state. Expense-paid and share totals exclude transfers, and confirmed transfers affect only net balance. Calculations include former members. Budgets come from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
 | Route | Screen |
 | --- | --- |
@@ -431,7 +431,7 @@ Money displays a recovery link for an unresolved expense belonging to the curren
 
 Release expense recording, editing and deletion together through the combined release PR. After a merge to main, the release pipeline requires exact-commit CI and verifies both databases before it promotes the app on Vercel. The browser calls Supabase with a publishable key, so an app-side environment check cannot restrict a granted RPC. Local builds and isolated development previews can test recording against a development database that has the PR migrations.
 
-The production baseline includes the financial RPC security hotfix from PR #123. API callers cannot execute the legacy expense and settlement mutations, and the receipt-based creation signature is absent. The combined PR I and PR J release enables creation, editing and deletion together. PR L owns restoring settlement write access.
+The production baseline includes the financial RPC security hotfix from PR #123. API callers cannot execute the legacy expense and settlement mutations, and the receipt-based creation signature is absent. The combined PR I and PR J release enables creation, editing and deletion together. PR L enables payment changes through the actor-bound settlement writer.
 
 Expense recovery is scoped to the trip, signed-in profile and current tab's sessionStorage. A reload normally retains it. Closing the tab or losing browser storage can lose the request ID even when the write committed. Check Money before recording again after an uncertain result. A new request ID can record a second logical expense. Cross-tab persistence would require a design for request ownership, concurrent writers and explicit abandonment. [Issue #117](https://github.com/Folariin/trip-planner/issues/117) tracks safe database receipt retention.
 
@@ -446,3 +446,12 @@ Writes lock the trip and membership before a linked item on creation or the expe
 #### Combined release procedure
 
 Keep PR I and stacked PR J held. After both reviews, prepare one release PR against main from PR J's reviewed full tree. Verify both migrations and the application in the combined CI run, then merge only that release PR. Do not merge PR I separately. On the combined tree the PR I migration creates its receipt-based function with API execution revoked. PR J grants versioned create, edit and delete together in one transaction. If the application deploys first, financial writes fail closed until that migration applies. Verify the complete three-operation flow after the supported database and application deployments. PR L still owns settlement write access.
+
+
+### Settlement records (PR L)
+
+Payments represent transfers made outside the app. A current or former trip member can record their own repayment against a confirmed debt to a current or former member with outstanding credit. Recording checks both balances and their pending reservations under the trip lock, and an identical pending payment requires resolution before another is recorded. Different partial amounts are supported within the available balance. The recipient alone confirms receipt. Either party can cancel while pending, and cancellation preserves the record. An organizer has the same permissions as any involved party.
+
+Settlement writes take the trip row lock before inspecting the ledger. This serializes payment state changes and orders them against expense writes that take a shared lock on the same trip row. Confirmation records receipt of the original transfer even if later expense corrections changed the balances. Settlement changes and activity events commit together. API clients call the actor-bound writer. The older settlement functions and catch-up functions remain revoked.
+
+Request receipts bind a mutation to its trip, original profile, UUID and exact payload. The browser keeps unresolved requests in that tab’s session storage and retries the exact request. Tab or storage loss can lose the recovery ID, so check history before recording again. The receipt retention follow-up applies to payment receipts too.

@@ -84,13 +84,13 @@ try {
   const formerRow = guest.getByRole("region", { name: "Where everyone stands" }).getByRole("listitem").filter({ hasText: "Departing Traveler" });
   await visible(formerRow.getByText("Left trip"));
   await visible(formerRow.getByText(/Owes .*\$6$/));
-  await visible(guestPayment.getByText(/\$10$/));
-  await visible(suggestions(guest).getByText(/Ledger Guest to Ledger Owner.*\$2 pending/));
+  await visible(guestPayment.getByText(/\$8$/));
+  await visible(guest.getByRole("region", { name: "Payment history" }).getByText(/Ledger Guest to Ledger Owner.*\$2.*Pending/));
   await visible(owner.getByRole("region", { name: "Your balance" }).getByText(/\$16$/));
-  assert.equal(await guest.getByRole("button", { name: /I paid|Confirm|Cancel payment/ }).count(), 0);
+  assert.equal(await guest.getByRole("button", { name: "Confirm receipt" }).count(), 0);
 
   await record(owner, "Gas", "401");
-  await visible(guestPayment.getByText(/\$12$/));
+  await visible(guestPayment.getByText(/\$10$/));
   await visible(formerRow.getByText(/Owes .*\$6$/));
   console.log("PASS empty ledger, live expenses, confirmed and pending transfers, former-member balance, read-only suggestions, and odd-cent totals in two browser sessions");
 } finally {

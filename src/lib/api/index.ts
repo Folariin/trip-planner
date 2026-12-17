@@ -6,6 +6,7 @@
  */
 import { isDemoMode } from "../config";
 import type { JoinOptions } from "./sources/invite-writes";
+import type { SettlementRequest } from "./settlement-request";
 import type { ExpenseRequest } from "./expense-request";
 import type { ItemMutation } from "./item-input";
 import type { TripCreationOptions } from "./sources/trip-writes";
@@ -139,14 +140,11 @@ export const joinExpenses: (expenseIds: string[]) => Promise<Result<null>> = () 
 export const removeFromExpense: (expenseId: string, userId: MemberId) => Promise<Result<null>> = () =>
   notImplemented("Removing someone from a cost");
 
-/** DB: record_settlement(trip, to_user, amount) */
-export const recordSettlement: (tripId: string, toUser: MemberId, amountCents: number) => Promise<Result<{ id: string }>> = () =>
-  notImplemented("Recording a payment");
-
-/** DB: confirm_settlement(settlement) */
-export const confirmSettlement: (settlementId: string) => Promise<Result<null>> = () =>
-  notImplemented("Confirming a payment");
-
-/** DB: cancel_settlement(settlement) */
-export const cancelSettlement: (settlementId: string) => Promise<Result<null>> = () =>
-  notImplemented("Cancelling a payment");
+/** Actor-bound payment record, confirmation and cancellation. */
+export async function writeSettlement(request: SettlementRequest): Promise<Result<{ id: string }>> {
+  if (isDemoMode()) return notImplemented("Changing payments");
+  const [{ createClient }, { writeSupabaseSettlement }] = await Promise.all([
+    import("../supabase/client"), import("./sources/settlement-writes"),
+  ]);
+  return writeSupabaseSettlement(createClient(), request);
+}

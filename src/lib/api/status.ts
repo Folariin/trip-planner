@@ -22,7 +22,7 @@ export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   invitations: true, // Invite links, preview, and joining
   inviteManagement: false,
   expenses: true,
-  settlements: false,
+  settlements: true,
   participation: true,
   leaving: false,
   emailLinking: false,

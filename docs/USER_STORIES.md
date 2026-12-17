@@ -238,9 +238,9 @@ As a **member**, I want to see what each person has paid and owes, so that I kno
 As a **member**, I want a short list of who should pay whom, and a way to record payments, so that we can settle with as few payments as possible.
 
 - [x] The list suggests deterministic payments to settle confirmed balances
-- [ ] The person paying taps "I paid"; it shows as pending
-- [ ] The person receiving confirms it; only confirmed payments change balances
-- [ ] Either person can cancel a pending payment
+- [x] The payer records an external payment and sees it as pending
+- [x] The person receiving confirms it; only confirmed payments change balances
+- [x] Either person can cancel a pending payment
 
 ---
 

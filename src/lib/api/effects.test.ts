@@ -22,9 +22,9 @@ describe("what happens after a successful write", () => {
 
   it("stays put and refreshes for in-place changes", () => {
     for (const effect of [
-      onSuccess.recordSettlement("Alex"),
-      onSuccess.confirmSettlement(),
-      onSuccess.cancelSettlement(),
+      onSuccess.writeSettlement("record"),
+      onSuccess.writeSettlement("confirm"),
+      onSuccess.writeSettlement("cancel"),
       onSuccess.setParticipation(true),
       onSuccess.resetInviteCode(),
       onSuccess.linkEmail(),
@@ -41,7 +41,7 @@ describe("what happens after a successful write", () => {
     const writes = Object.keys(api).filter(
       (k) => !["isDemoMode", "notImplemented"].includes(k) && typeof (api as Record<string, unknown>)[k] === "function",
     );
-    expect(writes.length).toBeGreaterThan(15);
+    expect(writes).toContain("writeSettlement");
     for (const w of writes) expect(Object.keys(onSuccess)).toContain(w);
   });
 });
