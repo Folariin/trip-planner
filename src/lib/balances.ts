@@ -128,14 +128,15 @@ function byAmountThenId(a: { id: MemberId; amount: number }, b: { id: MemberId; 
 }
 
 /** Read-only view of the ledger. Unconfirmed transfers are visible separately. */
-export function summarizeBalances<T extends Settlement & { confirmedAt: string | null }>(
+export function summarizeBalances<T extends Settlement & { confirmedAt: string | null; cancelledAt?: string | null }>(
   memberIds: MemberId[], expenses: Expense[], settlements: T[],
 ) {
   const balances = computeBalances(memberIds, expenses, settlements.filter((payment) => payment.confirmedAt !== null));
+  const pending = settlements.filter((payment) => payment.confirmedAt === null && !payment.cancelledAt);
   return {
     balances,
-    payments: settleUp(balances),
-    pending: settlements.filter((payment) => payment.confirmedAt === null),
+    payments: settleUpWithPending(balances, pending),
+    pending,
   };
 }
 

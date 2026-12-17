@@ -112,6 +112,8 @@ export interface TripSettlement {
   amountCents: number;
   /** ISO timestamp, or null while waiting for the receiver to confirm */
   confirmedAt: string | null;
+  cancelledAt?: string | null;
+  createdAt?: string;
 }
 
 // ---------------------------------------------------------------- inputs

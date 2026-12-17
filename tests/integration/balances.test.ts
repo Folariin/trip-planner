@@ -40,7 +40,7 @@ it("reads the confirmed ledger for active and former members under the existing 
       { memberId: payer.id, paidCents: 1226, shareCents: 501, netCents: 525 },
       { memberId: former.id, paidCents: 0, shareCents: 725, netCents: -525 },
     ]));
-    expect(summary.payments).toEqual([{ from: former.id, to: payer.id, amountCents: 525 }]);
+    expect(summary.payments).toEqual([{ from: former.id, to: payer.id, amountCents: 375 }]);
     expect(summary.pending).toHaveLength(1);
     if (previous) expect(summary).toEqual(previous);
     previous = summary;

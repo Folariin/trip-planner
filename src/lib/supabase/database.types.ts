@@ -157,14 +157,14 @@ isOneToOne: false
                   ]
                 },"settlements": {
                   Row: {
-                    "amount_cents": number,"confirmed_at": string | null,"created_at": string,"created_by": string,"from_user": string,"id": string,"to_user": string,"trip_id": string
+                    "amount_cents": number,"cancelled_at": string | null,"confirmed_at": string | null,"created_at": string,"created_by": string,"from_user": string,"id": string,"to_user": string,"trip_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string,"from_user": string,"id"?: string,"to_user": string,"trip_id": string
+                    "amount_cents": number,"cancelled_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string,"from_user": string,"id"?: string,"to_user": string,"trip_id": string
                   }
                   Update: {
-                    "amount_cents"?: number,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string,"from_user"?: string,"id"?: string,"to_user"?: string,"trip_id"?: string
+                    "amount_cents"?: number,"cancelled_at"?: string | null,"confirmed_at"?: string | null,"created_at"?: string,"created_by"?: string,"from_user"?: string,"id"?: string,"to_user"?: string,"trip_id"?: string
                   }
                   Relationships: [
                     {
@@ -318,6 +318,9 @@ isOneToOne: false
                            },
 "write_itinerary_item":
 { Args: { "p_actor_id": string,"p_item"?: Json,"p_item_id"?: string,"p_request_id": string,"p_revision"?: number,"p_trip_id": string }; Returns: string
+                           },
+"write_settlement":
+{ Args: { "p_actor_id": string,"p_amount_cents"?: number,"p_operation": string,"p_request_id": string,"p_settlement_id"?: string,"p_to_user"?: string,"p_trip_id": string }; Returns: string
                            }
           }
           Enums: {

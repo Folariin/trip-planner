@@ -27,7 +27,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
   return (
     <>
       {!isDemoMode() && <PendingExpenseNotice key={me.id} tripId={trip.id} actorId={me.id} currency={trip.currency} />}
-      <BalanceSummary members={trip.members} expenses={expenses} settlements={settlements}
+      <BalanceSummary tripId={trip.id} settlementsEnabled={!isDemoMode() && isConnected("settlements")} members={trip.members} expenses={expenses} settlements={settlements}
         viewerId={me.id} currency={cur} />
 
       {/* Budget: estimates vs. actual spending (US-19, US-25, US-28) */}

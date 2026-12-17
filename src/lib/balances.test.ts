@@ -269,13 +269,14 @@ describe("summarizeBalances", () => {
     expect(overpaid.pending).toEqual([]);
   });
 
-  it("does not reduce an outstanding suggestion for a pending transfer", () => {
+  it("reduces a suggestion without changing confirmed balances", () => {
     const expense = equalExpense("train", 1001, "a", ["a", "former"]);
     const payment = { from: "former", to: "a", amountCents: 200 };
     const summary = summarizeBalances(["a", "former"], [expense], [
       { ...payment, confirmedAt: null }, { ...payment, confirmedAt: "confirmed" },
     ]);
-    expect(summary.payments).toEqual([{ ...payment, amountCents: 300 }]);
+    expect(summary.payments).toEqual([{ ...payment, amountCents: 100 }]);
+    expect(summary.balances.find((balance) => balance.memberId === "former")?.netCents).toBe(-300);
   });
 
   it("breaks tied amounts the same way across roster orderings", () => {

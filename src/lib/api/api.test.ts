@@ -99,8 +99,6 @@ describe("writes", () => {
     const results = await Promise.all([
       api.resetInviteCode("lisbon"),
       api.joinExpenses(["e-taxi"]),
-      api.recordSettlement("lisbon", "alex", 100),
-      api.confirmSettlement("s-sam-alex"),
       api.leaveTrip("lisbon"),
     ]);
     for (const r of results) {
@@ -117,6 +115,7 @@ describe("writes", () => {
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
         await api.joinTrip("lisbon-demo", "Kim"),
         await api.setParticipation("walk", "kim", true, "kim"),
+        await api.writeSettlement({ tripId: "lisbon", actorId: "kim", requestId: "draft", operation: "cancel", settlementId: "payment" }),
         await api.writeExpense({ tripId: "lisbon", actorId: "kim", requestId: "draft", title: "Cost",
           amountCents: 1, paidBy: "kim", memberIds: ["kim"], itemId: null }),
       ]) {

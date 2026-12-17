@@ -48,7 +48,9 @@ export const onSuccess = {
   deleteExpense: () => stay("Cost deleted"),
   joinExpenses: (tripId: string) => go("You’re in. Everyone’s shares are updated.", `/trips/${tripId}/plan`),
   removeFromExpense: () => stay("Removed from the cost. Shares are updated."),
-  recordSettlement: (toName: string) => stay(`Sent to ${toName} to confirm`),
-  confirmSettlement: () => stay("Payment confirmed"),
-  cancelSettlement: () => stay("Payment cancelled"),
+  writeSettlement: (operation: "record" | "confirm" | "cancel") => stay({
+    record: "Payment recorded. Waiting for receipt confirmation.",
+    confirm: "Payment confirmed",
+    cancel: "Payment cancelled",
+  }[operation]),
 } satisfies Record<string, (...args: never[]) => SuccessEffect>;

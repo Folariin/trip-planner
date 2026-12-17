@@ -1,19 +1,22 @@
+import { SettleActions } from "./SettleActions";
 import { Avatar } from "@/components/ui/Avatar";
 import type { Member, TripSettlement, TripExpense } from "@/lib/api/types";
 import { summarizeBalances } from "@/lib/balances";
 import { formatMoney } from "@/lib/format";
 
-export function BalanceSummary({ members, expenses, settlements, viewerId, currency }: {
+export function BalanceSummary({ tripId, members, expenses, settlements, viewerId, currency, settlementsEnabled }: {
+  tripId: string;
   members: Member[];
   expenses: TripExpense[];
   settlements: TripSettlement[];
   viewerId: string;
+  settlementsEnabled: boolean;
   currency: string;
 }) {
   const roster = new Map(members.map((member) => [member.id, member]));
   const name = (id: string) => roster.get(id)?.displayName ?? "Former member";
   const money = (amount: number) => formatMoney(amount, currency);
-  const { balances, payments, pending } = summarizeBalances([...roster.keys()], expenses, settlements);
+  const { balances, payments } = summarizeBalances([...roster.keys()], expenses, settlements);
   const mine = balances.find((balance) => balance.memberId === viewerId)?.netCents ?? 0;
   const card = "flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5";
   const heading = "text-xs font-semibold tracking-wider text-muted uppercase";
@@ -51,29 +54,11 @@ export function BalanceSummary({ members, expenses, settlements, viewerId, curre
         </ul>
       </section>
 
-      <section aria-labelledby="settle-up-heading" className={card}>
-        <h2 id="settle-up-heading" className={heading}>Settle-up suggestions</h2>
-        {payments.length === 0 ? (
-          <p className="text-sm text-muted">{expenses.length === 0 && pending.length === settlements.length ? "No expenses yet. Everyone is settled." : "Everyone is settled."}</p>
-        ) : (
-          <ul className="divide-y divide-line-soft">
-            {payments.map((payment) => (
-              <li key={`${payment.from}:${payment.to}`} className="flex items-baseline justify-between gap-3 py-2">
-                <span className="min-w-0 wrap-anywhere text-sm">{name(payment.from)} pays {name(payment.to)}</span>
-                <strong className="shrink-0 text-sm">{money(payment.amountCents)}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
-        {pending.length > 0 && (
-          <div className="border-t border-line-soft pt-3 text-sm text-muted">
-            <p>Pending payments do not change balances or suggestions. Check these before sending money again.</p>
-            <ul className="mt-2 space-y-1">
-              {pending.map((payment) => <li key={payment.id}>{name(payment.from)} to {name(payment.to)} · {money(payment.amountCents)} pending</li>)}
-            </ul>
-          </div>
-        )}
-      </section>
+      <SettleActions key={viewerId} tripId={tripId} actorId={viewerId} enabled={settlementsEnabled}
+        names={Object.fromEntries(members.map((member) => [member.id, member.displayName]))}
+        currency={currency} payments={payments} history={settlements}
+        settled={balances.every((balance) => balance.netCents === 0)}
+        emptyLedger={expenses.length === 0 && settlements.length === 0} />
     </>
   );
 }

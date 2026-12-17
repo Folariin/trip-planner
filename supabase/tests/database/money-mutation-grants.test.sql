@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(41);
 
 select ok(to_regprocedure('public.create_expense(uuid,text,bigint,uuid,jsonb,public.split_type,uuid)') is null, 'Legacy expense creation signature is gone');
 
@@ -38,6 +38,15 @@ cross join (values ('anon'), ('authenticated'), ('service_role'), (current_user:
 select ok(not has_function_privilege('authenticated',
   'private.write_expense(uuid,uuid,uuid,uuid,integer,text,text,bigint,uuid,uuid[],uuid,jsonb,boolean)', 'EXECUTE'),
   'Authenticated clients cannot execute the private expense writer');
+
+select is(
+  has_function_privilege(role_name, 'public.write_settlement(uuid,uuid,uuid,text,uuid,uuid,bigint)', 'EXECUTE'),
+  role_name in ('authenticated', current_user::text),
+  format('%s execution of the guarded payment writer', role_name)
+)
+from (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
+select ok(not has_function_privilege('authenticated','private.settlement_nets(uuid,uuid,uuid)','EXECUTE'),
+  'Authenticated callers cannot bypass the guarded ledger read');
 
 select * from finish();
 rollback;
