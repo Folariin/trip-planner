@@ -4,6 +4,7 @@ import {
   computeBalances,
   settleUp,
   settleUpWithPending,
+  summarizeBalances,
   shareOf,
   splitEvenly,
   type Expense,
@@ -245,3 +246,45 @@ describe("money edge cases", () => {
   });
 });
 
+
+describe("summarizeBalances", () => {
+  it("keeps paid and shares separate from transfers, including a former payer, zero shares and penny rounding", () => {
+    const expenses = [
+      equalExpense("rounding", 5, "former", ["former", "a"]),
+      { id: "custom", paidBy: "a", amountCents: 2, shares: [
+        { memberId: "a", shareCents: 0 }, { memberId: "former", shareCents: 2 },
+      ] },
+    ];
+    const pending = { from: "a", to: "former", amountCents: 1, confirmedAt: null };
+    const before = summarizeBalances(["a", "idle"], expenses, [pending]);
+    expect(before.balances).toEqual([
+      { memberId: "a", paidCents: 2, shareCents: 2, netCents: 0 },
+      { memberId: "idle", paidCents: 0, shareCents: 0, netCents: 0 },
+      { memberId: "former", paidCents: 5, shareCents: 5, netCents: 0 },
+    ]);
+    expect(before.payments).toEqual([]);
+    expect(before.pending).toEqual([pending]);
+    const overpaid = summarizeBalances(["a", "idle"], expenses, [{ ...pending, confirmedAt: "confirmed" }]);
+    expect(overpaid.payments).toEqual([{ from: "former", to: "a", amountCents: 1 }]);
+    expect(overpaid.pending).toEqual([]);
+  });
+
+  it("does not reduce an outstanding suggestion for a pending transfer", () => {
+    const expense = equalExpense("train", 1001, "a", ["a", "former"]);
+    const payment = { from: "former", to: "a", amountCents: 200 };
+    const summary = summarizeBalances(["a", "former"], [expense], [
+      { ...payment, confirmedAt: null }, { ...payment, confirmedAt: "confirmed" },
+    ]);
+    expect(summary.payments).toEqual([{ ...payment, amountCents: 300 }]);
+  });
+
+  it("breaks tied amounts the same way across roster orderings", () => {
+    const balances = computeBalances(["c", "d", "a", "b"], [
+      equalExpense("first", 100, "d", ["a"]), equalExpense("second", 100, "c", ["b"]),
+    ]);
+    const expected = [{ from: "a", to: "c", amountCents: 100 }, { from: "b", to: "d", amountCents: 100 }];
+    expect(settleUp(balances)).toEqual(expected);
+    expect(settleUp([...balances].reverse())).toEqual(expected);
+    expect(summarizeBalances(["a"], [], []).payments).toEqual([]);
+  });
+});

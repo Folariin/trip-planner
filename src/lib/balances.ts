@@ -123,9 +123,25 @@ export function computeBalances(
   return [...balances.values()];
 }
 
+function byAmountThenId(a: { id: MemberId; amount: number }, b: { id: MemberId; amount: number }): number {
+  return b.amount - a.amount || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** Read-only view of the ledger. Unconfirmed transfers are visible separately. */
+export function summarizeBalances<T extends Settlement & { confirmedAt: string | null }>(
+  memberIds: MemberId[], expenses: Expense[], settlements: T[],
+) {
+  const balances = computeBalances(memberIds, expenses, settlements.filter((payment) => payment.confirmedAt !== null));
+  return {
+    balances,
+    payments: settleUp(balances),
+    pending: settlements.filter((payment) => payment.confirmedAt === null),
+  };
+}
+
 /**
  * Turn balances into a short list of payments that brings everyone to zero.
- * Greedy: the person who owes the most pays the person owed the most, repeat.
+ * Greedy: match the initially largest debts and credits first, breaking ties by member ID.
  * Uses at most (number of people - 1) payments.
  */
 export function settleUp(balances: Balance[]): Settlement[] {
@@ -137,11 +153,11 @@ export function settleUp(balances: Balance[]): Settlement[] {
   const debtors = balances
     .filter((b) => b.netCents < 0)
     .map((b) => ({ id: b.memberId, amount: -b.netCents }))
-    .sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id));
+    .sort(byAmountThenId);
   const creditors = balances
     .filter((b) => b.netCents > 0)
     .map((b) => ({ id: b.memberId, amount: b.netCents }))
-    .sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id));
+    .sort(byAmountThenId);
 
   const payments: Settlement[] = [];
   let d = 0;
