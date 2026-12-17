@@ -15,7 +15,7 @@
 | `production` | `SUPABASE_TARGET=production`, `SUPABASE_PROJECT_REF` | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` |
 | `production-release` | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | `VERCEL_TOKEN` scoped to the Vercel account or team with permission to deploy and promote this project |
 
-The production database job still accepts legacy repository-level production secrets. Keep them scoped to the production environment for new setups. Development never receives those fallbacks. Run manual dry runs only from trusted code because the workflow connects using its target's database credentials.
+The caller explicitly forwards repository-level secrets by target as a fallback. The reusable job binds the selected GitHub environment so credentials stored there take precedence. Keep database credentials in their respective environments for new setups. Run manual dry runs only from trusted code because the workflow connects using its target's database credentials.
 
 | Vercel variables | Production | Preview and Development |
 | --- | --- | --- |
