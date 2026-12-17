@@ -228,16 +228,16 @@ As the **payer, the person who added it, or the organizer**, I want to fix or de
 
 As a **member**, I want to see what each person has paid and owes, so that I know where I stand.
 
-- [ ] Each member shows: paid, share, and net (positive = is owed, negative = owes)
-- [ ] All nets add up to zero
-- [ ] Members who left still appear, marked "left"
+- [x] Each member shows: paid, share, and net (positive = is owed, negative = owes)
+- [x] All nets add up to zero
+- [x] Members who left still appear, marked "Left trip"
 
 ### US-14 Settle up
 *Milestone 3*
 
 As a **member**, I want a short list of who should pay whom, and a way to record payments, so that we can settle with as few payments as possible.
 
-- [ ] The list uses the fewest payments the app can find
+- [x] The list suggests deterministic payments to settle confirmed balances
 - [ ] The person paying taps "I paid"; it shows as pending
 - [ ] The person receiving confirms it; only confirmed payments change balances
 - [ ] Either person can cancel a pending payment

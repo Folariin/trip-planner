@@ -290,7 +290,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 
 **Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting a write means replacing one function body. Screens don't change.
 
-**Screens don't do their own money maths.** Balances and suggestions come from `balances.ts` (`settleUpWithPending()` stops a sender being asked to pay twice, without acting on unconfirmed money), budgets from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
+**Screens don't do their own money maths.** Money derives balances and suggestions from the same confirmed ledger in `balances.ts`. It lists pending payments separately and prompts members to check them before sending money again. Expense-paid and share totals exclude transfers, and confirmed transfers affect only net balance. Calculations include former members. Budgets come from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
 | Route | Screen |
 | --- | --- |

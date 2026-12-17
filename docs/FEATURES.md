@@ -60,7 +60,7 @@ Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is
 
 ### Balances and settling up (M3)
 - Per-person view: total paid, total share, net balance
-- "Settle up" list: the fewest payments needed to square everyone
+- "Settle up" list: a short, deterministic list that clears outstanding balances
 - The person paying records a payment; the person receiving it confirms it
 - Unconfirmed payments are shown as pending and can be cancelled
 

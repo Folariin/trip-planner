@@ -100,7 +100,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 - Form validation (trip name and dates, join name, email, cost title and amount)
 - Copying the invite link
 - All money maths, using the shared engine in integer cents:
-  - balances and settle-up suggestions (`balances.ts`). Balances use confirmed payments only; a pending payment only reduces its sender's own suggestions (`settleUpWithPending`), and never creates or changes anyone else's
+  - balances and settle-up suggestions (`balances.ts`). Money uses confirmed transfers and includes former members. Pending payments are visible separately.
   - a $0 share (you're in a cost that rounded to nothing) is shown as "you're in, $0 share", not as "Not in"
   - trip budget, including free vs. not-yet-estimated items (`budget.ts`)
   - late-joiner catch-up (`catchUp.ts`): existing shares are always shown and counted, equal splits are previewed with `addMemberToEqualSplit()`, custom splits are never guessed and go to the payer
@@ -110,4 +110,4 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 - Organizer-only screens for editing roles
 - Playwright end-to-end tests (M5)
 
-PR I connects actual linked and standalone costs with equal splits. PR J adds custom splits and authorized, revisioned correction and deletion. The two PRs are held for one release. Settlement actions remain deferred.
+PR I connects actual linked and standalone costs with equal splits. PR J adds custom splits and authorized, revisioned correction and deletion. Both shipped together in PR #126. PR K shows the confirmed ledger and read-only settle-up suggestions. Settlement actions remain deferred.
