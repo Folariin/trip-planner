@@ -56,6 +56,7 @@ export function BalanceSummary({ tripId, members, expenses, settlements, viewerI
 
       <SettleActions key={viewerId} tripId={tripId} actorId={viewerId} enabled={settlementsEnabled}
         names={Object.fromEntries(members.map((member) => [member.id, member.displayName]))}
+        credits={Object.fromEntries(balances.map((balance) => [balance.memberId, Math.max(0, balance.netCents)]))}
         currency={currency} payments={payments} history={settlements}
         settled={balances.every((balance) => balance.netCents === 0)}
         emptyLedger={expenses.length === 0 && settlements.length === 0} />

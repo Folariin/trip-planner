@@ -126,3 +126,30 @@ it("allows a former recipient to confirm a payment on their historical balance",
     p_trip_id: trip, p_actor_id: creditor.id, p_request_id: randomUUID(), p_operation: "confirm", p_settlement_id: payment.data!,
   })).error).toBeNull();
 });
+
+it("reserves the recipient credit across concurrent payments from different members", async () => {
+  const creditor = await newUser("Reserved creditor");
+  const secondCreditor = await newUser("Other creditor");
+  const first = await newUser("First debtor");
+  const second = await newUser("Second debtor");
+  const trip = randomUUID();
+  expect((await creditor.client.rpc("create_trip", { p_trip_id: trip, p_name: "Reservations", p_currency: "CAD" })).error).toBeNull();
+  const invite = await creditor.client.rpc("get_trip_invite_code", { p_trip_id: trip });
+  for (const member of [first, second, secondCreditor]) {
+    expect((await member.client.rpc("join_trip", { p_invite_code: invite.data! })).error).toBeNull();
+  }
+  for (const [paidBy, owes] of [[creditor.id, first.id], [secondCreditor.id, second.id]]) {
+    expect((await creditor.client.rpc("create_expense", {
+      p_trip_id: trip, p_actor_id: creditor.id, p_request_id: randomUUID(), p_title: "Trip cost",
+      p_amount_cents: 500, p_paid_by: paidBy, p_member_ids: [owes],
+    })).error).toBeNull();
+  }
+  const send = (actor: typeof first, toUser: string) => actor.client.rpc("write_settlement", {
+    p_trip_id: trip, p_actor_id: actor.id, p_request_id: randomUUID(), p_operation: "record",
+    p_to_user: toUser, p_amount_cents: 500,
+  });
+  const outcomes = await Promise.all([send(first, creditor.id), send(second, creditor.id)]);
+  expect(outcomes.filter((result) => result.data)).toHaveLength(1);
+  expect(outcomes.find((result) => result.error)?.error?.code).toBe("PT409");
+  expect((await send(outcomes[0].data ? second : first, secondCreditor.id)).error).toBeNull();
+});
