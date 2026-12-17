@@ -4,11 +4,15 @@ import { requireCurrentUser } from "@/lib/api/require";
 import { getTrip, isConnected, listExpenses, listItems } from "@/lib/api/server";
 import { PlanView } from "./PlanView";
 
-export default async function PlanPage({ params }: { params: Promise<{ tripId: string }> }) {
-  const { tripId } = await params;
+export default async function PlanPage({ params, searchParams }: {
+  params: Promise<{ tripId: string }>;
+  searchParams: Promise<{ day?: string | string[] }>;
+}) {
+  const [{ tripId }, { day }] = await Promise.all([params, searchParams]);
   const [trip, items, expenses, me] = await Promise.all([getTrip(tripId), listItems(tripId), listExpenses(tripId), requireCurrentUser()]);
   if (!trip) notFound();
-  return <PlanView trip={trip} items={items} expenses={expenses} meId={me.id}
-    canManage={!isDemoMode() && isConnected("itinerary") && trip.members.some((member) => member.id === me.id && member.status === "active")}
-    canParticipate={isConnected("participation")} canAddCost={isConnected("expenses")} />;
+  const active = !isDemoMode() && trip.members.some((member) => member.id === me.id && member.status === "active");
+  return <PlanView initialDay={typeof day === "string" ? day : null} trip={trip} items={items} expenses={expenses} meId={me.id}
+    canManage={active && isConnected("itinerary")}
+    canParticipate={active && isConnected("participation")} canAddCost={isConnected("expenses")} />;
 }

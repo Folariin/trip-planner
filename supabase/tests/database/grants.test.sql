@@ -27,7 +27,8 @@ from (values
   ('trips',             array['DELETE']),
   ('trip_members',      array['SELECT']),
   ('items',             array['SELECT']),
-  ('item_participants', array['SELECT', 'INSERT', 'DELETE']),
+  ('item_participants', array['SELECT']),
+  ('itinerary_items',   array['SELECT']),
   ('expenses',          array['SELECT']),
   ('expense_shares',    array['SELECT']),
   ('settlements',       array['SELECT']),
@@ -58,6 +59,7 @@ create temporary view actual_column_privs as
 
 create temporary table expected_column_privs (role text, tbl text, col text, priv text);
 insert into expected_column_privs values
+  ('anon', 'activity', 'id', 'SELECT'), -- lets WAL authorization reach the deny policy
   ('authenticated', 'profiles', 'id',           'INSERT'),  -- migration 20261212020000
   ('authenticated', 'profiles', 'display_name', 'INSERT'),
   ('authenticated', 'profiles', 'display_name', 'UPDATE');
@@ -119,15 +121,8 @@ select 'authenticated', f from unnest(array[
   'leave_trip(uuid)',
   'set_member_role(uuid,uuid,member_role)',
   'reset_invite_code(uuid)',
-  'create_expense(uuid,text,bigint,uuid,jsonb,split_type,uuid)',
-  'update_expense(uuid,text,bigint,uuid,jsonb,split_type)',
-  'delete_expense(uuid)',
-  'join_expense(uuid)',
-  'remove_from_expense(uuid,uuid)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
-  'record_settlement(uuid,uuid,bigint)',
-  'confirm_settlement(uuid)',
-  'cancel_settlement(uuid)'
+  'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;
 
 insert into expected_function_privs values ('anon', 'get_trip_preview(text)');

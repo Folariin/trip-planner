@@ -119,11 +119,11 @@ jobs:
           echo "Supabase CLI $installed"
           case "$installed" in *"$SUPABASE_CLI_VERSION"*) ;; *) echo "::error::Expected CLI $SUPABASE_CLI_VERSION, got $installed"; exit 1 ;; esac
 
-      # Postgres, Auth, PostgREST and the API gateway, with every migration applied. The other
+      # Postgres, Auth, PostgREST, Realtime and the API gateway, with every migration applied. The other
       # services aren't needed. CLI 3.x targets this local stack by default. Nothing here touches
       # the development or production projects.
       - name: Start the local Supabase stack
-        run: supabase start -x studio,postgres-meta,mailpit,realtime,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+        run: supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
 
       - name: Lint database (functions and policies)
         run: supabase db lint --level warning --fail-on error
@@ -160,14 +160,16 @@ jobs:
           supabase status -o env > "$RUNNER_TEMP/stack.env"
           url=$(sed -n 's/^API_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
           key=$(sed -n 's/^ANON_KEY="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
+          db_url=$(sed -n 's/^DB_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$RUNNER_TEMP/stack.env")
           rm -f "$RUNNER_TEMP/stack.env"
-          if [ -z "$url" ] || [ -z "$key" ]; then
-            echo "::error::Couldn't read API_URL and ANON_KEY from 'supabase status -o env'."
+          if [ -z "$url" ] || [ -z "$key" ] || [ -z "$db_url" ]; then
+            echo "::error::Couldn't read API_URL, ANON_KEY and DB_URL from 'supabase status -o env'."
             exit 1
           fi
           case "$url" in http://127.0.0.1:*|http://localhost:*) ;; *) echo "::error::Local stack URL isn't localhost."; exit 1 ;; esac
           echo "::add-mask::$key"
-          { echo "SUPABASE_TEST_URL=$url"; echo "SUPABASE_TEST_KEY=$key"; } >> "$GITHUB_ENV"
+          echo "::add-mask::$db_url"
+          { echo "SUPABASE_TEST_URL=$url"; echo "SUPABASE_TEST_KEY=$key"; echo "SUPABASE_TEST_DB_URL=$db_url"; } >> "$GITHUB_ENV"
           echo "Local stack: $url"
 
       - name: Integration tests (API privileges, RLS, session refresh)

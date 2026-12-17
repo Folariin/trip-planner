@@ -38,12 +38,12 @@ Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is
 
 ### Participation (M2)
 - Say which activities you're taking part in ("I'm in" / "I'm out")
-- An item with nobody listed is for everyone
+- Everyone is the default and includes all active members. A selected list can be empty, which means nobody is participating.
 - Who takes part is separate from who pays: a free hike can have three participants and no cost
 
 ### Budget and estimates (M2)
 - Any item can have an **estimated cost** before anyone has paid
-- Trip overview: estimated total, already spent, my estimated share, what I owe now
+- Trip overview: group forecast, personal forecasts, status counts, upcoming items and recorded spending. Balances stay in Money.
 - Proposed items are shown separately and don't count until they're planned
 - When an item gets a real expense, its actual cost replaces the estimate
 

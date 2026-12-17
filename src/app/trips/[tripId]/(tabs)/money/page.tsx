@@ -83,6 +83,9 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
             total may be low. Free items are already counted as $0.
           </p>
         )}
+        {budget.unallocatedEstimateCents > 0 && (
+          <p className="text-sm text-muted">{formatMoney(budget.unallocatedEstimateCents, cur)} has no participants to split it between.</p>
+        )}
         {budget.proposedCents > 0 && (
           <p className="text-sm text-muted">
             Ideas not yet planned would add about <span className="font-semibold text-ink">{formatMoney(budget.proposedCents, cur)}</span>.

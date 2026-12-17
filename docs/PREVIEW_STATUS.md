@@ -1,7 +1,7 @@
 # What's real and what isn't
 
 The app has two data sources (see [ARCHITECTURE.md](ARCHITECTURE.md#data-source-and-demo-mode)):
-- **Supabase** (the default). Save your name and create a trip. My trips lists real memberships, including trips you left. People, Plan, and Money display real trip data. Active members can copy an invite link. Anyone with the link can preview the trip, and joining or rejoining opens Plan. Unfinished trip actions remain gated.
+- **Supabase** (the default). Save your name and create a trip. My trips lists real memberships, including trips you left. People, Plan, Money, and Overview display real trip data. Active members can manage itinerary participation, and Overview shows group and personal forecasts. Active members can copy an invite link. Anyone with the link can preview the trip, and joining or rejoining opens Plan. Unfinished trip actions remain gated.
 - **Demo** (`NEXT_PUBLIC_DATA_SOURCE=demo` only). Sample trips from `src/lib/api/sample-data.ts`, with a banner. Saves nothing.
 
 This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
@@ -11,7 +11,7 @@ This page lists every MVP interface and its status, so nothing stubbed is mistak
 
 ## How a stubbed write behaves
 
-Every write in `src/lib/api/index.ts` except `saveMyName`, `createTrip`, `joinTrip`, and `writeItem` returns, `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
+Every write in `src/lib/api/index.ts` except `saveMyName`, `createTrip`, `joinTrip`, `writeItem`, and `setParticipation` returns `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
 
 1. ignores repeat taps while a write is in flight
 2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
@@ -35,7 +35,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `listItems()` | `items` + `item_participants` | sample data | ✅ read-only |
 | `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
 | `listSettlements()` | `settlements` | sample data | ✅ read-only |
-| Live updates | Supabase Realtime | — | ⬜ not built |
+| Live updates | Trip-scoped activity inserts + server refresh | — | Verified locally in PR H for itinerary, participation and membership changes |
 | Activity feed | `activity` | — | ⬜ not built (US-18) |
 
 ## Identity (PR C)
@@ -84,7 +84,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 
 
 
-| `setParticipation` | `item_participants` | Plan ("I'm in") | stay, refresh | 🟡 |
+| `setParticipation` | `set_item_participation()` | Plan | stay, refresh | ✅ Supabase |
 | `createExpense` | `create_expense()` | Add a cost (equal split) | → Money | 🟡 custom split mode not built (US-11) |
 | `updateExpense` | `update_expense()` | — | stay, refresh | ⬜ (US-24) |
 | `deleteExpense` | `delete_expense()` | — | stay, refresh | ⬜ (US-24) |

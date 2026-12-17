@@ -17,13 +17,13 @@ function writeClient(payload: unknown, status: number) {
 it("keeps free vs unknown, zero shares, and pending settlement data", () => {
   const item = {
     id: "i", trip_id: tripId, type: "food", status: "planned", title: "Lunch", day: null,
-    start_time: "12:15:00", location: null, url: null, notes: null, item_participants: [{ user_id: "b" }],
+    start_time: "12:15:00", location: null, url: null, notes: null, participant_ids: ["b"], everyone_participates: false,
     created_by: "a", estimated_cost_cents: 0, revision: 2,
   } as const;
-  const participants = [...item.item_participants];
-  expect(mapItem({ ...item, item_participants: participants }))
+  const participants = [...item.participant_ids];
+  expect(mapItem({ ...item, participant_ids: participants }))
     .toMatchObject({ estimatedCents: 0, startTime: "12:15", participantIds: ["b"] });
-  expect(mapItem({ ...item, estimated_cost_cents: null, item_participants: [] }).estimatedCents).toBeNull();
+  expect(mapItem({ ...item, estimated_cost_cents: null, participant_ids: [] }).estimatedCents).toBeNull();
   expect(mapExpense({
     id: "e", trip_id: tripId, item_id: null, title: "Lunch", amount_cents: 1, paid_by: "a", split_type: "equal",
     created_by: "a", created_at: "2027-01-01", expense_shares: [{ user_id: "b", share_cents: 0 }],
@@ -31,7 +31,7 @@ it("keeps free vs unknown, zero shares, and pending settlement data", () => {
   expect(mapSettlement({
     id: "s", trip_id: tripId, from_user: "a", to_user: "b", amount_cents: 1, confirmed_at: null,
   })).toMatchObject({ from: "a", to: "b", confirmedAt: null });
-  expect(() => mapItem({ ...item, item_participants: [], estimated_cost_cents: 2 ** 53 }))
+  expect(() => mapItem({ ...item, participant_ids: [], estimated_cost_cents: 2 ** 53 }))
     .toThrow(/unsupported amount/);
 });
 

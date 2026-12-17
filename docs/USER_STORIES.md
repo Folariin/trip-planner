@@ -103,7 +103,7 @@ As a **member**, I want to add a stay, activity, transport or food item, so that
 - [x] Title and type are required; day, time, location, link, notes and estimated cost are optional
 - [x] New items start as **proposed** unless I pick planned or booked
 - [x] The item shows who added it
-- [ ] Other members see it appear without refreshing
+- [x] Other members with the trip open see it appear without refreshing
 
 ### US-08 See the plan by day
 *Milestone 2*
@@ -139,10 +139,10 @@ As a **member**, I want to mark an item as proposed, planned or booked, so that 
 
 As a **member**, I want to mark myself in or out of an activity, so that the group knows who's going, even when it's free.
 
-- [ ] Each item has "I'm in" / "I'm out"
-- [ ] An item with nobody listed shows "Everyone"
-- [ ] The item's creator and the organizer can add or remove anyone; others can only change themselves
-- [ ] Who takes part is separate from who pays
+- [x] Each item has "I'm in" / "I'm out"
+- [x] Everyone mode includes all active members. An empty selected list shows "Nobody participating".
+- [x] The item's creator and the organizer can add or remove anyone; others can only change themselves
+- [x] Who takes part is separate from who pays
 
 ### US-17 What applies to me
 *Milestone 4*
@@ -161,10 +161,10 @@ As a **member**, I want to filter the itinerary to the things I'm part of, so th
 
 As a **member**, I want to see my estimated total for the trip before anything is paid, so that I know if I can afford it.
 
-- [ ] Items can have an estimated total cost
-- [ ] My estimate is each planned or booked item's estimate split between its participants (or everyone)
-- [ ] Proposed items show separately as "if we do these too: +$X"
-- [ ] The numbers match `computeBudget()` in `src/lib/budget.ts`
+- [x] Items can have an estimated total cost
+- [x] My estimate is each planned or booked item's estimate split between its participants (or everyone)
+- [x] Proposed items show separately as "if we do these too: +$X"
+- [x] The numbers match `computeBudget()` in `src/lib/budget.ts`
 
 ### US-25 Tell estimates from actual payments
 *Milestone 3*
@@ -180,7 +180,7 @@ As a **member**, I want to see which costs are estimates and which have actually
 
 As a **member**, I want one screen that shows the whole trip and its budget, so that I can see where things stand at a glance.
 
-- [ ] Shows dates, members, next 3 items and counts of proposed, planned and booked items
+- [x] Shows dates, members, next 3 items and counts of proposed, planned and booked items
 - [ ] Shows estimated trip cost, already spent (with % of estimate), my estimated total and what I owe now
 - [ ] Each number links to the screen with the details
 
