@@ -17,12 +17,13 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener(updated, listener);
 }
 
-export function SettleActions({ tripId, actorId, enabled, currency, names, payments, history, settled, emptyLedger }: {
+export function SettleActions({ tripId, actorId, enabled, currency, names, credits, payments, history, settled, emptyLedger }: {
   tripId: string;
   actorId: string;
   enabled: boolean;
   currency: string;
   names: Record<string, string>;
+  credits: Record<string, number>;
   payments: Settlement[];
   history: TripSettlement[];
   settled: boolean;
@@ -40,7 +41,14 @@ export function SettleActions({ tripId, actorId, enabled, currency, names, payme
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const selected = payments.find((payment) => payment.from === actorId && payment.to === recipient);
-  const limit = Math.min(selected?.amountCents ?? 0, MAX_SETTLEMENT_CENTS);
+  const incoming = new Map<string, number>();
+  for (const payment of history) {
+    if (!payment.confirmedAt && !payment.cancelledAt) incoming.set(payment.to, (incoming.get(payment.to) ?? 0) + payment.amountCents);
+  }
+  const recordingLimit = (payment: Settlement) => Math.max(0, Math.min(
+    payment.amountCents, MAX_SETTLEMENT_CENTS, (credits[payment.to] ?? 0) - (incoming.get(payment.to) ?? 0),
+  ));
+  const limit = selected ? recordingLimit(selected) : 0;
   const cents = paymentAmount(amount, limit);
   const money = (value: number) => formatMoney(value, currency);
   const name = (id: string) => names[id] ?? "Former member";
@@ -85,6 +93,9 @@ export function SettleActions({ tripId, actorId, enabled, currency, names, payme
         {pending && (
           <div className="grid gap-2 rounded-xl border-2 border-brand p-3">
             <p className="font-semibold">Unresolved payment request</p>
+            <p className="text-sm">{pending.operation === "record"
+              ? `Record ${money(pending.amountCents)} to ${name(pending.toUser)}`
+              : pending.operation === "confirm" ? "Confirm receipt" : "Cancel payment"}</p>
             <p className="text-sm">Check the history before making another request. Retry sends the same request again.</p>
             <button type="button" disabled={busy || !enabled} onClick={() => void submit(pending, true)}>Retry payment request</button>
             <button type="button" disabled={busy} onClick={() => {
@@ -102,12 +113,14 @@ export function SettleActions({ tripId, actorId, enabled, currency, names, payme
                   <span className="min-w-0 wrap-anywhere text-sm">{name(payment.from)} pays {name(payment.to)}</span>
                   <strong className="shrink-0 text-sm">{money(payment.amountCents)}</strong>
                 </div>
-                {enabled && payment.from === actorId && <button type="button" disabled={busy || !!pending}
+                {enabled && payment.from === actorId && <button type="button" disabled={busy || !!pending || recordingLimit(payment) === 0}
                   className="min-h-11 text-sm font-semibold text-brand" onClick={() => {
                     selectRecipient(payment.to);
-                    setAmount((Math.min(payment.amountCents, MAX_SETTLEMENT_CENTS) / 100).toFixed(2));
+                    setAmount((recordingLimit(payment) / 100).toFixed(2));
                     setSent(false);
                   }}>Record payment to {name(payment.to)}</button>}
+                {enabled && payment.from === actorId && recordingLimit(payment) === 0 &&
+                  <p className="text-sm text-muted">This recipient’s outstanding credit is covered by pending payments.</p>}
               </li>
             ))}
           </ul>
