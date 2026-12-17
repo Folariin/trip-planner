@@ -78,10 +78,28 @@ report("github.event.pull_request.head.repo.full_name == github.repository" in d
 report("workflow_dispatch" in dry_run and "inputs.dry_run" in dry_run and "inputs.environment" in dry_run
        and "workflow_dispatch" in development and "inputs.environment == 'production'" in production,
        "manual dry runs target one database and production applies still verify development first")
-report("secrets: inherit" not in caller and "secrets:" not in development
-       and all("'production'" in line and "&& secrets." in line for line in dry_run.splitlines() if PROD.search(line))
-       and len(PROD.findall(production)) == 3,
-       "production credential fallbacks are withheld from development")
+def forwarded(job):
+    return dict(re.findall(r"^      (SUPABASE_\w+): \$\{\{ (.+) \}\}$", job, re.M))
+
+dev_names = ("SUPABASE_DEV_ACCESS_TOKEN", "SUPABASE_DEV_DB_PASSWORD")
+prod_names = ("SUPABASE_PROJECT_REF", "SUPABASE_ACCESS_TOKEN", "SUPABASE_DB_PASSWORD")
+report("secrets: inherit" not in caller
+       and forwarded(development) == {name: f"secrets.{name}" for name in dev_names}
+       and forwarded(production) == {name: f"secrets.{name}" for name in prod_names},
+       "each apply forwards its own repository credentials explicitly")
+dry_run_secrets = {
+    name: f"github.event_name == 'workflow_dispatch' && inputs.environment == 'development' && secrets.{name} || ''"
+    for name in dev_names
+} | {
+    name: f"(github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.{name} || ''"
+    for name in prod_names
+}
+report(forwarded(dry_run) == dry_run_secrets,
+       "dry runs forward development credentials only for manual development and production credentials only for production")
+report("environment: ${{ inputs.environment }}" in target
+       and all(f"      {name}:\n        required: false" in target for name in (*dev_names, *prod_names))
+       and all(any(f"secrets.{name}" in step for _, step in steps(target.splitlines())) for name in (*dev_names, *prod_names)),
+       "the called job supports environment credentials and consumes the named repository fallbacks")
 report("hosted-database-deployment" in caller and "queue: max" in caller and "cancel-in-progress: false" in caller
        and caller.index("\nconcurrency:") < caller.index("\njobs:"),
        "one workflow-level write queue covers both databases and app release")
