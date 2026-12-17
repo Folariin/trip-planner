@@ -123,7 +123,7 @@ select 'authenticated', f from unnest(array[
   'reset_invite_code(uuid)',
   'create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid,jsonb)',
   'update_expense(uuid,uuid,uuid,uuid,integer,text,bigint,uuid,uuid[],jsonb)',
-  'delete_expense(uuid,uuid,uuid,uuid,integer)',
+  'delete_expense(uuid,uuid,uuid,uuid,integer,boolean)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
   'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;

@@ -129,7 +129,14 @@ it("corrects and deletes custom expenses transactionally without touching record
   expect((await payer.client.rpc("delete_expense", remove(payer.id, 3))).error?.code).toBe("42501");
   const removePayerOnly = (actorId: string) => ({ ...remove(actorId, 3), p_expense_id: payerOnly });
   expect((await recorder.client.rpc("delete_expense", removePayerOnly(recorder.id))).error?.code).toBe("42501");
-  expect(data(await organizer.client.rpc("delete_expense", removePayerOnly(organizer.id)))).toBe(payerOnly);
+  const payerOnlyDeletion = removePayerOnly(organizer.id);
+  expect((await organizer.client.rpc("delete_expense", payerOnlyDeletion)).error?.code).toBe("PT412");
+  expect((await recorder.client.rpc("delete_expense", {
+    ...removePayerOnly(recorder.id), p_confirm_former_balances: true,
+  })).error?.code).toBe("42501");
+  expect(data(await organizer.client.rpc("delete_expense", {
+    ...payerOnlyDeletion, p_confirm_former_balances: true,
+  }))).toBe(payerOnly);
   expect((await recorder.client.rpc("delete_expense", remove(recorder.id, 3))).error?.code).toBe("42501");
   const afterLeave = { ...edit, p_request_id: randomUUID(), p_revision: 3 };
   expect((await recorder.client.rpc("update_expense", { ...afterLeave, p_custom_shares: custom([100, 200, 1101]) })).error?.code).toBe("22023");
@@ -140,7 +147,7 @@ it("corrects and deletes custom expenses transactionally without touching record
     paidBy: payer.id, shares: expect.arrayContaining([{ memberId: payer.id, shareCents: 201 }]) });
   expect(computeBudget(organizer.id, members, await reads.listItems(tripId), corrected).estimatedTotalCents).toBe(1501);
 
-  const deletion = remove(organizer.id, 4);
+  const deletion = { ...remove(organizer.id, 4), p_confirm_former_balances: true };
   for (const reply of await Promise.all([
     organizer.client.rpc("delete_expense", deletion), organizer.client.rpc("delete_expense", deletion),
   ])) expect(data(reply)).toBe(id);
