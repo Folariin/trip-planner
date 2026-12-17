@@ -31,6 +31,7 @@ export default async function AddCostPage({
       tripId={trip.id}
       currency={trip.currency}
       canRetry={canRetry}
+      isOrganizer={active.some((member) => member.id === me.id && member.role === "organizer")}
       canWrite={canRetry && (!expenseId || (!!expense && canManageExpense(trip, me.id, expense)))}
       missingItem={!!itemId && !item}
       expense={expense}

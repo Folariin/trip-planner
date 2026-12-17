@@ -30,6 +30,7 @@ export function AddCostForm({
   item,
   canWrite,
   canRetry,
+  isOrganizer,
   missingItem,
   expense,
   editing,
@@ -42,6 +43,7 @@ export function AddCostForm({
   item: { id: string; title: string; participantIds: string[]; everyoneParticipates?: boolean; estimatedCents: number | null } | null;
   canWrite: boolean;
   canRetry: boolean;
+  isOrganizer: boolean;
   missingItem: boolean;
   expense?: TripExpense;
   editing: boolean;
@@ -66,6 +68,9 @@ export function AddCostForm({
   const { pending, storeRequest } = usePendingExpense(tripId, meId);
   const [error, setError] = useState("");
   const cents = Number(digits || "0");
+  const involvesFormerMembers = locked.length > 0 || (!!baseExpense && !activeIds.includes(baseExpense.paidBy));
+  const canDelete = canWrite && (isOrganizer || !involvesFormerMembers);
+  const canReassignPayer = !baseExpense || isOrganizer || baseExpense.paidBy === meId;
   const payerOptions = baseExpense && !activeIds.includes(baseExpense.paidBy)
     ? [...members, { id: baseExpense.paidBy, name: formerMembers.find((person) => person.id === baseExpense.paidBy)?.name ?? "Former payer" }]
     : members;
@@ -84,6 +89,7 @@ export function AddCostForm({
   const newerVersion = !!baseExpense && !!expense && baseExpense.revision !== expense.revision;
   const stale = !!baseExpense && (!expense || newerVersion || conflict);
   const canSave = canWrite && !missingItem && !needsReview && !stale && !!payer
+    && (canReassignPayer || payer === baseExpense?.paidBy)
     && validExpense({ title, amountCents: cents, paidBy: payer, memberIds: ordered })
     && (!custom || (allocations.valid && allocations.allocated === cents));
   const name = (id: string) => (id === meId ? "You" :
@@ -101,7 +107,7 @@ export function AddCostForm({
 
   async function save(retry?: ExpenseRequest, deleting = false) {
     if (retry ? !canRetry : !canWrite || pending || (deleting
-      ? !baseExpense?.revision || stale
+      ? !canDelete || !baseExpense?.revision || stale
       : !canSave)) return;
     setError("");
     await run(async () => {
@@ -217,6 +223,7 @@ export function AddCostForm({
                 [share.memberId, (share.shareCents / 100).toFixed(2)])));
               setCustom(true);
             }}>Custom</button>
+          {locked.length > 0 && <p className="w-full text-sm text-muted">Equal splitting is unavailable because former members’ recorded shares must stay fixed.</p>}
         </fieldset>
         {needsReview && (
           <section aria-label="Review the expense split" className="grid gap-2 rounded-2xl border-2 border-owe p-4">
@@ -240,6 +247,7 @@ export function AddCostForm({
         )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Paid by</legend>
+          {!canReassignPayer && <p className="text-sm text-muted">Only the current active payer or an organizer can change who paid.</p>}
           <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
             {payerOptions.map((m) => (
               <button
@@ -247,7 +255,7 @@ export function AddCostForm({
                 type="button"
                 aria-pressed={payer === m.id}
                 onClick={() => setPayer(m.id)}
-                disabled={needsReview}
+                disabled={needsReview || (!canReassignPayer && m.id !== baseExpense?.paidBy)}
                 className={`h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${
                   payer === m.id ? "bg-ink text-white" : "border border-line bg-surface"
                 }`}
@@ -320,10 +328,16 @@ export function AddCostForm({
         >
           {saving ? "Saving…" : payer ? `Save · ${name(payer)} paid` : "Choose a payer"}
         </button>
-        {baseExpense && canWrite && !stale && (
+        {baseExpense && canWrite && involvesFormerMembers && !isOrganizer && (
+          <p className="text-sm text-muted">Only an active organizer can delete a cost involving former members.</p>
+        )}
+        {baseExpense && canDelete && !stale && (
           confirmingDelete ? (
             <section aria-label="Confirm expense deletion" className="grid gap-2 rounded-xl border border-owe p-3">
               <p>Deleting this cost changes members’ balances. The itinerary item and any recorded settlements stay in place.</p>
+              {isOrganizer && <p>{involvesFormerMembers
+                ? "This also changes former members’ balances by removing what they paid or owed for this cost."
+                : "If a former member paid or owes part of this cost, deleting it also changes their balance."}</p>}
               <button type="button" className="min-h-11 font-semibold text-owe" onClick={() => void save(undefined, true)}>Delete cost permanently</button>
               <button type="button" className="min-h-11" onClick={() => setConfirmingDelete(false)}>Keep cost</button>
             </section>

@@ -1,3 +1,4 @@
+const { createClient } = require("@supabase/supabase-js");
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const base = "http://127.0.0.1:3210";
@@ -119,6 +120,13 @@ function trace(page) {
     await visible(button(owner, "Retry this cost"));
     await owner.reload();
     await visible(button(owner, "Retry this cost"));
+    await owner.route("**/rest/v1/rpc/delete_expense", (route) => route.fulfill({
+      status: 404, json: { code: "PGRST202", message: "Function temporarily unavailable" },
+    }), { times: 1 });
+    await button(owner, "Retry this cost").click();
+    await visible(text(owner, "Expense changes are temporarily unavailable. Please try again later."));
+    await owner.reload();
+    await visible(button(owner, "Retry this cost"));
     await button(owner, "Retry this cost").click();
     await owner.waitForURL("**/money");
     await visible(text(owner, "Costs (0)"));
@@ -126,6 +134,39 @@ function trace(page) {
     await tab(member, "Plan").click();
     await visible(text(member, "Train tickets"));
     console.log("PASS confirmed deletion, lost-response retry after reload, restored forecast and preserved itinerary item");
+    const third = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    assert.equal((await third.auth.signInAnonymously()).error, null);
+    const joined = await third.rpc("join_trip", {
+      p_invite_code: new URL(invite).pathname.split("/").at(-1), p_display_name: "Departing member",
+    });
+    assert.equal(joined.error, null);
+    await member.reload();
+    await member.locator("article").filter({ hasText: "Train tickets" }).getByRole("link", { name: /record|cost/i }).click();
+    await visible(button(member, "Departing member, in the split"));
+    await member.getByRole("group", { name: "Paid by" }).getByRole("button", { name: "Cost Organizer" }).click();
+    await amount(member, "900");
+    await button(member, "Save · Cost Organizer paid").click();
+    await member.waitForURL("**/money");
+    await edit(member, "Train tickets").click();
+    await visible(text(member, "Only the current active payer or an organizer can change who paid."));
+    assert.ok(await member.getByRole("group", { name: "Paid by" }).getByRole("button", { name: "You" }).isDisabled());
+    await visible(button(member, "Delete cost"));
+    assert.equal((await third.rpc("leave_trip", { p_trip_id: joined.data })).error, null);
+    await visible(text(member, "Only an active organizer can delete a cost involving former members."));
+    assert.equal(await button(member, "Delete cost").count(), 0);
+    await visible(member.getByText(/Equal splitting is unavailable/));
+    assert.ok(await button(member, "Equal").isDisabled());
+    await button(member, "Review updated split").click();
+    assert.equal(await member.getByLabel("Share for Departing member", exact).inputValue(), "3.00");
+    assert.equal(await member.getByLabel("Share for Departing member", exact).getAttribute("readonly"), "");
+    await owner.reload();
+    await edit(owner, "Train tickets").click();
+    await button(owner, "Delete cost").click();
+    await visible(owner.getByText(/This also changes former members’ balances/));
+    await button(owner, "Delete cost permanently").click();
+    await owner.waitForURL("**/money");
+    await visible(text(owner, "Costs (0)"));
+    console.log("PASS recorder payer restriction, live departure, locked share explanation and organizer-only confirmed deletion");
   } finally {
     await browser.close();
   }

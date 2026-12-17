@@ -121,7 +121,12 @@ begin
       raise exception 'Expense changed since it was loaded' using errcode = 'PT409';
     end if;
   end if;
+  select coalesce(array_agg(user_id), '{}') into v_locked from public.expense_shares
+    where expense_id = p_expense_id and not (user_id = any(v_active));
   if p_operation = 'delete' then
+    if not v_organizer and (cardinality(v_locked) > 0 or not (v_old.paid_by = any(v_active))) then
+      raise exception 'Only an active organizer can delete a cost involving former members' using errcode = '42501';
+    end if;
     delete from public.expenses where id = v_id;
     perform public.log(p_trip_id, 'expense.deleted', v_old.title, v_id);
     return v_id;
@@ -131,8 +136,10 @@ begin
     raise exception 'Enter a visible expense title' using errcode = '22023';
   end if;
 
-  select coalesce(array_agg(user_id), '{}') into v_locked from public.expense_shares
-    where expense_id = p_expense_id and not (user_id = any(v_active));
+  if p_operation = 'update' and p_paid_by is distinct from v_old.paid_by
+    and not (v_organizer or v_actor = v_old.paid_by) then
+    raise exception 'Only the active payer or an active organizer can reassign the payer' using errcode = '42501';
+  end if;
   if not coalesce(p_paid_by = any(v_active), false) and p_paid_by is distinct from v_old.paid_by then
     raise exception 'Choose an active payer or keep the original payer' using errcode = '22023';
   end if;

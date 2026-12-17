@@ -17,8 +17,11 @@ export async function writeSupabaseExpense(
     : client.rpc("create_expense", { ...identity, ...details, p_item_id: request.itemId ?? undefined });
   const { data, error, status } = await query.abortSignal(AbortSignal.timeout(15_000));
   if (!error && typeof data === "string") return { ok: true, data: { id: data } };
+  if (error?.code === "PGRST202") {
+    return { ok: false, error: { code: "unavailable", message: "Expense changes are temporarily unavailable. Please try again later." } };
+  }
   if (status === 401 || status === 403 || error?.code === "42501") {
-    return { ok: false, error: { code: "forbidden", message: "Only your original signed-in profile with active membership can save this cost." } };
+    return { ok: false, error: { code: "forbidden", message: "This profile does not have permission to make this expense change." } };
   }
   if (error?.code === "22023") return { ok: false, error: { code: "invalid", message: "Check the cost details and choose active trip members." } };
   if (error?.code === "PT404") return { ok: false, error: { code: "not_found", message: "This expense or linked item is no longer in the trip." } };
