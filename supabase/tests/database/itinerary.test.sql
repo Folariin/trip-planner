@@ -20,9 +20,9 @@ select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-0
 select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
  p_item=>'{"title":"   ","type":"food"}')$$, '22023', null, 'Whitespace-only title is invalid');
 select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
- p_item=>'{"title":"Lunch","type":"food","estimatedCents":-1}')$$, '22023', null, 'Negative estimate is invalid');
+ p_expected_currency => 'USD', p_item=>'{"title":"Lunch","type":"food","estimatedCents":-1}')$$, '22023', null, 'Negative estimate is invalid');
 select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',auth.uid(),
- p_item=>'{"title":"Lunch","type":"food","estimatedCents":0,"url":"https://example.com/path"}')$$, 'Safe link and zero estimate are allowed');
+ p_expected_currency => 'USD', p_item=>'{"title":"Lunch","type":"food","estimatedCents":0,"url":"https://example.com/path"}')$$, 'Safe link and zero estimate are allowed');
 select is((select status::text from public.items limit 1), 'proposed', 'Omitted status defaults to proposed');
 select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',auth.uid(),
  p_item=>'{"title":"Different","type":"food"}')$$, 'PT409', null, 'Reusing a request with changed details is refused');
@@ -35,9 +35,9 @@ select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-0
 select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
  p_item=>'{"title":"\u00a0\u200b\u2060","type":"food"}')$$, '22023', null, 'Unicode-only whitespace is invalid');
 select throws_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
- p_item=>'{"title":"JSON coercion","type":"food","location":{"wrong":"type"},"estimatedCents":"1"}')$$, '22023', null, 'RPC rejects mismatched JSON types');
+ p_expected_currency => 'USD', p_item=>'{"title":"JSON coercion","type":"food","location":{"wrong":"type"},"estimatedCents":"1"}')$$, '22023', null, 'RPC rejects mismatched JSON types');
 select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid(),
- p_item=>jsonb_build_object('title',repeat('🍜',200),'type','food','estimatedCents',1.0,'url','https://example.com:65535/%20?a=b'))$$,
+ p_expected_currency => 'USD', p_item=>jsonb_build_object('title',repeat('🍜',200),'type','food','estimatedCents',1.0,'url','https://example.com:65535/%20?a=b'))$$,
  'Code-point limit, numeric integral JSON and largest port are accepted');
 reset role;
 select has_index('private', 'item_requests', 'item_requests_trip_id_idx', 'Trip deletion can find receipts by trip ID');

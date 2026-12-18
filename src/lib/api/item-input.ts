@@ -5,7 +5,7 @@ export const ITEM_TYPES = ["stay", "activity", "transport", "food", "other"] as 
 export const ITEM_STATUSES = ["proposed", "planned", "booked"] as const satisfies readonly ItemStatus[];
 export const MAX_ESTIMATE_CENTS = 999_999_999_999;
 
-export type ItemMutation = { tripId: string; actorId: string; requestId: string } & (
+export type ItemMutation = { tripId: string; actorId: string; requestId: string; expectedCurrency?: string } & (
   | { itemId?: never; revision?: never; item: ItemInput }
   | { itemId: string; revision: number; item: ItemInput | null }
 );

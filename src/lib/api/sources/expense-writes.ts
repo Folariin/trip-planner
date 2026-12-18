@@ -14,12 +14,18 @@ export async function writeSupabaseExpense(
   const target = { p_expense_id: request.expenseId!, p_revision: request.revision! };
   const query = request.operation === "delete" ? client.rpc("delete_expense", { ...identity, ...target, p_confirm_former_balances: request.confirmFormerBalances })
     : request.operation === "update" ? client.rpc("update_expense", { ...identity, ...target, ...details })
-    : client.rpc("create_expense", { ...identity, ...details, p_item_id: request.itemId ?? undefined });
+    : client.rpc("create_expense", { ...identity, ...details, p_item_id: request.itemId ?? undefined, p_expected_currency: request.expectedCurrency });
   const { data, error, status } = await query.abortSignal(AbortSignal.timeout(15_000));
   if (!error && typeof data === "string") return { ok: true, data: { id: data } };
   if (error?.code === "PGRST202") {
     return { ok: false, error: { code: "unavailable", message: "Expense changes are temporarily unavailable. Please try again later." } };
   }
+  if (error?.code === "PT422") return { ok: false, error: {
+    code: "conflict", message: "The trip currency changed or this draft predates currency protection. Check the currency and re-enter the amount before saving.",
+  } };
+  if (error?.code === "PT403") return { ok: false, error: {
+    code: "forbidden", message: "Only the active payer or an organizer can remove participants or reduce an existing positive share to zero.",
+  } };
   if (status === 401 || status === 403 || error?.code === "42501") {
     return { ok: false, error: { code: "forbidden", message: "This profile does not have permission to make this expense change." } };
   }

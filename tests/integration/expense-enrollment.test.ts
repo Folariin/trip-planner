@@ -21,10 +21,12 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
   for (const member of [a, b, c, guest]) data(await member.client.rpc("join_trip", { p_invite_code: invite }));
   const read = tripReads(owner.client);
   const itemId = data(await owner.client.rpc("write_itinerary_item", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(),
     p_item: { title: "Housing", type: "stay", status: "booked" },
   }));
   const expense = (title: string, amount: number, custom = false) => owner.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: title, p_amount_cents: amount,
     p_paid_by: a.id, p_member_ids: custom ? [a.id] : [owner.id, a.id, b.id, c.id], p_item_id: itemId,
     ...(custom && { p_custom_shares: [{ user_id: a.id, share_cents: amount }] }),
@@ -41,6 +43,7 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
   }
 
   const solo = data(await owner.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Solo share",
     p_amount_cents: 1, p_paid_by: a.id, p_member_ids: [a.id],
   }));

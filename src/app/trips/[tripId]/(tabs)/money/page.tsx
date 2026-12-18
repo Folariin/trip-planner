@@ -40,18 +40,14 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
       <section aria-labelledby="budget-heading" className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5">
         <h2 id="budget-heading" className="text-xs font-semibold tracking-wider text-muted uppercase">Trip budget</h2>
         <div className="grid grid-cols-2 gap-4">
-          <Figure label="Estimated trip cost" value={formatMoney(budget.estimatedTotalCents, cur)} />
-          <Figure label="Your estimated total" value={formatMoney(budget.myEstimateCents, cur)} />
+          <Figure label="Group forecast" value={formatMoney(budget.estimatedTotalCents, cur)} />
+          <Figure label="Your forecast" value={formatMoney(budget.myEstimateCents, cur)} />
         </div>
-        <div>
-          <div className="flex justify-between text-sm">
-            <span className="font-semibold">{formatMoney(budget.spentCents, cur)} spent</span>
-            <span className="text-muted">{budget.percentSpent}% of estimate</span>
-          </div>
-          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-line" role="img" aria-label={`${budget.percentSpent}% of the estimate has been spent`}>
-            <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, budget.percentSpent)}%` }} />
-          </div>
-        </div>
+        <dl className="grid grid-cols-2 gap-4 text-sm">
+          <div><dt className="text-muted">Group recorded spending</dt><dd className="font-semibold">{formatMoney(budget.spentCents, cur)}</dd></div>
+          <div><dt className="text-muted">Your recorded shares</dt><dd className="font-semibold">{formatMoney(budget.mySpentShareCents, cur)}</dd></div>
+        </dl>
+        <p className="text-sm text-muted">Forecasts include recorded costs and planned or booked estimates with no recorded cost. An item with a recorded cost can still have more to pay.</p>
         {budget.unestimatedCount > 0 && (
           <p className="text-sm text-muted">
             {budget.unestimatedCount} planned {budget.unestimatedCount === 1 ? "item has" : "items have"} no estimate yet, so the

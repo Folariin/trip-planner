@@ -24,7 +24,7 @@ async function trip(name) {
 const main = await trip("Alpine weekend");
 const empty = await trip("Empty trip");
 const expenseOnly = await trip("Expenses only");
-const addItem = (title, status, estimatedCents) => owner.rpc("write_itinerary_item", {
+const addItem = (title, status, estimatedCents) => owner.rpc("write_itinerary_item", { p_expected_currency: "CAD",
   p_trip_id: main.id, p_actor_id: ownerId, p_request_id: randomUUID(),
   p_item: { title, type: "activity", status, estimatedCents },
 }).then(data);
@@ -40,7 +40,7 @@ for (const item of [selected, nobody, linked]) {
 data(await owner.rpc("set_item_participation", {
   p_item_id: selected, p_user_id: ownerId, p_expected_user: ownerId, p_taking_part: true,
 }));
-const cost = (id, title, amount, extra = {}) => owner.rpc("create_expense", {
+const cost = (id, title, amount, extra = {}) => owner.rpc("create_expense", { p_expected_currency: "CAD",
   p_trip_id: id, p_actor_id: ownerId, p_request_id: randomUUID(), p_paid_by: ownerId,
   p_title: title, p_amount_cents: amount, p_member_ids: [ownerId], ...extra,
 }).then(data);

@@ -81,7 +81,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
         setEditor(null);
       } else {
         setFailure({ message: result.error.message, conflict: !retry && result.error.code === "conflict" });
-        if (result.error.code === "conflict" || (retry && result.error.code === "forbidden")) router.refresh();
+        if (result.error.code === "conflict" || result.error.code === "invalid" || (retry && result.error.code === "forbidden")) router.refresh();
       }
       return result;
     }, () => onSuccess.writeItem(itemRequestOperation(request)));
@@ -98,8 +98,8 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
     router.refresh();
   }
 
-  function submit(input: ItemInput | null) {
-    const base = { tripId: trip.id, actorId: meId, requestId: crypto.randomUUID() };
+  function submit(input: ItemInput | null, expectedCurrency?: string) {
+    const base = { tripId: trip.id, actorId: meId, requestId: crypto.randomUUID(), expectedCurrency };
     const item = editor?.item;
     if (!canManage || pending || failure?.conflict) return;
     if (item && editor?.revision !== undefined) {
@@ -272,11 +272,17 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                       aria-label={"Delete " + item.title} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold text-owe disabled:opacity-50">Delete</button>
                   </div>}
                   {linked.length > 0 && (
+                    <div className="grid gap-1">
+                    <p className="text-sm text-muted">
+                      Recorded so far {formatMoney(linked.reduce((total, cost) => total + cost.amountCents, 0), trip.currency)}
+                      {item.estimatedCents === null ? " · No estimate entered"
+                        : " · Item estimate " + formatMoney(item.estimatedCents, trip.currency)}
+                    </p>
                     <ul aria-label="Recorded costs" className="space-y-1 text-sm">
                       {linked.map((cost) => (
                         <li key={cost.id} className="flex justify-between gap-2">
                           <div className="min-w-0 break-words">
-                            <Link href={`/trips/${trip.id}/money`} className="text-brand">{cost.title}</Link>
+                            <Link href={`/trips/${trip.id}/money#costs-heading`} className="text-brand">{cost.title}</Link>
                             {cost.createdBy !== cost.paidBy && <p className="text-xs text-muted">
                               Recorded by {names.get(cost.createdBy) ?? "a former member"}
                             </p>}
@@ -285,6 +291,7 @@ export function PlanView({ trip, items, expenses, meId, canParticipate, canAddCo
                         </li>
                       ))}
                     </ul>
+                    </div>
                   )}
                   {(canParticipate || canAddCost) && <div className="flex gap-2">
                     {canParticipate && (

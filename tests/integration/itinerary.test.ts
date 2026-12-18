@@ -46,6 +46,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
     .resolves.toMatchObject({ ok: false, error: { code: "conflict" } });
 
   const expenseId = requireData(await organizer.client.rpc("create_expense", {
+    p_expected_currency: "EUR",
     p_trip_id: tripId, p_title: "Train", p_amount_cents: 3000, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(),
     p_item_id: itemId, p_member_ids: [organizer.id, member.id],
   }));

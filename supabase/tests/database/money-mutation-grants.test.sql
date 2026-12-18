@@ -23,7 +23,7 @@ from mutations
 cross join (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
 
 with mutations(signature) as (values
-  ('public.create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid,jsonb)'),
+  ('public.create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid,jsonb,text)'),
   ('public.update_expense(uuid,uuid,uuid,uuid,integer,text,bigint,uuid,uuid[],jsonb)'),
   ('public.delete_expense(uuid,uuid,uuid,uuid,integer,boolean)')
 )

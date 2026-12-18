@@ -245,7 +245,7 @@ isOneToOne: false
 { Args: { "p_settlement_id": string }; Returns: undefined
                            },
 "create_expense":
-{ Args: { "p_actor_id": string,"p_amount_cents": number,"p_custom_shares"?: Json,"p_item_id"?: string,"p_member_ids": (string)[],"p_paid_by": string,"p_request_id": string,"p_title": string,"p_trip_id": string }; Returns: string
+{ Args: { "p_actor_id": string,"p_amount_cents": number,"p_custom_shares"?: Json,"p_expected_currency"?: string,"p_item_id"?: string,"p_member_ids": (string)[],"p_paid_by": string,"p_request_id": string,"p_title": string,"p_trip_id": string }; Returns: string
                            },
 "create_trip":
 { Args: { "p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_expected_creator"?: string,"p_name": string,"p_start_date"?: string,"p_trip_id": string }; Returns: string
@@ -334,7 +334,7 @@ isOneToOne: false
 { Args: { "p_allow_left"?: (string)[],"p_expense_id": string,"p_shares": Json,"p_trip_id": string }; Returns: undefined
                            },
 "write_itinerary_item":
-{ Args: { "p_actor_id": string,"p_item"?: Json,"p_item_id"?: string,"p_request_id": string,"p_revision"?: number,"p_trip_id": string }; Returns: string
+{ Args: { "p_actor_id": string,"p_expected_currency"?: string,"p_item"?: Json,"p_item_id"?: string,"p_request_id": string,"p_revision"?: number,"p_trip_id": string }; Returns: string
                            },
 "write_settlement":
 { Args: { "p_actor_id": string,"p_amount_cents"?: number,"p_operation": string,"p_request_id": string,"p_settlement_id"?: string,"p_to_user"?: string,"p_trip_id": string }; Returns: string

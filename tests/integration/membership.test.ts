@@ -25,6 +25,7 @@ it("keeps the ledger across departure, records targeted notices and reactivates 
   value(await debtor.client.rpc("join_trip", originalInvite));
   value(await creditor.client.rpc("join_trip", { p_invite_code: invite }));
   const item = async (title: string) => value(await owner.client.rpc("write_itinerary_item", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_item: { title, type: "activity", status: "planned" },
   }));
   const everyone = await item("Everyone");
@@ -33,6 +34,7 @@ it("keeps the ledger across departure, records targeted notices and reactivates 
     p_item_id: explicit, p_expected_user: owner.id, p_user_id: owner.id, p_taking_part: false,
   }));
   const expenseId = value(await owner.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Tickets", p_amount_cents: 1001,
     p_paid_by: creditor.id, p_member_ids: [debtor.id], p_item_id: everyone,
   }));
@@ -88,6 +90,7 @@ it("keeps the ledger across departure, records targeted notices and reactivates 
     p_changes: [{ expenseId, revision: 1, shares: {} }],
   })).error?.code).toBe("42501");
   expect((await debtor.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: debtor.id, p_request_id: randomUUID(), p_title: "Blocked", p_amount_cents: 50,
     p_paid_by: debtor.id, p_member_ids: [debtor.id],
   })).error?.code).toBe("42501");
@@ -152,6 +155,7 @@ it("serializes departure with an expense correction that tries to add the depart
   const invite = value(await owner.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
   value(await guest.client.rpc("join_trip", { p_invite_code: invite }));
   const expense = value(await owner.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Ferry",
     p_amount_cents: 1001, p_paid_by: owner.id, p_member_ids: [owner.id],
   }));

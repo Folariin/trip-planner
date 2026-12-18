@@ -19,9 +19,11 @@ it("rotates once at the expected revision and preserves the ledger and committed
   const join = { p_invite_code: old.code, p_expected_user: member.id, p_request_id: randomUUID() };
   data(await member.client.rpc("join_trip", join));
   const item = data(await host.client.rpc("write_itinerary_item", {
+    p_expected_currency: "CAD",
     p_trip_id: trip, p_actor_id: host.id, p_request_id: randomUUID(), p_item: { title: "Train", type: "transport" },
   }));
   const expense = data(await host.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: trip, p_actor_id: host.id, p_request_id: randomUUID(), p_title: "Tickets", p_item_id: item,
     p_member_ids: [host.id, member.id], p_paid_by: host.id, p_amount_cents: 101,
   }));

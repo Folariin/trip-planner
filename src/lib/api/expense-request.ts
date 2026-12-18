@@ -11,6 +11,7 @@ export interface ExpenseRequest {
   requestId: string;
   title: string;
   amountCents: number;
+  expectedCurrency?: string;
   paidBy: string;
   memberIds: string[];
   itemId: string | null;
@@ -55,6 +56,7 @@ export function restoreExpenseRequest(raw: string, tripId: string, actorId: stri
       || !Number.isInteger(request.revision) || (request.revision ?? 0) < 1
     )) return null;
     if (request?.tripId === tripId && request.actorId === actorId && typeof request.requestId === "string"
+      && (request.expectedCurrency === undefined || typeof request.expectedCurrency === "string")
       && typeof request.title === "string" && typeof request.paidBy === "string" && Array.isArray(request.memberIds)
       && request.memberIds.every((member) => typeof member === "string")
       && (request.itemId === null || typeof request.itemId === "string")

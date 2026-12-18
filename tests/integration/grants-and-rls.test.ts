@@ -94,6 +94,7 @@ describe("signed-in users", () => {
 
   it("money goes through functions, and share removal remains gated", async () => {
     const created = await alex.client.rpc("create_expense", {
+      p_expected_currency: "USD",
       p_trip_id: tripId,
       p_title: "Dinner",
       p_amount_cents: 1000,
@@ -109,6 +110,7 @@ describe("signed-in users", () => {
 
   it("members see a trip's items and can add themselves to one; outsiders see nothing", async () => {
     const item = await alex.client.rpc("write_itinerary_item", {
+      p_expected_currency: "USD",
       p_trip_id: tripId, p_actor_id: alex.id, p_request_id: crypto.randomUUID(), p_item: { title: "Tram 28", type: "transport" },
     });
     expect(item.error).toBeNull();
