@@ -147,7 +147,9 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
   const departureRequest = request(member.id, [make(beforeDeparture, member.id)]);
   const [outcome, leave] = await Promise.all([
     writeSupabaseExpenseEnrollment(member.client, departureRequest),
-    changeMembership(member.client, tripId),
+    member.client.rpc("write_trip_membership", {
+      p_trip_id: tripId, p_actor_id: member.id, p_request_id: randomUUID(), p_revision: 1,
+    }),
   ]);
   expect(leave.error).toBeNull();
   const afterDeparture = await find(departureExpenseId);

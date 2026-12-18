@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
-import { getCurrentUser, getInviteMembership, getTripPreview } from "@/lib/api/server";
+import { getCurrentUser, getInviteMembership, getTrip, getTripPreview } from "@/lib/api/server";
 import { formatDateRange } from "@/lib/format";
 import { JoinForm } from "./JoinForm";
 
@@ -16,6 +16,10 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
     getCurrentUser(), getInviteMembership(code),
   ]);
   if (membership?.status === "active") redirect(`/trips/${membership.tripId}/plan`);
+
+  const returningRevision = membership?.status === "left" && me
+    ? (await getTrip(membership.tripId))?.members.find((member) => member.id === me.id)?.revision
+    : undefined;
 
   const firstMember = preview.memberNames[0] ?? "—";
   const city = (preview.destination ?? preview.name).split(",")[0];
@@ -52,7 +56,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
           <span className="flex-1 border-t-2 border-dashed border-line" />
           <span className="-mr-3 size-6 rounded-full bg-brand" />
         </div>
-        <JoinForm code={code} currentProfile={me} returning={membership?.status === "left"} demoTripId={preview.demoTripId} />
+        <JoinForm code={code} currentProfile={me} returning={membership?.status === "left"} returningRevision={returningRevision} demoTripId={preview.demoTripId} />
       </section>
     </main>
   );

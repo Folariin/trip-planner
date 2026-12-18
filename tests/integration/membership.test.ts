@@ -143,3 +143,33 @@ it("serializes organizer changes and never restores a former organizer's role", 
   expect(members.filter((member) => member.role === "organizer" && member.status === "active").map((member) => member.id)).toEqual([demoted.id]);
   expect(members.find((member) => member.id === remaining.id)).toMatchObject({ status: "active", role: "member" });
 }, 45_000);
+
+it("serializes departure with an expense correction that tries to add the departing member", async () => {
+  const owner = await newUser("Concurrent payer");
+  const guest = await newUser("Concurrent departure");
+  const tripId = randomUUID();
+  value(await owner.client.rpc("create_trip", { p_trip_id: tripId, p_name: "Concurrent trip", p_currency: "CAD" }));
+  const invite = value(await owner.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
+  value(await guest.client.rpc("join_trip", { p_invite_code: invite }));
+  const expense = value(await owner.client.rpc("create_expense", {
+    p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Ferry",
+    p_amount_cents: 1001, p_paid_by: owner.id, p_member_ids: [owner.id],
+  }));
+  const [editable, departed] = await Promise.all([
+    owner.client.rpc("update_expense", {
+      p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Ferry",
+      p_expense_id: expense, p_revision: 1, p_amount_cents: 1001, p_paid_by: owner.id, p_member_ids: [owner.id, guest.id],
+    }),
+    guest.client.rpc("write_trip_membership", {
+      p_trip_id: tripId, p_actor_id: guest.id, p_request_id: randomUUID(), p_revision: 1,
+    }),
+  ]);
+  expect(departed.error).toBeNull();
+  if (editable.error) expect(editable.error.code).toBe("22023");
+  const [cost] = await tripReads(guest.client).listExpenses(tripId);
+  expect(cost.amountCents).toBe(1001);
+  expect(cost.shares.find((share) => share.memberId === guest.id)?.shareCents).toBe(editable.error ? undefined : 500);
+  const notices = value(await owner.client.from("activity").select("actor_id").eq("trip_id", tripId)
+    .eq("action", "expense.participant_left").eq("ref_id", expense));
+  expect(notices).toEqual(editable.error ? [] : [{ actor_id: guest.id }]);
+}, 45_000);

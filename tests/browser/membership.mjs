@@ -73,7 +73,13 @@ try {
   await visible(organizer.getByRole("button", { name: "Record payment to Trip Payer", exact: true }));
 
   await organizer.goto(invite);
+  const staleRequest = "8b9c4f86-a6b2-439a-8974-3f57f0738771";
+  await organizer.evaluate(({ code, requestId }) => {
+    sessionStorage.setItem("trip-planner:join:" + code + ":request", JSON.stringify({ requestId, revision: 1 }));
+  }, { code: new URL(invite).pathname.split("/").at(-1), requestId: staleRequest });
+  const rejoining = organizer.waitForRequest((request) => request.url().endsWith("/rest/v1/rpc/join_trip") && request.method() === "POST");
   await button(organizer, "Rejoin the trip").click();
+  assert.notEqual((await rejoining).postDataJSON().p_request_id, staleRequest);
   await organizer.waitForURL("**/catch-up?joined=1");
   await visible(organizer.getByText(/Your recorded share:.*\$5\.01/));
   await organizer.getByRole("link", { name: "Continue to Plan", exact: true }).click();
