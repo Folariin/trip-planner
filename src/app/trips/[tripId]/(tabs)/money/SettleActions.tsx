@@ -17,7 +17,7 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener(updated, listener);
 }
 
-export function SettleActions({ tripId, actorId, enabled, currency, names, credits, payments, history, settled, emptyLedger }: {
+export function SettleActions({ tripId, actorId, enabled, currency, names, credits, payments, history, settled, emptyLedger, scopedOffer }: {
   tripId: string;
   actorId: string;
   enabled: boolean;
@@ -28,6 +28,7 @@ export function SettleActions({ tripId, actorId, enabled, currency, names, credi
   history: TripSettlement[];
   settled: boolean;
   emptyLedger: boolean;
+  scopedOffer?: boolean;
 }) {
   const key = `settlement-request:${tripId}:${actorId}`;
   const raw = useSyncExternalStore(subscribe, () => {
@@ -46,7 +47,7 @@ export function SettleActions({ tripId, actorId, enabled, currency, names, credi
     if (!payment.confirmedAt && !payment.cancelledAt) incoming.set(payment.to, (incoming.get(payment.to) ?? 0) + payment.amountCents);
   }
   const recordingLimit = (payment: Settlement) => Math.max(0, Math.min(
-    payment.amountCents, MAX_SETTLEMENT_CENTS, (credits[payment.to] ?? 0) - (incoming.get(payment.to) ?? 0),
+    payment.amountCents, MAX_SETTLEMENT_CENTS, scopedOffer ? payment.amountCents : (credits[payment.to] ?? 0) - (incoming.get(payment.to) ?? 0),
   ));
   const limit = selected ? recordingLimit(selected) : 0;
   const cents = paymentAmount(amount, limit);
@@ -104,7 +105,8 @@ export function SettleActions({ tripId, actorId, enabled, currency, names, credi
           </div>
         )}
         {payments.length === 0 ? (
-          <p className="text-sm text-muted">{emptyLedger ? "No expenses yet. Everyone is settled." : settled ? "Everyone is settled." : "Waiting for pending payments to be resolved."}</p>
+          <p className="text-sm text-muted">{scopedOffer ? (settled ? "Your confirmed balance is settled." : "There’s no additional payment for you to record right now.")
+            : emptyLedger ? "No expenses yet. Everyone is settled." : settled ? "Everyone is settled." : "Waiting for pending payments to be resolved."}</p>
         ) : (
           <ul className="divide-y divide-line-soft">
             {payments.map((payment) => (

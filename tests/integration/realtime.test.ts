@@ -27,7 +27,9 @@ it("delivers committed trip invalidations to members, not outsiders or other tri
     const ready = new Promise<void>((resolve, reject) => {
       channel.on("postgres_changes", {
         event: "INSERT", schema: "public", table: "activity", ...(tripId && { filter: "trip_id=eq." + tripId }),
-      }, (event) => events.push(String(event.new.action))).subscribe((status, error) => {
+      }, (event) => events.push(String(event.new.action))).on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "trip_member_updates", ...(tripId && { filter: "trip_id=eq." + tripId }),
+      }, (event) => events.push("scoped:" + event.new.kind)).subscribe((status, error) => {
         if (status === "SUBSCRIBED") resolve();
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") reject(new Error(status, { cause: error }));
       });
@@ -71,7 +73,13 @@ it("delivers committed trip invalidations to members, not outsiders or other tri
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("item.deleted");
     expect((await changeMembership(guest.client, trip)).error).toBeNull();
     await expect.poll(() => own.events, { timeout: 8_000 }).toContain("member.left");
-    await expect.poll(() => member.events, { timeout: 8_000 }).toContain("member.left");
+    await expect.poll(() => member.events, { timeout: 8_000 }).toContain("scoped:access");
+    expect(member.events).not.toContain("member.left");
+    data(await owner.client.rpc("write_itinerary_item", {
+      p_trip_id: trip, p_actor_id: owner.id, p_request_id: randomUUID(), p_item: { title: "Private future item", type: "activity" },
+    }));
+    await expect.poll(() => own.events.filter((event) => event === "item.created").length).toBe(2);
+    expect(member.events.filter((event) => event === "item.created")).toHaveLength(1);
     expect((await guest.client.rpc("write_itinerary_item", {
       p_expected_currency: "CAD",
       p_trip_id: trip, p_actor_id: guest.id, p_request_id: randomUUID(),

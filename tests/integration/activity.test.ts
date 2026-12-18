@@ -83,7 +83,7 @@ it("pages trip events across tied timestamps and new arrivals, and retains RLS a
   expect((await readActivityPage(guest.client, trip)).events[0].id).toBe(String(inserted.id));
 
   expect((await changeMembership(guest.client, trip)).error).toBeNull();
-  expect((await readActivityPage(guest.client, trip)).events[0].id).toBe(String(inserted.id));
+  expect((await readActivityPage(guest.client, trip)).events).toEqual([]);
   expect((await readActivityPage(unrelated.client, trip)).events).toEqual([]);
   await expect(readActivityPage(anonymousVisitor(), trip)).rejects.toThrow("Activity could not be loaded");
   for (const attempt of [

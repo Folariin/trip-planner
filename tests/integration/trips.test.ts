@@ -96,7 +96,7 @@ describe("real trip creation and retrieval", () => {
     await expect(tripReads(outsider.client).listSettlements(request)).resolves.toEqual([]);
   });
 
-  it("reads a left member's real items, expenses and settlements with confirmed-only balances", async () => {
+  it("reads a left member's scoped finances with confirmed-only balances", async () => {
     const alex = await newUser("Alex");
     const bea = await newUser("Bea");
     const id = randomUUID();
@@ -118,12 +118,11 @@ describe("real trip creation and retrieval", () => {
     expect((await changeMembership(bea.client, id)).error).toBeNull();
 
     const reads = tripReads(bea.client);
-    await expect(reads.listMyTrips()).resolves.toMatchObject([{ id, myStatus: "left", memberCount: 1, myNetCents: -30 }]);
-    await expect(reads.getTrip(id)).resolves.toMatchObject({
-      members: expect.arrayContaining([{ id: bea.id, displayName: "Bea", status: "left", role: "member", joinedAt: expect.any(String), revision: 2 }]),
-    });
-    await expect(reads.listItems(id)).resolves.toMatchObject([{ id: item.id, estimatedCents: 0 }]);
-    await expect(reads.listExpenses(id)).resolves.toMatchObject([{ amountCents: 100, itemId: item.id }]);
+    await expect(reads.listMyTrips()).resolves.toMatchObject([{ id, myStatus: "left", memberCount: 0, myNetCents: -30 }]);
+    await expect(reads.getTrip(id)).resolves.toBeNull();
+    await expect(reads.listItems(id)).resolves.toEqual([]);
+    await expect(reads.listExpenses(id)).resolves.toEqual([]);
+    await expect(reads.getFormerTrip(id)).resolves.toMatchObject({ netCents: -30, shareCents: 50 });
     await expect(reads.listSettlements(id)).resolves.toMatchObject([
       { amountCents: 20, confirmedAt: expect.any(String) }, { amountCents: 10, confirmedAt: null },
     ]);

@@ -28,8 +28,7 @@ it("reads the confirmed ledger for active and former members under the existing 
   await seedSettlement(tripId, former.id, payer.id, 150, false);
   expect((await changeMembership(former.client, tripId)).error).toBeNull();
 
-  let previous;
-  for (const { client } of [payer, former]) {
+  for (const { client } of [payer]) {
     const reads = tripReads(client);
     const [trip, expenses, settlements] = await Promise.all([
       reads.getTrip(tripId), reads.listExpenses(tripId), reads.listSettlements(tripId),
@@ -42,8 +41,10 @@ it("reads the confirmed ledger for active and former members under the existing 
     ]));
     expect(summary.payments).toEqual([{ from: former.id, to: payer.id, amountCents: 375 }]);
     expect(summary.pending).toHaveLength(1);
-    if (previous) expect(summary).toEqual(previous);
-    previous = summary;
+    const scoped = await tripReads(former.client).getFormerTrip(tripId);
+    expect(scoped).toMatchObject({ netCents: -525, shareCents: 725, paidCents: 0,
+      offer: { to: payer.id, amountCents: 375 } });
+    expect(await tripReads(former.client).listExpenses(tripId)).toEqual([]);
   }
   for (const client of [outsider.client, anonymousVisitor()]) {
     const reads = tripReads(client);

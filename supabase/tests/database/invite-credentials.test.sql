@@ -25,7 +25,7 @@ select is((select name from public.get_trip_preview('0123456789abcdef')), 'Legac
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', true);
 select is((select name from public.trips where id = '10000000-0000-0000-0000-000000000001'),
-  'Legacy link', 'A former member retains historical trip reads');
+  null, 'A former member cannot read current trip details');
 select throws_ok($$select invite_code from public.trips$$, '42501', null, 'A former member cannot read the credential column');
 select throws_ok($$select id from public.trips where invite_code = '0123456789abcdef'$$,
   '42501', null, 'A former member cannot filter by the credential column');

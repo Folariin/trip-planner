@@ -175,6 +175,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"trip_member_updates": {
+                  Row: {
+                    "created_at": string,"id": number,"kind": string,"trip_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: never,"kind": string,"trip_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: never,"kind"?: string,"trip_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trip_member_updates_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"trip_members": {
                   Row: {
                     "joined_at": string,"left_at": string | null,"revision": number,"role": Database["public"]['Enums']["member_role"],"status": Database["public"]['Enums']["member_status"],"trip_id": string,"user_id": string
@@ -257,6 +277,14 @@ isOneToOne: false
 { Args: { "p_amount_cents": number,"p_users": (string)[] }; Returns: {
               "share_cents": number,"user_id": string
             }[]
+                           },
+"get_former_payment_names":
+{ Args: { "p_trip_id": string }; Returns: {
+              "display_name": string,"user_id": string
+            }[]
+                           },
+"get_former_trip":
+{ Args: { "p_before_expense"?: string,"p_trip_id": string }; Returns: Json
                            },
 "get_invite_membership":
 { Args: { "p_invite_code": string }; Returns: {

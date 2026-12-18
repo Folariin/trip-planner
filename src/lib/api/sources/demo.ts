@@ -58,6 +58,9 @@ export const demoReads: DataReads = {
     };
   },
 
+  async getFormerTrip() { return null; },
+  async getFormerPaymentNames() { return {}; },
+
   async getInviteMembership() {
     return null;
   },

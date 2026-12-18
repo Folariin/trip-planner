@@ -124,13 +124,16 @@ function TripList({ title, trips, tab }: { title: string; trips: TripSummary[]; 
       {trips.map((t) => (
         <Link
           key={t.id}
-          href={`/trips/${t.id}/${tab}`}
+          href={`/trips/${t.id}/${t.myStatus === "left" ? "former" : tab}`}
           className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3.5"
         >
           <div>
             <p className="font-display text-[17px] font-semibold">{t.name}</p>
             <p className="text-sm text-muted">
-              {t.startDate ? formatDateRange(t.startDate, t.endDate) : "No dates yet"} · {t.memberCount} people
+              {t.myStatus === "left" ? (t.myNetCents
+                ? (t.myNetCents < 0 ? "You owe " : "You’re owed ") + formatMoney(Math.abs(t.myNetCents), t.currency)
+                : "Balance settled")
+                : `${t.startDate ? formatDateRange(t.startDate, t.endDate) : "No dates yet"} · ${t.memberCount} people`}
             </p>
           </div>
           <span

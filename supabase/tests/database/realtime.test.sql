@@ -4,7 +4,7 @@ select plan(3);
 select is(
   (select string_agg(tablename, ',' order by tablename) from pg_publication_tables
    where pubname = 'supabase_realtime'),
-  'activity', 'Only the activity table is in the publication');
+  'activity,trip_member_updates', 'The publication contains activity and viewer-scoped signals');
 select ok(
   (select pubinsert and not pubupdate and not pubdelete and not pubtruncate
    from pg_publication where pubname = 'supabase_realtime'),

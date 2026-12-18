@@ -105,8 +105,8 @@ select throws_ok($$ select public.set_item_participation(test_get('hike'), true,
 -- ---------------------------------------------------------------- leaving
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
 select public.write_trip_membership(test_get('trip'), auth.uid(), gen_random_uuid(), 1);
-select is((select count(*)::int from public.expense_shares where user_id = auth.uid()), 1,
-  'Someone who left keeps their share, so balances still add up');
+select is((public.get_former_trip(test_get('trip'))->>'shareCents')::int, 50000,
+  'Someone who left keeps their share through the scoped projection');
 
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select throws_like($$ select public.write_trip_membership(test_get('trip'), auth.uid(), gen_random_uuid(), 1) $$, '%at least one organizer%',

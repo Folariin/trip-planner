@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { TripLiveUpdates } from "@/components/TripLiveUpdates";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
+import { getFormerTrip, getTrip, listExpenses, listItems, listSettlements } from "@/lib/api/server";
 import { computeBalances } from "@/lib/balances";
 import { hasCatchUpContent } from "@/lib/catchUp";
 import { isDemoMode } from "@/lib/config";
@@ -14,6 +14,7 @@ export default async function CatchUpPage({ params, searchParams }: {
   const [{ tripId }, { joined, remove, member, revision }] = await Promise.all([params, searchParams]);
   const [trip, items, expenses, me] = await Promise.all([getTrip(tripId), listItems(tripId), listExpenses(tripId), requireCurrentUser()]);
   const viewer = trip?.members.find((member) => member.id === me.id);
+  if (!trip && await getFormerTrip(tripId)) redirect(`/trips/${tripId}/former`);
   if (!trip || !viewer) notFound();
   if (joined === "1" && !hasCatchUpContent(items, expenses)) redirect(`/trips/${tripId}/plan`);
 
