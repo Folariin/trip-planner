@@ -81,10 +81,9 @@ As a **friend** who got the link, I want to join by entering just my name, so th
 
 As an **organizer**, I want to reset the invite link, so that people I didn't invite can't join.
 
-- [ ] Resetting makes the old link stop working
-- [ ] Existing members aren't affected
+- [x] An active organizer confirms an invite reset in People. The old link stops previewing and accepting new joins.
+- [x] Existing memberships and records remain intact. A committed join can be recovered with its original profile and request.
 
-The organizer-only database function has tests for both criteria. The story stays open until the app exposes confirmed rotation.
 
 ### US-06 Keep my account
 *Milestone 1*

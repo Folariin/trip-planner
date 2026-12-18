@@ -264,7 +264,9 @@ isOneToOne: false
             }[]
                            },
 "get_trip_invite":
-{ Args: { "p_trip_id": string }; Returns: { "code": string,"revision": number }[]
+{ Args: { "p_trip_id": string }; Returns: {
+              "code": string,"revision": number
+            }[]
                            },
 "get_trip_invite_code":
 { Args: { "p_trip_id": string }; Returns: string
@@ -301,11 +303,11 @@ isOneToOne: false
 "record_settlement":
 { Args: { "p_amount_cents": number,"p_to_user": string,"p_trip_id": string }; Returns: string
                            },
-"remove_from_expense":
-{ Args: { "p_expense_id": string,"p_user_id": string }; Returns: undefined
-                           },
 "recover_invite_join":
 { Args: { "p_display_name"?: string,"p_expected_user": string,"p_invite_code": string,"p_request_id": string }; Returns: string
+                           },
+"remove_from_expense":
+{ Args: { "p_expense_id": string,"p_user_id": string }; Returns: undefined
                            },
 "reset_invite_code":
 { Args: { "p_trip_id": string }; Returns: string
