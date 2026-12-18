@@ -12,6 +12,7 @@ export interface TripActivityEvent {
   expenseSplit: Json | null;
 }
 export interface ActivityPage {
+  asOf: number;
   events: TripActivityEvent[];
   older: ActivityCursor | null;
   /** Live head shown separately while reading an older page. */

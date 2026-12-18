@@ -14,12 +14,11 @@ export default async function TripActivityPage({ params, searchParams }: {
   const cursor = activityCursor(at, before);
   const trip = await getTrip(tripId);
   if (!trip) notFound();
-  const { events, older, latest } = await listActivity(tripId, cursor ?? undefined);
+  const { asOf, events, older, latest } = await listActivity(tripId, cursor ?? undefined);
   const names = new Map(trip.members.map((member) => [member.id, member.displayName]));
-  const now = Date.now();
   const href = `/trips/${tripId}/activity`;
   const render = (event: TripActivityEvent) =>
-    <ActivityEntry key={event.id} event={event} names={names} now={now} currency={trip.currency} />;
+    <ActivityEntry key={event.id} event={event} names={names} now={asOf} currency={trip.currency} />;
 
   return (
     <section aria-labelledby="trip-activity" className="grid gap-4">
