@@ -45,5 +45,11 @@ jobs:
             sleep 1
           done
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
-          node tests/browser/catch-up.mjs
-          node tests/browser/expense-enrollment.mjs
+          node tests/browser/catch-up.mjs &
+          catch_up=$!
+          node tests/browser/expense-enrollment.mjs &
+          enrollment=$!
+          result=0
+          wait "$catch_up" || result=1
+          wait "$enrollment" || result=1
+          exit "$result"
