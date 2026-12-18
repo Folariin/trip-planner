@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "activity": {
                   Row: {
-                    "action": string,"actor_id": string | null,"created_at": string,"id": number,"ref_id": string | null,"summary": string,"trip_id": string
+                    "action": string,"actor_id": string | null,"created_at": string,"expense_split": Json | null,"id": number,"ref_id": string | null,"summary": string,"trip_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"actor_id"?: string | null,"created_at"?: string,"id"?: never,"ref_id"?: string | null,"summary": string,"trip_id": string
+                    "action": string,"actor_id"?: string | null,"created_at"?: string,"expense_split"?: Json | null,"id"?: never,"ref_id"?: string | null,"summary": string,"trip_id": string
                   }
                   Update: {
-                    "action"?: string,"actor_id"?: string | null,"created_at"?: string,"id"?: never,"ref_id"?: string | null,"summary"?: string,"trip_id"?: string
+                    "action"?: string,"actor_id"?: string | null,"created_at"?: string,"expense_split"?: Json | null,"id"?: never,"ref_id"?: string | null,"summary"?: string,"trip_id"?: string
                   }
                   Relationships: [
                     {
@@ -312,6 +312,9 @@ isOneToOne: false
                            },
 "update_expense":
 { Args: { "p_actor_id": string,"p_amount_cents": number,"p_custom_shares"?: Json,"p_expense_id": string,"p_member_ids": (string)[],"p_paid_by": string,"p_request_id": string,"p_revision": number,"p_title": string,"p_trip_id": string }; Returns: string
+                           },
+"write_expense_enrollment":
+{ Args: { "p_actor_id": string,"p_changes": Json,"p_remove_user"?: string,"p_request_id": string,"p_trip_id": string }; Returns: number
                            },
 "write_expense_shares":
 { Args: { "p_allow_left"?: (string)[],"p_expense_id": string,"p_shares": Json,"p_trip_id": string }; Returns: undefined

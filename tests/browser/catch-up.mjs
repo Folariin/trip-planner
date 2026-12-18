@@ -72,8 +72,8 @@ try {
   assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await visible(guest.getByText("Estimated per person:", { exact: false }).first());
   await visible(guest.getByText("Nobody picnic", { exact: true }));
-  const deposit = guest.getByRole("article").filter({ hasText: "Lodge deposit" });
-  await deposit.getByText(/Preview joining/).click();
+  const deposit = guest.getByRole("region", { name: "Preview joining equal splits" }).getByRole("article").filter({ hasText: "Lodge deposit" });
+  await deposit.getByText("View before and after shares").click();
   await visible(deposit.getByText(/recorded.*hypothetical/));
   await visible(guest.getByText("Ask Trip Organizer to add you."));
   const shares = data(await owner.from("expense_shares").select("user_id,share_cents").eq("expense_id", lodge));
@@ -101,7 +101,7 @@ try {
   await guest.goto(base + "/trips/" + main.id + "/catch-up");
   await visible(guest.getByText(/You’ve left this trip/));
   await visible(guest.getByText(/Your recorded share:.*\$0/));
-  assert.equal(await guest.getByText(/Preview joining/).count(), 0);
+  assert.equal(await guest.getByLabel("Select Lodge deposit").count(), 0);
   await guest.goto(main.invite);
   await button(guest, "Rejoin the trip").click();
   await guest.waitForURL("**/catch-up?joined=1");

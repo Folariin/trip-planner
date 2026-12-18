@@ -88,8 +88,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `createExpense` | `create_expense()` | Add a cost (equal split) | → Money | 🟡 custom split mode not built (US-11) |
 | `updateExpense` | `update_expense()` | — | stay, refresh | ⬜ (US-24) |
 | `deleteExpense` | `delete_expense()` | — | stay, refresh | ⬜ (US-24) |
-| `joinExpenses` | `join_expense()` per id | Catch up | → Plan | 🟡 |
-| `removeFromExpense` | `remove_from_expense()` | — | stay, refresh | ⬜ payer undo (US-22) |
+| `writeExpenseEnrollment` | `write_expense_enrollment()` | Catch up and Money notices | stay, refresh | ✅ |
 | `writeSettlement` | `write_settlement()` | Money: record, confirm or cancel | stay, refresh | ✅ |
 
 ## Works for real in demo mode
@@ -101,7 +100,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
   - balances and settle-up suggestions (`balances.ts`). Money uses confirmed transfers and includes former members. Pending payments appear in history and reduce the sender’s actionable suggestions.
   - a $0 share (you're in a cost that rounded to nothing) is shown as "you're in, $0 share", not as "Not in"
   - trip budget, including free vs. not-yet-estimated items (`budget.ts`)
-  - read-only catch-up: newly joined trips with content show itinerary estimates, existing commitments, and eligible equal-split previews. Plan links back to catch-up. Expense joining and undo are deferred.
+  - read-only catch-up: newly joined trips with content show itinerary estimates, existing commitments, and eligible equal-split previews. Plan links back to catch-up. PR N adds confirmed enrollment and an in-app payer notice with undo.
 
 ## Other gaps before the MVP
 

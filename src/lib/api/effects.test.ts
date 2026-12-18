@@ -10,9 +10,9 @@ describe("what happens after a successful write", () => {
     expect(onSuccess.joinTrip({ tripId: "t1" }).navigate).toBe("/trips/t1/catch-up?joined=1");
   });
 
-  it("goes to Money after saving a cost, and to the plan after joining costs", () => {
+  it("goes to Money after saving a cost and refreshes after changing shares", () => {
     expect(onSuccess.createExpense("t1").navigate).toBe("/trips/t1/money");
-    expect(onSuccess.joinExpenses("t1").navigate).toBe("/trips/t1/plan");
+    expect(onSuccess.writeExpenseEnrollment(false)).toMatchObject({ refresh: true });
   });
 
   it("goes home after leaving or deleting a trip", () => {

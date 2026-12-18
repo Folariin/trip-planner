@@ -46,8 +46,7 @@ export const onSuccess = {
   createExpense: (tripId: string) => go("Cost saved", `/trips/${tripId}/money`),
   updateExpense: () => stay("Cost updated"),
   deleteExpense: () => stay("Cost deleted"),
-  joinExpenses: (tripId: string) => go("You’re in. Everyone’s shares are updated.", `/trips/${tripId}/plan`),
-  removeFromExpense: () => stay("Removed from the cost. Shares are updated."),
+  writeExpenseEnrollment: (remove: boolean) => stay(remove ? "Participant removed. Shares updated." : "Expense shares recorded."),
   writeSettlement: (operation: "record" | "confirm" | "cancel") => stay({
     record: "Payment recorded. Waiting for receipt confirmation.",
     confirm: "Payment confirmed",

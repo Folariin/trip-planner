@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { EnrollmentPanel, type ExpensePreview } from "./EnrollmentPanel";
+import { canRemoveShare, previewEnrollment } from "@/lib/expenseEnrollment";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Icon, ITEM_TYPE_STYLE } from "@/components/ui/Icon";
 import type { Item, Member, TripExpense } from "@/lib/api/types";
@@ -8,7 +10,7 @@ import { formatDay, formatMoney } from "@/lib/format";
 
 const sections = { booked: "Booked", planned: "Planned", proposed: "Proposed" } as const;
 
-export function CatchUpFlow({ tripId, tripName, currency, viewer, members, items, expenses, balance }: {
+export function CatchUpFlow({ tripId, tripName, currency, viewer, members, items, expenses, balance, enabled, removeId, removeUser, removeRevision }: {
   tripId: string;
   tripName: string;
   currency: string;
@@ -17,6 +19,10 @@ export function CatchUpFlow({ tripId, tripName, currency, viewer, members, items
   items: Item[];
   expenses: TripExpense[];
   balance: Balance;
+  enabled: boolean;
+  removeId?: string;
+  removeUser?: string;
+  removeRevision?: string;
 }) {
   const money = (cents: number) => formatMoney(cents, currency);
   const names = new Map(members.map((member) => [member.id, member.displayName]));
@@ -24,6 +30,19 @@ export function CatchUpFlow({ tripId, tripName, currency, viewer, members, items
   const active = new Set(members.filter((member) => member.status === "active").map((member) => member.id));
   const groups = activityGroups(items, active, viewer.id);
   const entries = planCatchUp(expenses, viewer.id, active);
+  const removalRequested = !!removeId || !!removeUser;
+  const previews: ExpensePreview[] = [];
+  for (const [index, expense] of expenses.entries()) {
+    if (!removalRequested && entries[index].kind === "joinable") {
+      const entry = entries[index];
+      if (entry.kind === "joinable") previews.push({ expense, after: entry.sharesIfJoined });
+    }
+    if (removalRequested && removeId === expense.id && removeUser && enabled
+      && String(expense.revision) === removeRevision && canRemoveShare(expense, viewer, active, removeUser)) {
+      const after = previewEnrollment(expense, removeUser, true);
+      if (after) previews.push({ expense, after, removeUser });
+    }
+  }
   const plan = `/trips/${tripId}/plan`;
   const card = "grid gap-2 rounded-2xl border border-line bg-surface p-4";
 
@@ -100,23 +119,16 @@ export function CatchUpFlow({ tripId, tripName, currency, viewer, members, items
                 {entry.kind === "existing" && <p className="text-sm font-semibold">Your recorded share: {money(entry.myShareCents)}</p>}
                 {entry.kind === "custom" && viewer.status === "active" && <p className="text-sm">Ask {name(expense.paidBy)} to add you.</p>}
                 {entry.kind === "unavailable" && <p className="text-sm text-muted">{entry.reason === "former-viewer"
-                  ? "You have no recorded share in this expense." : "This split includes former members whose shares must stay fixed."}</p>}
+                  ? "You have no recorded share in this expense." : entry.reason === "former-participant" ? "This split includes former members whose shares must stay fixed." : "This split needs the payer to review it."}</p>}
                 {entry.kind === "custom" && viewer.status === "left" && <p className="text-sm text-muted">You have no recorded share in this expense.</p>}
-                {entry.kind === "joinable" && (
-                  <details className="rounded-xl bg-brand-soft p-3">
-                    <summary className="cursor-pointer text-sm font-semibold">Preview joining · your hypothetical share {money(entry.myShareCents)}</summary>
-                    <p className="mt-2 text-sm">Preview only. Your recorded commitments stay the same.</p>
-                    <ul className="mt-2 grid gap-1 text-sm">
-                      {entry.sharesIfJoined.filter((share) => share.memberId !== viewer.id).map((share) => (
-                        <li key={share.memberId}>{name(share.memberId)} · {money(expense.shares.find((before) => before.memberId === share.memberId)!.shareCents)} recorded → {money(share.shareCents)} hypothetical</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
               </article>
             );
           })}
         </section>
+        <EnrollmentPanel key={`${tripId}:${viewer.id}:${removeId ?? ""}:${removeUser ?? ""}`}
+          tripId={tripId} actorId={viewer.id} currency={currency} enabled={enabled}
+          names={Object.fromEntries(names)} previews={previews} removalRequested={removalRequested} />
+        {removalRequested && <Link href={`/trips/${tripId}/money`} className="font-semibold text-brand">Back to Money</Link>}
         <div className="grid gap-2">
           <Link href={plan} className="flex min-h-12 items-center justify-center rounded-2xl bg-ink font-semibold text-white">Continue to Plan</Link>
           <Link href={`${plan}?mine=1`} className="flex min-h-12 items-center justify-center font-semibold text-brand">See what applies to me</Link>

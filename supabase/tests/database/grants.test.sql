@@ -126,6 +126,7 @@ select 'authenticated', f from unnest(array[
   'delete_expense(uuid,uuid,uuid,uuid,integer,boolean)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
   'write_settlement(uuid,uuid,uuid,text,uuid,uuid,bigint)',
+  'write_expense_enrollment(uuid,uuid,uuid,jsonb,uuid)',
   'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;
 

@@ -12,6 +12,7 @@
  * All amounts are integer cents.
  */
 import { addMemberToEqualSplit, assertValidExpense, shareOf, type Expense, type MemberId } from "./balances";
+import { previewEnrollment } from "./expenseEnrollment";
 import { estimateShares, participantsFor, type BudgetItem } from "./budget";
 
 export interface CatchUpExpense extends Expense {
@@ -37,7 +38,7 @@ export type CatchUpEntry =
       sharesIfJoined: { memberId: MemberId; shareCents: number }[];
     }
   | { kind: "custom"; expenseId: string }
-  | { kind: "unavailable"; expenseId: string; reason: "former-viewer" | "former-participant" };
+  | { kind: "unavailable"; expenseId: string; reason: "former-viewer" | "former-participant" | "invalid-split" };
 
 const range = (values: number[]): CentsRange => ({ min: Math.min(...values), max: Math.max(...values) });
 
@@ -52,18 +53,16 @@ export function planCatchUp(expenses: CatchUpExpense[], me: MemberId, active?: R
     if (active && e.shares.some((share) => !active.has(share.memberId))) {
       return { kind: "unavailable", expenseId: e.id, reason: "former-participant" };
     }
-    // Keep remainder priority with the existing shares. The new member is appended.
-    const ordered = active ? [...e.shares].sort((a, b) => b.shareCents - a.shareCents
-      || (a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0)) : e.shares;
-    const joined = addMemberToEqualSplit({ ...e, shares: ordered }, me);
-    const myShare = joined.shares.find((s) => s.memberId === me)!.shareCents;
+    const joined = active ? previewEnrollment(e, me, false) : addMemberToEqualSplit(e, me).shares;
+    if (!joined) return { kind: "unavailable", expenseId: e.id, reason: "invalid-split" };
+    const myShare = joined.find((s) => s.memberId === me)!.shareCents;
     return {
       kind: "joinable",
       expenseId: e.id,
       myShareCents: myShare,
       othersBefore: range(e.shares.map((s) => s.shareCents)),
-      othersAfter: range(joined.shares.filter((s) => s.memberId !== me).map((s) => s.shareCents)),
-      sharesIfJoined: joined.shares,
+      othersAfter: range(joined.filter((s) => s.memberId !== me).map((s) => s.shareCents)),
+      sharesIfJoined: joined,
     };
   });
 }
