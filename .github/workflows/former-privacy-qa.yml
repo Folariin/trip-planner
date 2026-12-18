@@ -1,0 +1,80 @@
+name: Former-member privacy upgrade and mobile acceptance
+on:
+  push:
+    branches: [qa/pr-u-former-privacy]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - run: npm ci
+      - name: Upgrade the 18-migration database with a legacy departure
+        run: |
+          set -euo pipefail
+          migration=supabase/migrations/20261223000000_former_member_privacy.sql
+          mv "$migration" "$RUNNER_TEMP/legacy-privacy.sql"
+          test "$(find supabase/migrations -name '*.sql' | wc -l)" -eq 18
+          supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+          db="$(docker ps --format '{{.Names}}' | grep '^supabase_db_')"
+          db_sql() { docker exec -i "$db" psql -U postgres -At -v ON_ERROR_STOP=1; }
+          test "$(echo 'select count(*) from supabase_migrations.schema_migrations' | db_sql)" = 18
+          db_sql <<'SQL'
+          insert into auth.users(id) values ('aaaaaaaa-1234-1234-1234-123456789abc'), ('cccccccc-1234-1234-1234-123456789abc');
+          insert into public.profiles(id, display_name) values
+            ('aaaaaaaa-1234-1234-1234-123456789abc', 'Legacy organizer'), ('cccccccc-1234-1234-1234-123456789abc', 'Legacy member');
+          insert into public.trips(id,name,currency,created_by)
+            values ('bbbbbbbb-1234-1234-1234-123456789abc','Private old title','EUR','aaaaaaaa-1234-1234-1234-123456789abc');
+          insert into public.trip_members(trip_id,user_id)
+            values ('bbbbbbbb-1234-1234-1234-123456789abc','cccccccc-1234-1234-1234-123456789abc');
+          set request.jwt.claim.sub = 'aaaaaaaa-1234-1234-1234-123456789abc';
+          select public.create_expense('bbbbbbbb-1234-1234-1234-123456789abc', auth.uid(), gen_random_uuid(), 'Legacy cost', 101,
+            auth.uid(), array['cccccccc-1234-1234-1234-123456789abc'::uuid], p_expected_currency => 'EUR');
+          set request.jwt.claim.sub = 'cccccccc-1234-1234-1234-123456789abc';
+          select public.write_trip_membership('bbbbbbbb-1234-1234-1234-123456789abc',auth.uid(),gen_random_uuid(),1);
+          SQL
+          mv "$RUNNER_TEMP/legacy-privacy.sql" "$migration"
+          supabase migration up --local
+          test "$(echo 'select count(*) from supabase_migrations.schema_migrations' | db_sql)" = 19
+          result="$(db_sql <<'SQL'
+          set role authenticated;
+          set request.jwt.claim.sub = 'cccccccc-1234-1234-1234-123456789abc';
+          select concat((select count(*) from public.trips), ':', x->>'name', ':', x->>'netCents')
+            from (select public.get_former_trip('bbbbbbbb-1234-1234-1234-123456789abc') as x) s;
+          SQL
+          )"
+          test "$(tail -n 1 <<< "$result")" = '0:Former trip:-101'
+          echo 'PASS local upgrade 18 to 19 hides legacy plans and retains the exact debt'
+      - name: Run independent mobile Chromium sessions
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY)=')"
+          test "$API_URL" = 'http://127.0.0.1:54321'
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-package-lock playwright@1.57.0
+          npm run build
+          npm run start -- --port 3210 > "$RUNNER_TEMP/app.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/app.log"' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:3210/trips/new >/dev/null; then break; fi
+            sleep 1
+          done
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          result=0
+          pids=()
+          for test in membership catch-up financial-correctness activity invite-rotation settlements expense-enrollment; do
+            node "tests/browser/$test.mjs" > "$RUNNER_TEMP/$test.log" 2>&1 &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+          for test in membership catch-up financial-correctness activity invite-rotation settlements expense-enrollment; do cat "$RUNNER_TEMP/$test.log"; done
+          exit "$result"
