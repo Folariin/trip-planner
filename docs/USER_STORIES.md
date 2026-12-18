@@ -220,8 +220,7 @@ As the **payer, the person who added it, or the organizer**, I want to fix or de
 
 - [x] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
 - [x] Other members can see the expense but not change it
-- [ ] Corrections and deletions appear in the activity feed with who made them
-  - PR J records actor-attributed activity events. The activity feed UI is tracked separately.
+- [x] Corrections and deletions appear in the activity feed with who made them
 
 ### US-13 See balances
 *Milestone 3*
@@ -270,7 +269,7 @@ As a **late joiner**, I want to pick which existing costs I'm part of and see my
 As a **payer or organizer**, I want to be told when someone joins a cost and be able to undo it, so that nobody's split changes without my knowledge.
 
 - [x] The payer sees who joined and how their share changed in Money.
-- [ ] Show the notice in the general activity feed (PR P).
+- [x] Show the share change in the trip activity feed.
 - [x] The active payer or organizer can preview and confirm removal from an eligible equal split.
 - [x] Other profiles cannot remove participants through the enrollment writer.
 
@@ -290,5 +289,5 @@ As a **member**, I want to leave a trip without my payments disappearing, so tha
 
 As a **member**, I want to see recent changes, so that I know what changed since I last looked.
 
-- [ ] Feed shows who did what and when, newest first
-- [ ] Covers joins, leaves, item changes, status changes, expense changes and payments
+- [x] Feed shows who did what and when, newest first, with older pages available
+- [x] Covers joins, departures, items, status changes, expenses and payments

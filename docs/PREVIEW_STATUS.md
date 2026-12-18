@@ -36,7 +36,7 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
 | `listSettlements()` | `settlements` | sample data | ✅ read-only |
 | Live updates | Trip-scoped activity inserts + server refresh | — | Verified locally in PR H for itinerary, participation and membership changes |
-| Activity feed | `activity` | — | ⬜ not built (US-18) |
+| Activity feed | `activity` and trip creation metadata | empty activity state | ✅ read-only, paged and Realtime (US-18) |
 
 ## Identity (PR C)
 
