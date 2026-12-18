@@ -58,7 +58,7 @@ try {
   await member.locator("#cost-title").fill("CAD draft");
   await button(member, "1").click();
   await button(organizer, "Edit trip").click();
-  await organizer.getByLabel("Currency", exact).selectOption("EUR");
+  await organizer.getByRole("combobox").selectOption("EUR");
   await button(organizer, "Save trip details").click();
   await visible(button(member, "Clear amounts and use EUR"));
   assert.equal(await member.locator("#cost-title").inputValue(), "CAD draft");
