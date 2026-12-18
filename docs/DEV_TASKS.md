@@ -111,9 +111,9 @@ Goal: the feature this app exists for.
 - [x] **S** In-app payer notice and guarded undo (US-22)
 - [x] **S** "What applies to me" filter (US-17)
 - [x] **M** Confirm departure, preserve financial obligations and show former members (US-23)
-- [ ] **M** Activity feed from the `activity` table (US-18)
+- [x] **M** Activity feed with cursor pagination and Realtime refresh (US-18)
 
-**Done when:** a 5th friend joins a 4-person trip, picks their costs, everyone's balances update, and the payer can see and undo it.
+**M4 acceptance audit:** US-15, US-16, US-17, US-18, US-22 and US-23 are implemented and verified across PRs M through P. Invite revocation controls, notification delivery outside the app and account recovery remain outside this milestone. Activity uses the event details captured at the time, so records that predate detailed payloads do not show reconstructed share changes.
 
 ---
 

@@ -4,6 +4,7 @@
  * - sources/supabase.ts: the real database
  * Screens never import either directly; they use the functions in ../api/server.ts.
  */
+import type { ActivityCursor, ActivityPage } from "../tripActivity";
 import type { CurrentUser, InviteMembership, Item, Trip, TripExpense, TripPreview, TripSettlement, TripSummary } from "./types";
 
 export interface DataReads {
@@ -17,4 +18,5 @@ export interface DataReads {
   listItems(tripId: string): Promise<Item[]>;
   listExpenses(tripId: string): Promise<TripExpense[]>;
   listSettlements(tripId: string): Promise<TripSettlement[]>;
+  listActivity(tripId: string, before?: ActivityCursor): Promise<ActivityPage>;
 }

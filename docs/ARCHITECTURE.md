@@ -300,6 +300,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 | `/setup` | Why a page can't load data (misconfigured, or its feature isn't connected yet) |
 | `/trips/[id]/plan` | Day picker and timeline: statuses, participants, estimates |
 | `/trips/[id]/money` | What I owe, budget, everyone's balance, pending payments, costs |
+| `/trips/[id]/activity` | Read-only, paged trip history |
 | `/trips/[id]/people` | Invite link, members, link an email, leave |
 | `/trips/[id]/catch-up` | Read-only itinerary summary, recorded commitments and hypothetical splits |
 | `/trips/[id]/add-cost` | Record a cost with a keypad (`?item=` links it to an item) |
@@ -481,3 +482,11 @@ People shows recorded shares, amounts paid, confirmed net balance and pending pa
 Departure and organizer changes use an exclusive trip row lock. Invitations take the shared trip lock, expense writers take a key-share lock, participation takes a no-key-update lock, and settlements also take the exclusive lock. The membership writer checks the actor and current target revision under that lock. It requires another active organizer before departure or demotion of an organizer. Legacy leave and role RPC execution remains revoked.
 
 The same transaction saves the actor-bound request receipt, membership revision, attendance cleanup and activity. Exact retries recover the original outcome even after a later rejoin. Rejoining through an invitation reactivates the existing row as an ordinary member with the original joined date. It does not restore explicit attendance or create expense shares. Browser invitation attempts preserve the profile, request UUID and submitted name. Existing invitation clients can omit the receipt UUID. Receipt recovery uses the current tab’s session storage.
+
+### Activity feed (PR P)
+
+The Activity tab uses the existing trip layout and its single activity INSERT subscription. The server reads authorized trip events newest first by the immutable pair `(created_at, id)`. Older pages use that pair as an exclusive cursor and show the current live head separately. New events do not shift the older page boundary. Reads fetch at most 21 event rows at a time. A bounded probe keeps pagination correct if PostgREST caps the response. Names come from the trip roster in one read, including former members.
+
+No schema or grants change. Existing membership RLS permits active and former members and keeps the feed private to the trip. Clients cannot write these events. The feed renders plain text from recorded action names and summaries. Creation uses the trip’s stored creator and timestamp when no creation event exists. A missing historical title or deleted reference does not cause a lookup or invented detail. Labels use current display names where available. Relative times include an accessible absolute timestamp in UTC.
+
+Recorded split snapshots show before and after values where present. Departure events show the preserved share at departure. Payment events describe a historical pending, confirmed or cancelled record. Balances and the Money notices keep their existing read models and guarded undo. The feed is historical and never participates in financial calculations.

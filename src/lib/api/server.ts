@@ -33,3 +33,5 @@ export const getInviteCode: DataReads["getInviteCode"] = async (id) => dataReads
 export const listItems: DataReads["listItems"] = async (tripId) => dataReads().listItems(tripId);
 export const listExpenses: DataReads["listExpenses"] = async (tripId) => dataReads().listExpenses(tripId);
 export const listSettlements: DataReads["listSettlements"] = async (tripId) => dataReads().listSettlements(tripId);
+
+export const listActivity: DataReads["listActivity"] = async (tripId, before) => dataReads().listActivity(tripId, before);

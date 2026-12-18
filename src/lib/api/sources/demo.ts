@@ -9,6 +9,7 @@ import { sampleTrips, sampleUser } from "../sample-data";
 const copy = <T>(value: T): T => structuredClone(value);
 
 export const demoReads: DataReads = {
+  async listActivity() { return { events: [], older: null, latest: null }; },
   async getCurrentUser() {
     return copy(sampleUser);
   },
