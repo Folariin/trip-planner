@@ -7,6 +7,7 @@
 import type { EnrollmentRequest } from "../expenseEnrollment";
 import type { MembershipRequest } from "../tripMembership";
 import { isDemoMode } from "../config";
+import type { InviteRotation } from "./invite-request";
 import type { JoinOptions } from "./sources/invite-writes";
 import type { SettlementRequest } from "./settlement-request";
 import type { ExpenseRequest } from "./expense-request";
@@ -92,9 +93,23 @@ export async function writeTripMembership(request: MembershipRequest): Promise<R
   return writeSupabaseMembership(createClient(), request);
 }
 
-/** DB: reset_invite_code(trip) */
-export const resetInviteCode: (tripId: string) => Promise<Result<{ inviteCode: string }>> = () =>
-  notImplemented("Resetting the invite link");
+export async function resetInviteCode(request: InviteRotation): Promise<Result<number>> {
+  if (isDemoMode()) return notImplemented("Resetting the invite link");
+  const [{ createClient }, { rotateSupabaseInvite }] = await Promise.all([
+    import("../supabase/client"), import("./sources/invite-writes"),
+  ]);
+  return rotateSupabaseInvite(createClient(), request);
+}
+
+export async function recoverInviteJoin(
+  code: string, attempt: { actorId: string; requestId: string; name?: string },
+): Promise<Result<{ tripId: string }>> {
+  if (isDemoMode()) return notImplemented("Recovering the invitation");
+  const [{ createClient }, { recoverSupabaseInviteJoin }] = await Promise.all([
+    import("../supabase/client"), import("./sources/invite-writes"),
+  ]);
+  return recoverSupabaseInviteJoin(createClient(), code, attempt);
+}
 
 /** Auth: link an email to an anonymous account */
 export const linkEmail: (email: string) => Promise<Result<null>> = () =>

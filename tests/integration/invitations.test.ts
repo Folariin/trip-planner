@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
-import { readInviteCode, readInviteMembership, readTripPreview } from "@/lib/api/sources/invite-reads";
+import { readInvite, readInviteMembership, readTripPreview } from "@/lib/api/sources/invite-reads";
 import { joinSupabaseTrip } from "@/lib/api/sources/invite-writes";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { readCurrentUser, supabaseIdentity } from "@/lib/auth/supabase";
@@ -61,13 +61,13 @@ it("allows a visitor to see exactly the invite projection without returning IDs 
   const outsider = await newUser("Outsider");
   const account = await readCurrentUser(outsider.client);
   await expect(readInviteMembership(outsider.client, code, account)).resolves.toBeNull();
-  await expect(readInviteCode(outsider.client, tripId, account)).resolves.toBeNull();
-  await expect(readInviteCode(former.client, tripId, await readCurrentUser(former.client))).resolves.toBeNull();
+  await expect(readInvite(outsider.client, tripId, account)).resolves.toBeNull();
+  await expect(readInvite(former.client, tripId, await readCurrentUser(former.client))).resolves.toBeNull();
   expect(data(await former.client.from("trips").select("name").eq("id", tripId).single())).toEqual({ name: "Porto weekend" });
   expect((await former.client.from("trips").select("invite_code").eq("id", tripId)).error?.code).toBe("42501");
   expect((await former.client.from("trips").select("id").eq("invite_code", code)).error?.code).toBe("42501");
   expect((await organizer.client.from("trips").select("invite_code").eq("id", tripId)).error?.code).toBe("42501");
-  await expect(readInviteCode(organizer.client, tripId, await readCurrentUser(organizer.client))).resolves.toBe(code);
+  await expect(readInvite(organizer.client, tripId, await readCurrentUser(organizer.client))).resolves.toEqual({ code, revision: 1 });
   expect(code).toMatch(/^[0-9a-f]{32}$/);
 });
 
@@ -197,7 +197,11 @@ it("lets only the organizer explicitly rotate the link and leaves existing membe
   expect((await member.client.rpc("reset_invite_code", { p_trip_id: tripId })).error).not.toBeNull();
   expect((await organizer.client.from("trips").insert({ name: "Chosen code", invite_code: code })).error?.code).toBe("42501");
   expect((await organizer.client.from("trips").update({ invite_code: code }).eq("id", tripId)).error?.code).toBe("42501");
-  const replacement = data(await organizer.client.rpc("reset_invite_code", { p_trip_id: tripId }));
+  expect((await organizer.client.rpc("reset_invite_code", { p_trip_id: tripId })).error?.code).toBe("42501");
+  expect(data(await organizer.client.rpc("rotate_trip_invite", {
+    p_trip_id: tripId, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(), p_revision: 1,
+  }))).toBe(2);
+  const replacement = data(await organizer.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
   expect(replacement).toMatch(/^[0-9a-f]{32}$/);
   expect(replacement).not.toBe(code);
   await expect(readTripPreview(anonymousVisitor(), code)).resolves.toBeNull();

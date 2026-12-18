@@ -55,7 +55,7 @@ select public.test_as('00000000-0000-0000-0000-0000000000a1');
 select is((select name from public.trips where id = test_get('trip')), 'Lisbon', 'An outsider cannot edit the trip');
 
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
-select throws_like($$ select public.reset_invite_code(test_get('trip')) $$, '%Only the organizer%',
+select throws_ok($$ select public.reset_invite_code(test_get('trip')) $$, '42501', null,
   'A member cannot reset the invite link');
 select throws_ok($$ update public.trips set invite_code = 'mine' where id = test_get('trip') $$, '42501', null,
   'Nobody can set the invite code by hand');

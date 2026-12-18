@@ -62,8 +62,9 @@ export const demoReads: DataReads = {
     return null;
   },
 
-  async getInviteCode(tripId) {
-    return sampleTrips[tripId]?.trip.inviteCode ?? null;
+  async getInvite(tripId) {
+    const code = sampleTrips[tripId]?.trip.inviteCode;
+    return code ? { code, revision: 1 } : null;
   },
 
   async listItems(tripId) {

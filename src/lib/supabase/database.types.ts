@@ -197,14 +197,14 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "created_at": string,"created_by": string,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"revision": number,"start_date": string | null,"updated_at": string
+                    "created_at": string,"created_by": string,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"invite_revision": number,"name": string,"revision": number,"start_date": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"revision"?: number,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"invite_revision"?: number,"name": string,"revision"?: number,"start_date"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"revision"?: number,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"invite_revision"?: number,"name"?: string,"revision"?: number,"start_date"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -263,6 +263,9 @@ isOneToOne: false
               "status": Database["public"]['Enums']["member_status"],"trip_id": string
             }[]
                            },
+"get_trip_invite":
+{ Args: { "p_trip_id": string }; Returns: { "code": string,"revision": number }[]
+                           },
 "get_trip_invite_code":
 { Args: { "p_trip_id": string }; Returns: string
                            },
@@ -301,8 +304,14 @@ isOneToOne: false
 "remove_from_expense":
 { Args: { "p_expense_id": string,"p_user_id": string }; Returns: undefined
                            },
+"recover_invite_join":
+{ Args: { "p_display_name"?: string,"p_expected_user": string,"p_invite_code": string,"p_request_id": string }; Returns: string
+                           },
 "reset_invite_code":
 { Args: { "p_trip_id": string }; Returns: string
+                           },
+"rotate_trip_invite":
+{ Args: { "p_actor_id": string,"p_request_id": string,"p_revision": number,"p_trip_id": string }; Returns: number
                            },
 "set_item_participation":
 { Args: { "p_expected_user": string,"p_item_id": string,"p_taking_part": boolean,"p_user_id"?: string }; Returns: boolean

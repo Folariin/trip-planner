@@ -3,6 +3,7 @@ import type { Identity } from "../../auth/identity";
 import { readSessionClaims } from "../../auth/supabase";
 import { checkDisplayName } from "../../displayName";
 import type { Database } from "../../supabase/database.types";
+import type { InviteRotation } from "../invite-request";
 import { isInviteCode } from "../invite-code";
 import type { Result } from "../types";
 
@@ -69,4 +70,35 @@ export async function joinSupabaseTrip(
   }
   if (status === 429) return { ok: false, error: { code: "rate_limited", message: "Too many attempts. Try again in a moment." } };
   throw new Error("Join outcome is unknown");
+}
+export async function rotateSupabaseInvite(client: Client, request: InviteRotation): Promise<Result<number>> {
+  const { data, error, status } = await client.rpc("rotate_trip_invite", {
+    p_trip_id: request.tripId, p_actor_id: request.actorId, p_request_id: request.requestId, p_revision: request.revision,
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (!error && typeof data === "number") return { ok: true, data };
+  if (error?.code === "PT409") {
+    return { ok: false, error: { code: "conflict", message: "The invitation changed. Check the current link before resetting it again." } };
+  }
+  if (error?.code === "42501" || status === 401 || status === 403) {
+    return { ok: false, error: { code: "forbidden", message: "Only an active organizer can reset the invite link." } };
+  }
+  if (error?.code === "PGRST202" || status === 429) {
+    return { ok: false, error: { code: "unavailable", message: "Invite reset is temporarily unavailable. Try again shortly." } };
+  }
+  if (error?.code === "22023" || error?.code === "PT422") return { ok: false, error: { code: "invalid", message: "Reload People before resetting the link." } };
+  throw new Error("Invitation rotation outcome is unknown");
+}
+
+export async function recoverSupabaseInviteJoin(
+  client: Client, code: string, attempt: { actorId: string; requestId: string; name?: string },
+): Promise<Result<{ tripId: string }>> {
+  const { data, error, status } = await client.rpc("recover_invite_join", {
+    p_invite_code: code, p_expected_user: attempt.actorId, p_request_id: attempt.requestId,
+    p_display_name: attempt.name,
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (!error && data) return { ok: true, data: { tripId: data } };
+  if (!error || status === 401 || status === 403) {
+    return { ok: false, error: { code: "not_found", message: "There is no recorded join for this request and profile. Check My trips or ask for a new link." } };
+  }
+  return { ok: false, error: { code: "unavailable", message: "We couldn’t check the earlier join. Try again shortly." } };
 }

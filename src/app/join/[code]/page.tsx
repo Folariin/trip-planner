@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
 import { getCurrentUser, getInviteMembership, getTrip, getTripPreview } from "@/lib/api/server";
 import { formatDateRange } from "@/lib/format";
 import { JoinForm } from "./JoinForm";
+import { ExpiredInvite } from "./ExpiredInvite";
 
 export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const preview = await getTripPreview(code);
-  if (!preview) notFound();
+  if (!preview) return <ExpiredInvite code={code} />;
 
   const [me, membership] = preview.demoTripId ? [null, null] : await Promise.all([
     getCurrentUser(), getInviteMembership(code),

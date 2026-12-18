@@ -33,8 +33,8 @@ select is(public.get_trip_invite_code('10000000-0000-0000-0000-000000000001'), n
   'A former member cannot discover an invitation through the dedicated RPC');
 select is((select status::text from public.get_invite_membership('0123456789abcdef')), 'left',
   'A former member with the link can resolve their own membership');
-select throws_like($$select public.reset_invite_code('10000000-0000-0000-0000-000000000001')$$,
-  '%Only the organizer%', 'A former member cannot rotate the credential');
+select throws_ok($$select public.rotate_trip_invite('10000000-0000-0000-0000-000000000001', auth.uid(), gen_random_uuid(), 1)$$,
+  '42501', null, 'A former member cannot rotate the credential');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c3', true);
 select is(public.get_trip_invite_code('10000000-0000-0000-0000-000000000001'), null, 'An outsider cannot discover a credential');
@@ -55,7 +55,8 @@ with new_trip as (insert into public.trips (name) values ('Database-generated co
 select set_config('test.new_trip', id::text, true) from new_trip;
 select matches(public.get_trip_invite_code(current_setting('test.new_trip')::uuid),
   '^[0-9a-f]{32}$', 'Ordinary inserts use the new database default');
-select set_config('test.new_code', public.reset_invite_code('10000000-0000-0000-0000-000000000001'), true);
+select public.rotate_trip_invite('10000000-0000-0000-0000-000000000001', auth.uid(), gen_random_uuid(), 1);
+select set_config('test.new_code', public.get_trip_invite_code('10000000-0000-0000-0000-000000000001'), true);
 select matches(current_setting('test.new_code'), '^[0-9a-f]{32}$', 'Explicit organizer rotation upgrades the legacy code');
 select is((select count(*)::int from public.get_trip_preview('0123456789abcdef')), 0, 'Only explicit rotation makes the legacy link stop previewing');
 select is((select name from public.get_trip_preview(current_setting('test.new_code'))), 'Legacy link', 'The replacement previews the same trip');

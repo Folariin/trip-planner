@@ -95,21 +95,13 @@ describe("sample data", () => {
 });
 
 describe("writes", () => {
-  it("unfinished writes return not_implemented", async () => {
-    const results = await Promise.all([
-      api.resetInviteCode("lisbon"),
-    ]);
-    for (const r of results) {
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error.code).toBe("not_implemented");
-    }
-  });
   it("identity and trip writes save nothing in demo mode", async () => {
     const saved = process.env.NEXT_PUBLIC_DATA_SOURCE;
     process.env.NEXT_PUBLIC_DATA_SOURCE = "demo";
     try {
       for (const result of [
         await api.saveMyName("Kim"),
+        await api.resetInviteCode({ tripId: "lisbon", actorId: "kim", requestId: "draft", revision: 1 }),
         await api.createTrip({ name: "Lisbon", currency: "USD" }, "draft-id"),
         await api.joinTrip("lisbon-demo", "Kim"),
         await api.setParticipation("walk", "kim", true, "kim"),

@@ -14,7 +14,7 @@ export interface DataReads {
   getTrip(tripId: string): Promise<Trip | null>;
   getTripPreview(inviteCode: string): Promise<TripPreview | null>;
   getInviteMembership(inviteCode: string): Promise<InviteMembership | null>;
-  getInviteCode(tripId: string): Promise<string | null>;
+  getInvite(tripId: string): Promise<{ code: string; revision: number } | null>;
   listItems(tripId: string): Promise<Item[]>;
   listExpenses(tripId: string): Promise<TripExpense[]>;
   listSettlements(tripId: string): Promise<TripSettlement[]>;
