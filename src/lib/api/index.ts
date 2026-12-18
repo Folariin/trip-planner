@@ -4,6 +4,7 @@
  * - Reads live in ./server.ts (server components only) and go to the configured data source.
  * - Identity, trip creation, and joining work in Supabase mode. Other writes remain explicit stubs.
  */
+import type { EnrollmentRequest } from "../expenseEnrollment";
 import { isDemoMode } from "../config";
 import type { JoinOptions } from "./sources/invite-writes";
 import type { SettlementRequest } from "./settlement-request";
@@ -132,13 +133,14 @@ export async function writeExpense(request: ExpenseRequest): Promise<Result<{ id
   return writeSupabaseExpense(createClient(), request);
 }
 
-/** DB: join_expense(expense) */
-export const joinExpenses: (expenseIds: string[]) => Promise<Result<null>> = () =>
-  notImplemented("Joining costs");
-
-/** DB: remove_from_expense(expense, user) */
-export const removeFromExpense: (expenseId: string, userId: MemberId) => Promise<Result<null>> = () =>
-  notImplemented("Removing someone from a cost");
+/** Receipt-backed enrollment and removal of equal expense shares. */
+export async function writeExpenseEnrollment(request: EnrollmentRequest): Promise<Result<number>> {
+  if (isDemoMode()) return notImplemented("Changing expense shares");
+  const [{ createClient }, { writeSupabaseExpenseEnrollment }] = await Promise.all([
+    import("../supabase/client"), import("./sources/enrollment-writes"),
+  ]);
+  return writeSupabaseExpenseEnrollment(createClient(), request);
+}
 
 /** Actor-bound payment record, confirmation and cancellation. */
 export async function writeSettlement(request: SettlementRequest): Promise<Result<{ id: string }>> {

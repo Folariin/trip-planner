@@ -98,7 +98,6 @@ describe("writes", () => {
   it("unfinished writes return not_implemented", async () => {
     const results = await Promise.all([
       api.resetInviteCode("lisbon"),
-      api.joinExpenses(["e-taxi"]),
       api.leaveTrip("lisbon"),
     ]);
     for (const r of results) {
@@ -116,6 +115,7 @@ describe("writes", () => {
         await api.joinTrip("lisbon-demo", "Kim"),
         await api.setParticipation("walk", "kim", true, "kim"),
         await api.writeSettlement({ tripId: "lisbon", actorId: "kim", requestId: "draft", operation: "cancel", settlementId: "payment" }),
+        await api.writeExpenseEnrollment({ tripId: "lisbon", actorId: "kim", requestId: "draft", changes: [] }),
         await api.writeExpense({ tripId: "lisbon", actorId: "kim", requestId: "draft", title: "Cost",
           amountCents: 1, paidBy: "kim", memberIds: ["kim"], itemId: null }),
       ]) {

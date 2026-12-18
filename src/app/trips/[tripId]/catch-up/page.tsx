@@ -9,9 +9,9 @@ import { CatchUpFlow } from "./CatchUpFlow";
 
 export default async function CatchUpPage({ params, searchParams }: {
   params: Promise<{ tripId: string }>;
-  searchParams: Promise<{ joined?: string }>;
+  searchParams: Promise<{ joined?: string; remove?: string; member?: string; revision?: string }>;
 }) {
-  const [{ tripId }, { joined }] = await Promise.all([params, searchParams]);
+  const [{ tripId }, { joined, remove, member, revision }] = await Promise.all([params, searchParams]);
   const [trip, items, expenses, me] = await Promise.all([getTrip(tripId), listItems(tripId), listExpenses(tripId), requireCurrentUser()]);
   const viewer = trip?.members.find((member) => member.id === me.id);
   if (!trip || !viewer) notFound();
@@ -23,7 +23,7 @@ export default async function CatchUpPage({ params, searchParams }: {
   return (
     <TripLiveUpdates key={`${tripId}:${me.id}`} tripId={tripId} expectedUser={me.id} enabled={!isDemoMode()}>
       <CatchUpFlow tripId={tripId} tripName={trip.name} currency={trip.currency} viewer={viewer}
-        members={trip.members} items={items} expenses={expenses} balance={balance} />
+        members={trip.members} items={items} expenses={expenses} balance={balance} enabled={!isDemoMode() && viewer.status === "active"} removeId={remove} removeUser={member} removeRevision={revision} />
     </TripLiveUpdates>
   );
 }

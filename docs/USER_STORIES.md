@@ -260,18 +260,19 @@ As a **late joiner**, I want a summary of what's been planned and what applies t
 As a **late joiner**, I want to pick which existing costs I'm part of and see my share before confirming, so that the split is fair.
 
 - [x] I can preview eligible equal-split costs and see the hypothetical share for each person
-- [ ] Confirming adds me with `join_expense()`; shares are recalculated and still add up
+- [x] Explicit confirmation enrolls me through the guarded writer. Shares still add up exactly.
 - [x] Costs with a custom split say "Ask [payer] to add you" instead
-- [ ] I can't add anyone else, and I can't remove anyone
+- [x] Self-enrollment can add only my own share.
 
 ### US-22 Review a late joiner's changes
 *Milestone 4*
 
 As a **payer or organizer**, I want to be told when someone joins a cost and be able to undo it, so that nobody's split changes without my knowledge.
 
-- [ ] The payer sees "Kim joined Alfama apartment: your share is now $200 (was $250)" in the activity feed
-- [ ] The payer or organizer can remove someone from an equal split with `remove_from_expense()`
-- [ ] Nobody else can remove people from a cost
+- [x] The payer sees who joined and how their share changed in Money.
+- [ ] Show the notice in the general activity feed (PR P).
+- [x] The active payer or organizer can preview and confirm removal from an eligible equal split.
+- [x] Other profiles cannot remove participants through the enrollment writer.
 
 ### US-23 Leave a trip
 *Milestone 4*

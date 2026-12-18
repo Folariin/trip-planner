@@ -322,7 +322,7 @@ Money math lives in plain TypeScript functions with unit tests:
 
 [`src/lib/catchUp.ts`](../src/lib/catchUp.ts)
 - `planCatchUp(expenses, me)`: sorts costs into existing shares (always counted), equal splits I can join (previewed with `addMemberToEqualSplit()`), and custom splits the payer has to change
-- `catchUpTotals(entries, selected)`: my total and the ids to send to `joinExpenses()`
+- `catchUpTotals(entries, selected)`: my total and the ids eligible for enrollment
 
 Pass only **confirmed** settlements to `computeBalances()`; pass pending ones to `settleUpWithPending()` for suggestions, and show them separately.
 
@@ -460,4 +460,15 @@ Request receipts bind a mutation to its trip, original profile, UUID and exact p
 
 Catch up uses the same authorized itinerary, expense and settlement reads as the trip tabs, with Realtime refresh. Existing expense shares, including zero-cent shares and former-member obligations, stay authoritative. Everyone follows the active roster. Selected attendance and Nobody are distinct. A linked recorded share independently brings an item into the personal Plan filter.
 
-Eligible equal splits use the shared cent splitter. Preview remainder priority starts with existing larger shares, uses member IDs to break ties, and places the new member last. Splits with a former participant are excluded from this preview to preserve recorded shares. The estimates and previews are displayed separately from actual expenses. Joining an expense, notifications and undo remain deferred to PR N.
+Eligible equal splits use the shared cent splitter. Preview remainder priority starts with existing larger shares, uses member IDs to break ties, and places the new member last. Splits with a former participant are excluded from this preview to preserve recorded shares. The estimates and previews are displayed separately from actual expenses. PR N adds explicit enrollment and undo from these previews.
+
+
+### Equal expense enrollment and undo (PR N)
+
+Catch up supports selecting up to twenty eligible equal expenses. The selection is one transaction. Every expected expense revision and cent preview must match the database, or the whole selection rolls back. No trip join or itinerary attendance action changes financial shares. Enrollment always targets the original active actor. Only the active payer or organizer may remove an active participant, and an equal split cannot be reduced to zero participants. Any former share prevents changing the equal split through this workflow. The expense management flow remains available for eligible custom corrections with former shares held fixed.
+
+The writer takes the same trip and roster locks as expense management and locks expenses in UUID order. Settlement writes take the exclusive trip lock. The original amount, payer, creator, item, itinerary participation and settlement records stay intact. Both preview and database use largest existing share first, UUID for ties, and append the joining member last. The database also rejects any enrollment that increases an existing share. Every accepted change increments the revision.
+
+Request receipts are keyed by trip, actor and request UUID. The receipt, share changes and structured activity records commit together. Exact retries return the original count without creating new activity. Conflicting request reuse is rejected. Browser recovery uses the original tab’s session storage. A former member can see their recorded history and recover an already committed request without making a new mutation.
+
+Money shows up to thirty recent share notices relevant to the payer or an active organizer. Each records the actor and affected member, the expense and its new revision, and before and after shares. Realtime invalidates the existing trip views when an event commits. A join notice links to undo only while its revision is current. Undo previews a new removal and is subject to the same authorization and revision checks. The legacy join and remove RPCs stay revoked. General activity feed, out-of-app delivery and read receipts are outside this flow.

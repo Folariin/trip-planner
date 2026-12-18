@@ -72,9 +72,9 @@ try {
   assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await visible(guest.getByText("Estimated per person:", { exact: false }).first());
   await visible(guest.getByText("Nobody picnic", { exact: true }));
-  const deposit = guest.getByRole("article").filter({ hasText: "Lodge deposit" });
-  await deposit.getByText(/Preview joining/).click();
-  await visible(deposit.getByText(/recorded.*hypothetical/));
+  const deposit = guest.getByRole("region", { name: "Preview joining equal splits" }).getByRole("article").filter({ hasText: "Lodge deposit" });
+  await deposit.getByText("View before and after shares").click();
+  await visible(deposit.getByRole("listitem").first());
   await visible(guest.getByText("Ask Trip Organizer to add you."));
   const shares = data(await owner.from("expense_shares").select("user_id,share_cents").eq("expense_id", lodge));
   assert.deepEqual(shares, [{ user_id: ownerId, share_cents: 1001 }]);
@@ -101,7 +101,7 @@ try {
   await guest.goto(base + "/trips/" + main.id + "/catch-up");
   await visible(guest.getByText(/You’ve left this trip/));
   await visible(guest.getByText(/Your recorded share:.*\$0/));
-  assert.equal(await guest.getByText(/Preview joining/).count(), 0);
+  assert.equal(await guest.getByLabel("Select Lodge deposit").count(), 0);
   await guest.goto(main.invite);
   await button(guest, "Rejoin the trip").click();
   await guest.waitForURL("**/catch-up?joined=1");
@@ -113,7 +113,7 @@ try {
   await guest.goto(expenseOnly.invite);
   await button(guest, "Join the trip").click();
   await guest.waitForURL("**/catch-up?joined=1");
-  await visible(guest.getByRole("heading", { name: "Grocery receipt" }));
+  await visible(guest.getByRole("region", { name: "Recorded expenses" }).getByRole("heading", { name: "Grocery receipt" }));
   console.log("PASS mobile join, Realtime recorded shares, Plan filter, skip and revisit, former-member and rejoin access, empty and expense-only routing");
 } finally {
   await app.close();

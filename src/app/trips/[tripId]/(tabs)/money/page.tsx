@@ -9,6 +9,8 @@ import { getTrip, isConnected, listExpenses, listItems, listSettlements } from "
 import { shareOf } from "@/lib/balances";
 import { computeBudget } from "@/lib/budget";
 import { formatMoney } from "@/lib/format";
+import { EnrollmentNotices } from "./EnrollmentNotices";
+import { canRemoveShare } from "@/lib/expenseEnrollment";
 import { BalanceSummary } from "./BalanceSummary";
 
 export default async function MoneyPage({ params }: { params: Promise<{ tripId: string }> }) {
@@ -22,11 +24,14 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
   const cur = trip.currency;
   const name = (id: string) => (id === me.id ? "You" : trip.members.find((m) => m.id === id)?.displayName ?? "Someone");
   const activeIds = trip.members.filter((m) => m.status === "active").map((m) => m.id);
+  const viewer = trip.members.find((member) => member.id === me.id);
+  const active = new Set(activeIds);
   const budget = computeBudget(me.id, activeIds, items, expenses);
 
   return (
     <>
       {!isDemoMode() && <PendingExpenseNotice key={me.id} tripId={trip.id} actorId={me.id} currency={trip.currency} />}
+      {!isDemoMode() && viewer && <EnrollmentNotices trip={trip} viewer={viewer} expenses={expenses} />}
       <BalanceSummary tripId={trip.id} settlementsEnabled={!isDemoMode() && isConnected("settlements")} members={trip.members} expenses={expenses} settlements={settlements}
         viewerId={me.id} currency={cur} />
 
@@ -83,6 +88,15 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
                   {e.createdBy !== e.paidBy && <p className="text-sm text-muted">
                     Recorded by {trip.members.find((member) => member.id === e.createdBy)?.displayName ?? "a former member"}
                   </p>}
+                  {canAddCost && viewer && e.shares.length > 1 && canRemoveShare(e, viewer, active, e.shares[0].memberId) && (
+                    <details className="mt-1 text-sm">
+                      <summary className="cursor-pointer font-semibold text-brand">Review participant removal</summary>
+                      <ul className="grid">
+                        {e.shares.map((share) => <li key={share.memberId}><Link className="inline-flex min-h-11 items-center"
+                          href={`/trips/${trip.id}/catch-up?remove=${e.id}&member=${share.memberId}&revision=${e.revision}`}>Review removing {name(share.memberId)}</Link></li>)}
+                      </ul>
+                    </details>
+                  )}
                   {canAddCost && canManageExpense(trip, me.id, e) && (
                     <Link href={`/trips/${trip.id}/add-cost?expense=${e.id}`} aria-label={`Edit ${e.title}`}
                       className="inline-flex min-h-10 items-center font-semibold text-brand">Edit cost</Link>
