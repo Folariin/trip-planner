@@ -1,109 +1,21 @@
-# What's real and what isn't
+# Deployed capabilities and limits
 
-The app has two data sources (see [ARCHITECTURE.md](ARCHITECTURE.md#data-source-and-demo-mode)):
-- **Supabase** (the default). Save your name and create a trip. My trips lists real memberships, including trips you left. People, Plan, Money, and Overview display real trip data. Active members can manage itinerary participation, and Overview shows group and personal forecasts. Active members can copy an invite link. Anyone with the link can preview the trip, and joining or rejoining opens Plan. Unfinished trip actions remain gated.
-- **Demo** (`NEXT_PUBLIC_DATA_SOURCE=demo` only). Sample trips from `src/lib/api/sample-data.ts`, with a banner. Saves nothing.
+This is the post-M4 baseline at main `d36938e56da22c8632290e57ad80f170e3dc4021`. Supabase is the default. Explicit demo mode (`NEXT_PUBLIC_DATA_SOURCE=demo`) uses sample data with a banner and saves nothing. See [architecture](ARCHITECTURE.md) for database and session safeguards.
 
-This page lists every MVP interface and its status, so nothing stubbed is mistaken for finished.
+| Area | Available with Supabase | Boundaries |
+| --- | --- | --- |
+| Identity | Anonymous sign-in on deliberate use, persistent display name, session refresh | No email linking or cross-device account recovery |
+| Trips | Validated creation opens People; My Trips includes joined and left trips | No trip edit/delete workflow. Existing API grants allow active detail updates and organizer deletion under RLS |
+| Invitations | Active members copy/share the code; a valid bearer link exposes a narrow preview including active display names; join uses the original profile | Organizer rotation is implemented in the database. No connected reset control |
+| Joining and catch-up | A first-time or returning member opens Catch up for trips with items or expenses, otherwise Plan. Existing active members go to Plan. Catch up can be skipped and revisited | Preview shares are hypothetical until explicit enrollment. Custom splits are handled through authorized expense management |
+| Plan | Create/edit/delete, status, day navigation, Unscheduled, creator and personal filters | Former members can read. Deleting an item keeps its linked costs as standalone expenses |
+| Participation | Active self-service; creator or organizer management; Everyone, Selected and Nobody | Everyone follows active membership. Selected is explicit. Attendance never changes recorded shares |
+| Overview | Dates, members, upcoming items, status counts, group and personal forecast, proposed estimate and recorded spending | Current balance is in Money; no spent percentage or complete estimate-vs-actual comparison |
+| Expenses | Active linked/standalone creation; equal/custom splitting; revisioned edit/delete with receipts and subject-specific permissions | Active payer, recorder or organizer can correct. Payer changes and former-member deletions have additional restrictions. Former shares stay fixed on corrections |
+| Enrollment and undo | Active self-enrollment into eligible equal expenses from Catch up; separate payer/organizer removal; relevant in-app notices | No automatic enrollment. Protected former shares and stale previews block eligible mutations. No external delivery |
+| Balances and settlement | Integer-cent ledger including former members. Pending external payment recording, recipient confirmation, either party cancellation, and history | Only confirmed payments change balances; pending amounts reserve sender capacity. No money transfer |
+| People and departure | Active/left roster, confirmed leave and organizer role changes; rejoining restores original membership as an ordinary member | The final active organizer cannot leave or demote. Rejoin never restores selected attendance or adds recorded shares |
+| Activity and Realtime | Member-only historical feed with cursor pagination and shared trip invalidation | Former members can read events posted after departure. Accessible absolute timestamps are UTC. Historical detail depends on the recorded payload |
+| Recovery | Actor- and trip-bound exact retry for supported mutations, including expense, settlement, enrollment and membership | Closing the original tab, losing browser storage or losing identity can make recovery unavailable. Check recorded history before submitting again |
 
-**Legend:** ✅ works · 🟡 demo mode only · ⬜ not built yet
-
-
-## How a stubbed write behaves
-
-Every write in `src/lib/api/index.ts` except `saveMyName`, `createTrip`, `joinTrip`, `writeItem`, and `setParticipation` returns `{ ok: false, error: { code: "not_implemented" } }`. Screens run writes through `useMutation()`, which:
-
-1. ignores repeat taps while a write is in flight
-2. on a known failure, shows the message ("Saving a cost isn't connected yet. This is a preview.") and changes nothing on screen
-3. if the request itself fails (network, timeout), the outcome is unknown, so it says "We couldn't tell if that went through" and refreshes the screen
-4. on success, shows the message, navigates and refreshes data as defined in `src/lib/api/effects.ts`
-
-The success effects are unit-tested. In Supabase mode, creating a trip opens People so you can see your organizer role.
-
-## Data reads
-
-Supabase serves a limited public preview for a valid invitation code. Demo mode continues to use sample data.
-
-| Read | Database source | Demo mode | Supabase mode |
-| --- | --- | --- | --- |
-| `getCurrentUser()` | Supabase Auth + `profiles` | sample user Kim | ✅ null for a visitor |
-| `listMyTrips()` | `trips` + `trip_members` + balances | sample trips | ✅ |
-| `getTrip()` | `trips` + `trip_members` + `profiles` | sample trips | ✅ |
-| `getTripPreview()` | `get_trip_preview()` | invite codes `lisbon-demo`, `banff-demo` | ✅ public, limited fields |
-| `getInviteCode()` | `get_trip_invite_code()` | sample codes | ✅ active-member RPC |
-| `getInviteMembership()` | `get_invite_membership()` | — | ✅ caller’s active or left membership |
-| `listItems()` | `items` + `item_participants` | sample data | ✅ read-only |
-| `listExpenses()` | `expenses` + `expense_shares` | sample data | ✅ read-only |
-| `listSettlements()` | `settlements` | sample data | ✅ read-only |
-| Live updates | Trip-scoped activity inserts + server refresh | — | Verified locally in PR H for itinerary, participation and membership changes |
-| Activity feed | `activity` and trip creation metadata | empty activity state | ✅ read-only, paged and Realtime (US-18) |
-
-## Identity (PR C)
-
-| Piece | Status |
-| --- | --- |
-| No account from just visiting (or from link previews) | ✅ integration-tested |
-| Anonymous sign-in at the first intentional action (saving your name from home or during trip creation) | ✅ |
-| Your name: asked once, saved in `profiles`, changeable (tap your avatar) | ✅ |
-| Reload or reopen: still you while the session is valid; expired sessions are refreshed | ✅ integration-tested |
-| One account per device, even with double taps, overlapping actions or two tabs | ✅ unit- and integration-tested with simulated tabs; no real-browser test yet. Without Web Locks, cross-tab is best effort |
-| Can't check the session (Auth unreachable, an unrecognised error): fails closed, never "signed out" and never a second account | ✅ unit- and integration-tested |
-| Revoked sessions: end at the next refresh (up to the JWT expiry, 1 hour by default), not instantly | ✅ integration-tested; documented |
-| Names: same whitespace and length rules in the app and the database | ✅ unit-, pgTAP- and integration-tested |
-| Only you can create or rename your profile; strangers can't read it | ✅ pgTAP-tested, and through the API |
-| Keeping your account on a new device (link an email, US-06) | ⬜ not built (#71) |
-
-## Foundations (PR B)
-
-| Piece | Status |
-| --- | --- |
-| Typed browser and server clients (`src/lib/supabase/`) | ✅ |
-| Session refresh in `src/proxy.ts`, with no-store headers | ✅ integration-tested against local Auth |
-| Generated database types and the CI drift check | ✅ |
-| Explicit API grants, identical in every project | ✅ pgTAP-tested, and through the API |
-| RLS helpers in a private schema, not callable over the API | ✅ pgTAP-tested, and through the API |
-| Environment isolation: only Vercel Production may use the production project | ✅ unit-tested |
-| Secret and service-role keys refused (build fails; runtime refuses) | ✅ unit-tested |
-| Demo mode only when explicit, no fallback, `/setup` screen | ✅ unit-tested |
-| Integration tests against the local stack (localhost only) | ✅ in CI |
-
-## Writes
-
-| API function | Database function | Screen | Success behaviour (`effects.ts`) | Status |
-| --- | --- | --- | --- | --- |
-| `saveMyName` | Auth anonymous sign-in, then insert or update `profiles` | Home ("Add your name", or tap your avatar) | stay, refresh | ✅ Supabase · 🟡 demo |
-| `createTrip` | `create_trip()` | New trip | → People tab | ✅ Supabase · 🟡 demo |
-| `updateTrip` | update `trips` | — | stay, refresh | ⬜ no screen (US-26) |
-| `deleteTrip` | delete `trips` | — | → My trips | ⬜ no screen (US-27) |
-| `joinTrip` | `join_trip()` | Invite link | → Plan | ✅ Supabase · 🟡 demo |
-| `writeTripMembership` | `write_trip_membership()` | People, confirmed departure or role change | stay, refresh | ✅ |
-| `resetInviteCode` | `reset_invite_code()` | People (organizer only) | stay, refresh | 🟡 |
-| `linkEmail` | Supabase Auth | People | stay, refresh | 🟡 |
-| `writeItem` | `write_itinerary_item()` | Plan | Refresh after creating, editing, changing status or deleting | ✅ Supabase |
-
-
-
-| `setParticipation` | `set_item_participation()` | Plan | stay, refresh | ✅ Supabase |
-| `createExpense` | `create_expense()` | Add a cost (equal split) | → Money | 🟡 custom split mode not built (US-11) |
-| `updateExpense` | `update_expense()` | — | stay, refresh | ⬜ (US-24) |
-| `deleteExpense` | `delete_expense()` | — | stay, refresh | ⬜ (US-24) |
-| `writeExpenseEnrollment` | `write_expense_enrollment()` | Catch up and Money notices | stay, refresh | ✅ |
-| `writeSettlement` | `write_settlement()` | Money: record, confirm or cancel | stay, refresh | ✅ |
-
-## Works for real in demo mode
-
-- Navigation, day picker, "What applies to me" and "Hide ideas" filters
-- Form validation (trip name and dates, join name, email, cost title and amount)
-- Copying the invite link
-- All money maths, using the shared engine in integer cents:
-  - balances and settle-up suggestions (`balances.ts`). Money uses confirmed transfers and includes former members. Pending payments appear in history and reduce the sender’s actionable suggestions.
-  - a $0 share (you're in a cost that rounded to nothing) is shown as "you're in, $0 share", not as "Not in"
-  - trip budget, including free vs. not-yet-estimated items (`budget.ts`)
-  - read-only catch-up: newly joined trips with content show itinerary estimates, existing commitments, and eligible equal-split previews. Plan links back to catch-up. PR N adds confirmed enrollment and an in-app payer notice with undo.
-
-## Other gaps before the MVP
-
-- Organizer-only screens for editing roles
-- Playwright end-to-end tests (M5)
-
-PR I connects actual linked and standalone costs with equal splits. PR J adds custom splits and authorized, revisioned correction and deletion. Both shipped together in PR #126. PR K shows the confirmed ledger and read-only settle-up suggestions. PR L enables recording, recipient confirmation and cancellation of pending external payments.
+The [backlog audit](BACKLOG_AUDIT.md) records acceptance gaps and supporting tests. The [beta roadmap](BETA_READINESS.md) defines release gates, physical phone checks and real-trip validation.

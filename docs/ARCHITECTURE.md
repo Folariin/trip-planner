@@ -120,27 +120,23 @@ An item's estimate counts in the budget until someone records an expense for it;
 
 - **Deleting an item keeps its expenses.** `expenses.item_id` is `on delete set null`, so money that was paid is never lost by editing the plan.
 - **Leaving keeps your money.** Leaving sets `trip_members.status = 'left'`. Shares, payments and settlements stay, so balances still add up and the person can still settle up. Nobody is ever deleted from a trip.
-- **Deleting a trip deletes everything in it.** Only the organizer can do it.
+- **Trip deletion cascades.** The existing direct API delete is organizer-only under RLS. The application does not expose the guarded confirmation workflow tracked in #84/#92.
 
 ## Writing money: database functions only
 
-The app never writes to `expenses`, `expense_shares`, `settlements` or `trip_members` directly; those tables are read-only to users. Every change goes through a Postgres function, which runs in a single transaction: either everything is saved or nothing is.
+The app never writes to `expenses`, `expense_shares`, `settlements` or `trip_members` directly; those tables are read-only to users. Changes to these tables go through transactional Postgres functions.
 
-| Function | Who can call it | What it does |
-| --- | --- | --- |
-| `create_expense(trip, title, amount, payer, shares, split_type, item)` | Active members | Saves an expense and its split together |
-| `update_expense(expense, title, amount, payer, shares, split_type)` | Payer, creator or organizer | Corrects an expense and re-saves its split |
-| `delete_expense(expense)` | Payer, creator or organizer | Deletes an expense |
-| `join_expense(expense)` | Active members | Adds you to an equal split and recalculates it |
-| `remove_from_expense(expense, user)` | Payer or organizer | Takes someone out of an equal split |
-| `record_settlement(trip, to_user, amount)` | Members | "I paid X", pending until confirmed |
-| `confirm_settlement(settlement)` | The receiver | Confirms a payment |
-| `cancel_settlement(settlement)` | Either person | Cancels an unconfirmed payment |
-| `get_trip_preview(code)` | Any role with the link | See trip context and active display names |
-| `write_itinerary_item(trip, request, actor, item_id, revision, item)` | Active members | Validates and creates, edits or deletes an itinerary item; logs changes |
-| `join_trip(code, name, expected_user, request_id)` | Signed-in users | Join or reactivate the original membership with an invite |
-| `write_trip_membership()` | Active member or organizer | Confirm departure or change an organizer role |
-| `reset_invite_code(trip)` | Organizer | Makes old invite links stop working |
+| Current API | Authorization and effect |
+| --- | --- |
+| `create_expense()` | Active member; atomically records linked or standalone costs with equal or custom shares |
+| `update_expense()`, `delete_expense()` | Active payer, recorder or organizer; revisioned correction or deletion with the additional former-member and payer protections below |
+| `write_expense_enrollment()` | Active actor enrolls themselves; active payer or organizer can remove an eligible active participant |
+| `write_settlement()` | Current and former members subject to ledger eligibility; recipient confirms and either party can cancel while pending |
+| `write_itinerary_item()`, `set_item_participation()` | Active members; attendance management is limited to the creator and organizers, with self-service for ordinary members |
+| `join_trip()`, `write_trip_membership()` | Authenticated invite join/rejoin; confirmed departure and organizer role changes use the membership writer |
+| `get_trip_preview()`, `get_trip_invite_code()`, `reset_invite_code()` | Bearer preview, active-member code read and organizer-only rotation respectively. The app has no rotation control yet |
+
+Legacy expense join/remove, standalone payment and membership mutation RPCs are revoked for API roles. The versioned functions enforce actor binding, revisions where needed and exact-retry receipts.
 
 As a safety net, a constraint trigger checks at commit that every expense's shares add up to its amount, whoever wrote them.
 
@@ -154,22 +150,22 @@ Direct API writes to item rows are revoked. Both the editor and the write RPC us
 
 An item defaults to Everyone, which follows active trip membership. The first opt-out makes a selected list from the active members who remain in. In selected mode an empty list means Nobody, and new members need to be added explicitly. Active creators and organizers can manage the list and restore Everyone. Ordinary members can change only their own attendance. Legacy items with participant rows keep their selected lists. Attendance writes bind to the signed-in identity that rendered Plan. The RPC locks the trip, active membership rows in user-ID order, then the item. Joining locks the trip before changing membership. Leaving serializes on membership and removes that member from selected lists. When the outcome of a write is uncertain, Plan asks the user to reload and inspect the current roster before choosing again.
 
-Plan reads the mode and participant array together through the paginated security-invoker itinerary view. Both the view and its source tables enforce existing visibility. Attendance changes do not modify paid shares. The budget engine uses the same effective participants for an unpaid estimate, allocates cents in active membership order, and reports estimates without participants as unallocated group costs. Overview shows recorded spending separately from the forecast. Other sessions see updates on refresh. Upcoming items include all of today in the time zone of the viewing device. Item dates and wall-clock times are used as entered. Undated items remain in Plan. Personal forecasts include recorded former-member shares. Their sum plus unallocated costs reconciles with the group forecast, with unpaid proposed estimates shown separately.
+Plan reads the mode and participant array together through the paginated security-invoker itinerary view. Both the view and its source tables enforce existing visibility. Attendance changes do not modify paid shares. The budget engine uses the same effective participants for an unpaid estimate, allocates cents in active membership order, and reports estimates without participants as unallocated group costs. Overview shows recorded spending separately from the forecast. Other sessions refresh through the trip's Realtime invalidation. Upcoming items include all of today in the time zone of the viewing device. Item dates and wall-clock times are used as entered. Undated items remain in Plan. Personal forecasts include recorded former-member shares. Their sum plus unallocated costs reconciles with the group forecast, with unpaid proposed estimates shown separately.
 
 ### Late joiners
 
-Adding yourself to a cost only lowers everyone else's share, and the payer is still owed the same total, so `join_expense()` needs no approval. The payer is told through the activity feed and can undo it with `remove_from_expense()`. Removing someone raises everyone else's share, so only the payer or organizer can do that. Costs with a custom split can't be self-joined.
+The explicit enrollment workflow previews share changes and applies them through `write_expense_enrollment()`. Payer notices and guarded undo are in Money. Activity independently preserves recorded history. Custom splits use the authorized expense correction workflow.
 
 ## Security
 
 - Every table has RLS turned on.
 - `is_trip_member()`: is or was in the trip. Can read it and settle up.
 - `is_active_member()`: still in the trip. Can plan, and can be added to new costs.
-- Only the organizer can delete a trip, reset its invite code or change roles; a trip always keeps at least one organizer.
+- Only active organizers can delete a trip through the existing API grant, rotate its invite code or change organizer roles. The membership writer prevents voluntary departure or demotion of the last active organizer.
 - Members can add or remove themselves from an item; the item's creator and the organizer can manage anyone.
 - The browser only ever has the **publishable (anon) key**. The service role key is never used in the app.
 
-These rules are tested in [`supabase/tests/database/permissions.test.sql`](../supabase/tests/database/permissions.test.sql) (36 checks), which runs in CI on every PR. Add tests there with every new table, policy or function.
+These rules are tested in the [pgTAP suite](../supabase/tests/database) and integration tests. Add permission coverage with every new table, policy or function.
 
 ### API privileges
 
@@ -178,7 +174,7 @@ RLS decides which rows a user sees; **grants** decide whether the API role can t
 | Role | Tables | Functions |
 | --- | --- | --- |
 | `anon` (no session) | none | `get_trip_preview(code)` only |
-| `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips` access to ordinary columns plus delete under RLS, `items` select only · `item_participants` and `itinerary_items` select only · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | the app functions (`join_trip`, `create_expense`, …), `new_invite_code()` (the invite code default), and the RLS helpers in `private` (see below) |
+| `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips` access to ordinary columns plus delete under RLS, `items` select only · `item_participants` and `itinerary_items` select only · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | explicitly granted app functions and policy helpers in `private` (see below) |
 | `PUBLIC` | — | none |
 
 **RLS helpers aren't API functions.** The policies need security definer helpers: `is_trip_member`, `is_active_member`, `is_trip_organizer`, `shares_a_trip_with` and `item_trip`. These must not be callable over the API, or any signed-in user could ask whether someone is in a trip, or which trip an item belongs to. Migration `20261212010000_private_rls_helpers.sql` handles this:
@@ -216,7 +212,7 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 The proxy (`src/proxy.ts`) checks this before any page renders, **feature by feature**. Each page belongs to a feature (`featureForPath()` in `src/lib/api/status.ts`): `/` is identity, `/trips/**` is trips, `/join/**` is invitations. In Supabase mode, a feature whose reads aren't connected yet (`SUPABASE_FEATURES`) has its pages rewritten to `/setup?feature=…`, which says so. A misconfigured app sends every page there, with the problems. Messages name the variable and the problem, never a value. Those pages' reads never run, and nothing falls back to sample data.
 
-**Identity, trips, and invitations are connected.** Supabase serves My trips, People, Plan, Money, and invitation preview and joining. `saveMyName`, `createTrip`, and `joinTrip` are connected. Other writes return `not_implemented`. The capability table controls their buttons and standalone routes, so direct visits to unavailable routes show the named setup state. Demo mode keeps the preview controls. See [PREVIEW_STATUS.md](PREVIEW_STATUS.md).
+The capability table gates app actions and standalone routes. The deployed app connects itinerary, participation, expenses, enrollment, settlements and membership writes as well as profile, trip creation and joining. Trip edit/delete, invite rotation and email linking are unconnected. The app uses the named setup state for unavailable standalone routes. See [deployed capabilities](PREVIEW_STATUS.md).
 
 ### Identity: anonymous accounts and profiles
 
@@ -259,8 +255,8 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 - **Tests, and what they don't cover:**
   - Unit tests (`identity.test.ts`, `locks.test.ts`) use fakes: a fake Auth for the shared session, and a fake lock or shared fake storage for tabs.
   - Integration tests (`tests/integration/auth-lifecycle.test.ts`) use real local Auth and Postgres through `@supabase/ssr` cookie jars. Their "tabs" are two clients on one jar with an in-process lock.
-  - **Nothing yet runs in a real browser.** So `navigator.locks`, the `localStorage` lease between real tabs, and cookies written by the browser client are covered by the specs and the simulations, not by a test. A browser end-to-end suite (Playwright, #74) is the follow-up.
-- **Abuse:** local Auth allows 30 anonymous sign-ins an hour per IP. The hosted projects have their own limits under Authentication → Rate limits. A CAPTCHA can be added there if anonymous sign-ups are abused.
+  - Browser suites exercise independent sessions and anonymous joining. Cross-tab lock and fallback lease races rely on simulated-tab tests. A maintained CI browser gate remains in #74.
+- **Abuse:** Local anonymous sign-in limits are configured in `supabase/config.toml` for development and tests. The hosted projects have their own limits under Authentication → Rate limits. A CAPTCHA can be added there if anonymous sign-ups are abused.
 
 ### Trip creation and retrieval
 
@@ -288,7 +284,7 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 
 ### Writes and success effects
 
-**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Connecting a write means replacing one function body. Screens don't change.
+**Writes go through `useMutation()`** (`src/components/useMutation.ts`), which blocks repeat taps, shows errors, and on success applies the effect defined in `src/lib/api/effects.ts`: a message, an optional next route, and a data refresh. Receipt-based flows also preserve the original actor, request ID and payload for explicit recovery of an uncertain write.
 
 **Screens don't do their own money maths.** Money derives balances and suggestions from the same confirmed ledger in `balances.ts`. Pending payments reduce the sender’s actionable suggestions through the shared engine. Payments in history show their pending, confirmed or cancelled state. Expense-paid and share totals exclude transfers, and confirmed transfers affect only net balance. Calculations include former members. Budgets come from `budget.ts`, and catch-up previews from `catchUp.ts`, all in integer cents.
 
@@ -301,8 +297,9 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 | `/trips/[id]/plan` | Day picker and timeline: statuses, participants, estimates |
 | `/trips/[id]/money` | What I owe, budget, everyone's balance, pending payments, costs |
 | `/trips/[id]/activity` | Read-only, paged trip history |
-| `/trips/[id]/people` | Invite link, members, link an email, leave |
-| `/trips/[id]/catch-up` | Read-only itinerary summary, recorded commitments and hypothetical splits |
+| `/trips/[id]/people` | Invite sharing, members, organizer role changes and departure |
+| `/trips/[id]/overview` | Dates, upcoming plan, forecasts and recorded spending |
+| `/trips/[id]/catch-up` | Itinerary summary, recorded commitments and explicit enrollment using hypothetical split previews |
 | `/trips/[id]/add-cost` | Record a cost with a keypad (`?item=` links it to an item) |
 
 ## Business logic
@@ -412,7 +409,7 @@ The WAL reader emits empty unauthorized envelopes before it checks RLS when a su
 
 The channel requests Postgres Changes readiness before reporting that updates are connected. A Phoenix channel join alone can precede installation of the WAL subscription. The SDK propagates token refreshes and rejoins transport failures. An offline browser retires its previous channel. Returning online starts a fresh subscription and the indicator stays reconnecting until Postgres Changes confirms readiness. A signed-in identity change fences callbacks and removes the old channel before a reload. Terminally closed channels are recreated during recovery checks at most once per 30 seconds. Demo mode opens no channel.
 
-Notifications invalidate the server-rendered data. They are neither a source of financial state nor a durable replay log. A fixed 250 ms window coalesces refreshes without starving continuous traffic. Initial subscription, reconnect, focus, visibility, going online and a 30-second visible/online reconciliation cover missed or unlogged changes. Refreshes preserve mounted Plan editor state and pending mutation recovery. Stale edits still use the write RPC revision check. Unlogged changes (such as profile renames and role changes) are picked up by reconciliation.
+Notifications invalidate the server-rendered data. They are neither a source of financial state nor a durable replay log. A fixed 250 ms window coalesces refreshes without starving continuous traffic. Initial subscription, reconnect, focus, visibility, going online and a 30-second visible/online reconciliation cover missed or unlogged changes. Refreshes preserve mounted Plan editor state and pending mutation recovery. Stale edits still use the write RPC revision check. Unlogged changes such as profile renames are picked up by reconciliation.
 
 The 30-second fallback stays enabled for visible, online trip tabs, including healthy connections. An idle tab can therefore request two server refreshes per minute, with the associated trip reads and rendering work. Review usage and database load once all relevant writes reliably emit invalidations, then evaluate a less frequent or connection-dependent fallback. [Issue #121](https://github.com/Folariin/trip-planner/issues/121)
 
@@ -428,11 +425,7 @@ Session storage keeps unresolved requests bound to the original profile and trip
 
 Money displays a recovery link for an unresolved expense belonging to the current trip and signed-in profile. Opening it leaves the original request untouched until the user retries or dismisses it. The cost form uses the same trip invalidation subscription as the trip tabs. A roster refresh keeps the selected member IDs and payer intact. If any become ineligible, saving is blocked until the user explicitly reviews the remaining split and chooses a new payer if needed. The RPC still validates eligibility transactionally if membership changes before the refresh reaches the form.
 
-#### Production release hold
-
-Release expense recording, editing and deletion together through the combined release PR. After a merge to main, the release pipeline requires exact-commit CI and verifies both databases before it promotes the app on Vercel. The browser calls Supabase with a publishable key, so an app-side environment check cannot restrict a granted RPC. Local builds and isolated development previews can test recording against a development database that has the PR migrations.
-
-The production baseline includes the financial RPC security hotfix from PR #123. API callers cannot execute the legacy expense and settlement mutations, and the receipt-based creation signature is absent. The combined PR I and PR J release enables creation, editing and deletion together. PR L enables payment changes through the actor-bound settlement writer.
+Expense creation, correction and deletion shipped together in PR #126. The release pipeline verifies both databases before promoting the exact CI-passed application commit.
 
 Expense recovery is scoped to the trip, signed-in profile and current tab's sessionStorage. A reload normally retains it. Closing the tab or losing browser storage can lose the request ID even when the write committed. Check Money before recording again after an uncertain result. A new request ID can record a second logical expense. Cross-tab persistence would require a design for request ownership, concurrent writers and explicit abandonment. [Issue #117](https://github.com/Folariin/trip-planner/issues/117) tracks safe database receipt retention.
 
@@ -444,24 +437,19 @@ Only active members can write. The current payer, original recorder or active or
 
 Writes lock the trip and membership before a linked item on creation or the expense on an edit or deletion. Edits and deletes check the expense revision, then write the expense, receipt, shares and activity within one transaction. Receipts outlive expense deletion. RSC updates from Realtime show the current version without replacing form drafts. A stale draft can be explicitly approved against the newer version. Pending requests stay scoped to the original session storage, trip and profile.
 
-#### Combined release procedure
-
-Keep PR I and stacked PR J held. After both reviews, prepare one release PR against main from PR J's reviewed full tree. Verify both migrations and the application in the combined CI run, then merge only that release PR. Do not merge PR I separately. On the combined tree the PR I migration creates its receipt-based function with API execution revoked. PR J grants versioned create, edit and delete together in one transaction. If the application deploys first, financial writes fail closed until that migration applies. Verify the complete three-operation flow after the supported database and application deployments. PR L still owns settlement write access.
-
-
 ### Settlement records (PR L)
 
 Payments represent transfers made outside the app. A current or former trip member can record their own repayment against a confirmed debt to a current or former member with outstanding credit. Recording checks both balances and their pending reservations under the trip lock, and an identical pending payment requires resolution before another is recorded. Different partial amounts are supported within the available balance. The recipient alone confirms receipt. Either party can cancel while pending, and cancellation preserves the record. An organizer has the same permissions as any involved party.
 
-Settlement writes take the trip row lock before inspecting the ledger. This serializes payment state changes and orders them against expense writes that take a shared lock on the same trip row. Confirmation records receipt of the original transfer even if later expense corrections changed the balances. Settlement changes and activity events commit together. API clients call the actor-bound writer. The older settlement functions and catch-up functions remain revoked.
+Settlement writes take the trip row lock before inspecting the ledger. This serializes payment state changes and orders them against expense writes that take a shared lock on the same trip row. Confirmation records receipt of the original transfer even if later expense corrections changed the balances. Settlement changes and activity events commit together. API clients call the actor-bound writer. The older settlement functions remain revoked. Enrollment has its own guarded writer.
 
 Request receipts bind a mutation to its trip, original profile, UUID and exact payload. The browser keeps unresolved requests in that tab’s session storage and retries the exact request. Tab or storage loss can lose the recovery ID, so check history before recording again. The receipt retention follow-up applies to payment receipts too.
 
-### Read-only catch-up (PR M)
+### Catch-up reads and previews
 
 Catch up uses the same authorized itinerary, expense and settlement reads as the trip tabs, with Realtime refresh. Existing expense shares, including zero-cent shares and former-member obligations, stay authoritative. Everyone follows the active roster. Selected attendance and Nobody are distinct. A linked recorded share independently brings an item into the personal Plan filter.
 
-Eligible equal splits use the shared cent splitter. Preview remainder priority starts with existing larger shares, uses member IDs to break ties, and places the new member last. Splits with a former participant are excluded from this preview to preserve recorded shares. The estimates and previews are displayed separately from actual expenses. PR N adds explicit enrollment and undo from these previews.
+Eligible equal splits use the shared cent splitter. Preview remainder priority starts with existing larger shares, uses member IDs to break ties, and places the new member last. Splits with a former participant are excluded from this preview to preserve recorded shares. The estimates and previews are displayed separately from actual expenses. Members explicitly confirm enrollment from these previews. Authorized payer and organizer undo uses the Money notice workflow.
 
 
 ### Equal expense enrollment and undo (PR N)
@@ -472,7 +460,7 @@ The writer takes the same trip and roster locks as expense management and locks 
 
 Request receipts are keyed by trip, actor and request UUID. The receipt, share changes and structured activity records commit together. Exact retries return the original count without creating new activity. Conflicting request reuse is rejected. Browser recovery uses the original tab’s session storage. A former member can see their recorded history and recover an already committed request without making a new mutation.
 
-Money shows up to thirty recent share notices relevant to the payer or an active organizer. Each records the actor and affected member, the expense and its new revision, and before and after shares. Realtime invalidates the existing trip views when an event commits. A join notice links to undo only while its revision is current. Undo previews a new removal and is subject to the same authorization and revision checks. The legacy join and remove RPCs stay revoked. General activity feed, out-of-app delivery and read receipts are outside this flow.
+Money shows up to thirty recent share notices relevant to the payer or an active organizer. Each records the actor and affected member, the expense and its new revision, and before and after shares. Realtime invalidates the existing trip views when an event commits. A join notice links to undo only while its revision is current. Undo previews a new removal and is subject to the same authorization and revision checks. The legacy join and remove RPCs stay revoked. The general Activity tab also preserves the historical event. Out-of-app delivery and read receipts remain outside this flow.
 
 
 ### Departure, handover and rejoining (PR O)
@@ -487,6 +475,6 @@ The same transaction saves the actor-bound request receipt, membership revision,
 
 The Activity tab uses the existing trip layout and its single activity INSERT subscription. The server reads authorized trip events newest first by the immutable pair `(created_at, id)`. Older pages use that pair as an exclusive cursor and show the current live head separately. New events do not shift the older page boundary. Reads fetch at most 21 event rows at a time. A bounded probe keeps pagination correct if PostgREST caps the response. Names come from the trip roster in one read, including former members.
 
-No schema or grants change. Existing membership RLS permits active and former members and keeps the feed private to the trip. Clients cannot write these events. The feed renders plain text from recorded action names and summaries. Creation uses the trip’s stored creator and timestamp when no creation event exists. A missing historical title or deleted reference does not cause a lookup or invented detail. Labels use current display names where available. Relative times include an accessible absolute timestamp in UTC.
+No schema or grants change. Existing membership RLS permits active and former members to read trip-wide activity, including events recorded after departure. The privacy policy for future events is a beta readiness decision. Clients cannot write these events. The feed renders plain text from recorded action names and summaries. Creation uses the trip’s stored creator and timestamp when no creation event exists. The synthetic key sorts after recorded rows at an identical timestamp and can anchor an older page. A missing historical title or deleted reference does not cause a lookup or invented detail. Labels use current display names where available. Relative times include an accessible absolute timestamp in UTC.
 
 Recorded split snapshots show before and after values where present. Departure events show the preserved share at departure. Payment events describe a historical pending, confirmed or cancelled record. Balances and the Money notices keep their existing read models and guarded undo. The feed is historical and never participates in financial calculations.

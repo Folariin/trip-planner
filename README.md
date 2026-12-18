@@ -2,7 +2,7 @@
 
 A shared space for group trips. One person creates a trip, shares a link, and everyone who joins can see and edit the plan: where you're staying, what you're doing, what it costs, and who owes whom.
 
-The main idea: **when someone joins late, they shouldn't need a recap.** They open the link, see everything, and the costs update automatically to include them in the things they're part of.
+The main idea: **when someone joins late, they shouldn't need a recap.** They open the link, see everything, and they can review and explicitly join eligible existing costs.
 
 ## Features (first version)
 
@@ -11,7 +11,7 @@ The main idea: **when someone joins late, they shouldn't need a recap.** They op
 - Say which activities you're in, separately from who pays
 - Estimated costs before anyone pays, and a trip budget: estimated total, spent so far, your share
 - Record what people actually paid, split equally or by custom amounts
-- Balances and the fewest payments to settle up, confirmed by whoever receives the money
+- Balances and deterministic suggestions to settle up, confirmed by whoever receives the money
 - Late joiners: catch up, pick which existing costs you're part of, and everyone's shares update
 - Leave a trip without your payments disappearing
 - Live updates and an activity feed
@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-**Trips and invitations are connected.** Create a trip, copy its link from People, and invite friends to preview and join with a display name. My trips lists joined trips, and People, Plan, and Money read real data. Invite reset, planning and money writes, and late-joiner catch-up remain gated. Set `NEXT_PUBLIC_DATA_SOURCE=demo` to browse the sample trips and preview screens. See [PREVIEW_STATUS.md](docs/PREVIEW_STATUS.md).
+The deployed app supports the shared-trip lifecycle through M4, including itinerary, cost recording and correction, settlement records, catch-up, departure and Activity. Trip editing, guarded trip deletion, invite rotation controls and account recovery are outstanding. Use explicit `NEXT_PUBLIC_DATA_SOURCE=demo` for sample trips. See [deployed capabilities](docs/PREVIEW_STATUS.md) and [beta readiness](docs/BETA_READINESS.md).
 
 ## Tech stack
 
@@ -30,7 +30,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 | Styling | Tailwind CSS and local UI components |
 | Database, auth, realtime | Supabase (Postgres, anonymous sign-in, Realtime, Row Level Security) |
 | Hosting | Vercel |
-| Tests | Vitest |
+| Tests | Vitest, pgTAP and Playwright browser scripts |
 | CI/CD | GitHub Actions |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
@@ -48,7 +48,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 ```bash
 git clone <your-repo-url>
 cd trip-planner
-npm install
+npm ci
 cp .env.example .env.local   # then fill in the settings for the local or development stack
 ```
 
@@ -89,7 +89,7 @@ Open http://localhost:3000.
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yml              # lint, typecheck, test, build on every PR
-│   │   └── db-migrate.yml      # applies database migrations on merge to main
+│   │   └── db-migrate.yml      # verifies both databases before promoting the exact CI-passed commit
 │   ├── ISSUE_TEMPLATE/
 │   └── pull_request_template.md
 ├── docs/
@@ -104,7 +104,7 @@ Open http://localhost:3000.
 │       ├── balances.test.ts
 │       ├── budget.ts           # estimated trip cost and my share
 │       ├── catchUp.ts          # late-joiner catch-up maths
-│       ├── api/                # data API: types, sample data, stubbed writes, success effects
+│       ├── api/                # typed data API, demo data and mutation recovery
 │       ├── budget.test.ts
 │       ├── money.ts            # cents helpers
 │       └── supabase/           # Supabase clients
@@ -121,7 +121,9 @@ Open http://localhost:3000.
 - [User stories](docs/USER_STORIES.md): what each kind of user needs, with acceptance criteria
 - [Dev tasks](docs/DEV_TASKS.md): the build plan, broken into milestones
 - [Architecture](docs/ARCHITECTURE.md): infrastructure, data model, security and CI/CD
-- [Preview status](docs/PREVIEW_STATUS.md): which interfaces work and which are still stubbed
+- [Preview status](docs/PREVIEW_STATUS.md): deployed capabilities and limits
+
+- [Backlog audit](docs/BACKLOG_AUDIT.md) and [beta roadmap](docs/BETA_READINESS.md) document post-M4 priorities.
 
 ## Conventions
 
