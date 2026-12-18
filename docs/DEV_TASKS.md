@@ -1,6 +1,6 @@
 # Dev tasks
 
-The build plan, in order. Each milestone ends with something usable. Story IDs refer to [USER_STORIES.md](USER_STORIES.md). Every task is also a GitHub issue under its milestone.
+Story IDs refer to [USER_STORIES.md](USER_STORIES.md). This milestone history tracks delivered work and remaining acceptance criteria. See [the issue audit](BACKLOG_AUDIT.md) for the complete open backlog.
 
 Sizes: **S** = an evening, **M** = a weekend, **L** = more than a weekend.
 
@@ -10,7 +10,7 @@ These aren't saved for the end:
 
 - **Mobile first.** Build and check every screen at phone width first. Most people arrive from a link in a group chat.
 - **Tests with the feature.** Logic gets unit tests (`npm test`). Every new table, policy or database function gets permission tests in `supabase/tests/` (`npm run db:test`), in the same PR.
-- **Money goes through database functions.** Never write to `expenses`, `expense_shares` or `settlements` directly; use `create_expense()`, `update_expense()`, `join_expense()` and friends, so an expense and its split are saved together.
+- **Money goes through database functions.** Never write to `expenses`, `expense_shares` or `settlements` directly; use the current versioned expense writers, `write_expense_enrollment()` and `write_settlement()`, so an expense and its split are saved together.
 - **One source of truth for money math.** `src/lib/balances.ts` and `src/lib/budget.ts`; screens don't do their own arithmetic.
 
 ---
@@ -38,7 +38,7 @@ To do by hand:
 - [x] Set the repository variable `SUPABASE_PRODUCTION_PROJECT_REF` to the production project ref
 - [x] Set `NEXT_PUBLIC_SUPABASE_URL` and the key in Vercel (Production)
 - [x] Create the development Supabase project, add the `development` GitHub environment with `SUPABASE_TARGET`, `SUPABASE_DEV_PROJECT_REF`, `SUPABASE_DEV_DB_PASSWORD` and `SUPABASE_DEV_ACCESS_TOKEN` (see [ARCHITECTURE.md](ARCHITECTURE.md#environments)), and point Vercel Preview at it
-- [ ] **S** Protect `main`: require PRs and the CI checks to pass
+- [x] Protect `main` through the active ruleset requiring PRs and all three strict CI checks
 
 **Done when:** a merge to `main` deploys the app to Vercel and the schema to Supabase, with all checks green.
 
@@ -48,8 +48,8 @@ To do by hand:
 
 Goal: a friend opens a link on their phone and lands in a shared trip.
 
-- [ ] **M** App shell: mobile-first layout, trip navigation (Plan / Money / People) and base components (button, input, card, sheet, avatar)
-- [ ] **S** Loading, empty and error state components
+- [x] **M** App shell: mobile-first layout, trip navigation (Overview / Plan / Money / People / Activity) and base components (button, input, card, sheet, avatar)
+- [x] **S** Loading, empty and error state components
 - [x] Next.js proxy that refreshes the Supabase session on each request
 - [x] Typed browser and server Supabase clients
 - [x] Explicit demo mode; Supabase by default, never a silent fallback to sample data
@@ -80,7 +80,7 @@ Goal: the app is useful before anyone has paid for anything.
 - [x] **S** Change an item's status; filter out proposed items (US-20)
 - [x] **M** "I'm in / I'm out" on items, participant avatars, and distinct Everyone and Nobody modes (US-21)
 - [x] **M** Trip overview with estimated budget using `computeBudget()` (US-19, US-28)
-- [ ] **M** Realtime: subscribe to item and participant changes (US-07)
+- [x] **M** Realtime for item and participant changes via the shared activity invalidation subscription (US-07)
 
 **Done when:** a group can plan a trip together, see what's decided vs. just an idea, and see what it will cost each of them.
 
@@ -90,15 +90,15 @@ Goal: the app is useful before anyone has paid for anything.
 
 Goal: record real spending and settle up correctly.
 
-- [ ] **M** Record-a-cost form: amount, payer, split between (defaults to participants), equal split, saved with `create_expense()` (US-10)
-- [ ] **S** Custom split mode with sum check (US-11)
-- [ ] **S** Standalone expenses (US-12)
-- [ ] **M** Edit and delete an expense with `update_expense()` / `delete_expense()` (US-24)
+- [x] **M** Record-a-cost form: amount, payer, split between (defaults to participants), equal split, saved with `create_expense()` (US-10)
+- [x] **S** Custom split mode with sum check (US-11)
+- [x] **S** Standalone expenses (US-12)
+- [x] **M** Edit and delete an expense with `update_expense()` / `delete_expense()` (US-24)
 - [ ] **S** Show estimate vs. actual on items and in the overview (US-25, US-28)
-- [x] **M** Read-only Money balances and settle-up suggestions using the shared balance engine (US-13)
+- [x] **M** Money balances and settle-up suggestions using the shared balance engine (US-13)
 - [x] **M** Settle up: "I paid", pending payments, receiver confirms, cancel (US-14)
 
-**Done when:** after logging real costs, the settle-up list matches what you'd work out by hand, and nobody can change a cost that isn't theirs.
+**Done when:** recorded costs reconcile with the confirmed ledger, and only eligible active users can make expense corrections.
 
 ---
 
@@ -119,11 +119,13 @@ Goal: the feature this app exists for.
 
 ## Milestone 5: Beta with real trips
 
-- [ ] **M** End-to-end tests (Playwright): create trip → join → plan → add cost → late joiner → settle up
+- [ ] **M** Consolidate and require browser journey coverage in CI. Existing Playwright scripts cover portions of the create → join → plan → record costs → catch up → settle journey.
 - [ ] **S** Accessibility pass: keyboard, screen reader labels, contrast
 - [ ] **S** Performance pass on a mid-range phone over mobile data
 - [ ] **S** Check every screen on real phones (iOS Safari, Android Chrome)
 - [ ] **S** Money edge cases: 1-cent splits, very large amounts, someone leaving mid-trip
 - [ ] **M** Plan a real trip with it; collect what was confusing or missing
+
+See [Beta readiness](BETA_READINESS.md) for PR order, gates and the real-trip test plan. See [Backlog audit](BACKLOG_AUDIT.md) for issue proposals.
 
 **Then:** pick the next features from [FEATURES.md](FEATURES.md#later-after-the-first-real-trip) based on what real groups needed.

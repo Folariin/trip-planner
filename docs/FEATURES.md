@@ -6,26 +6,26 @@ Trip Planner is a **trip planner first and an expense tracker second.** It shoul
 - **During:** check the plan, change it, and record what people pay.
 - **After:** settle up and keep the trip's history.
 
-Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is everything up to Milestone 5: enough to plan and run one real trip with friends.
+Features are grouped by milestone. See [dev tasks](DEV_TASKS.md) and [beta readiness](BETA_READINESS.md) for planned work and release gates.
 
 ## MVP
 
 ### App shell (M1)
 - Mobile-first layout: most people open the app from an invite link on their phone
-- Navigation between a trip's Plan, Money and People
+- Navigation between Overview, Plan, Money, People and Activity
 - Shared components, plus loading, empty and error states
 
 ### Trips (M1)
 - Create a trip: name, destination, start and end date, currency
-- Edit trip details as plans change (any member)
-- Delete a trip, with confirmation (organizer only)
+- Planned: active-member trip editing with database guards for currency and dates
+- Planned: organizer deletion workflow with explicit confirmation
 - See a list of all my trips
 
 ### Joining (M1)
 - Every trip has an invite link
 - Opening the link asks only for a display name, then you're in (anonymous account behind the scenes)
-- Link an email later so you don't lose your trips
-- Organizer can reset the invite link if it leaks
+- Planned: email linking to retain your account across devices
+- Active members can share a bearer invitation. Anyone with the link can preview the allowed fields and join. Organizer rotation has a database function and awaits a product control.
 - Members list showing who has joined and when
 
 ### Itinerary (M2)
@@ -55,7 +55,7 @@ Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is
 - Link an expense to an item, or log it on its own (groceries, gas)
 - Split equally (default) or by custom amounts
 - The expense and its split are saved together, and shares always add up to the total
-- The payer, whoever added it, or the organizer can correct or delete an expense
+- Active payer, recorder or organizer can correct an expense. Only an active payer or organizer can reassign the payer. Former shares stay fixed, and deleting an expense with a former payer or share requires organizer confirmation.
 - Deleting an itinerary item never deletes money that was paid: the expense stays, unlinked
 
 ### Balances and settling up (M3)
@@ -65,22 +65,22 @@ Features are grouped by milestone (see [DEV_TASKS.md](DEV_TASKS.md)). **MVP** is
 - Unconfirmed payments are shown as pending and can be cancelled
 
 ### Late joiners (M4)
-- After joining a trip that already has plans, a "Catch up" screen shows what's booked, planned and proposed
+- After joining or rejoining a trip with plans or expenses, a "Catch up" screen shows what's booked, planned and proposed
 - The late joiner picks which existing costs they're part of and sees their share before confirming
 - Adding yourself to a cost only lowers everyone else's share, so no approval is needed
-- The payer is told and can undo it; only the payer or organizer can take someone out of a cost
+- Money shows an in-app payer notice with guarded undo; only the payer or organizer can take someone out of a cost
 - Costs with a custom split can't be self-joined; the payer adjusts them
 - "What applies to me" view of the itinerary and my costs
 
 ### Leaving a trip (M4)
 - A member can leave; they're marked as left, not deleted
 - Their payments and shares stay, so balances still add up and they can still settle up
-- They're taken off items they were taking part in
-- The only organizer must hand over the role before leaving
+- Departure removes selected attendance and Everyone follows the active roster. Rejoining preserves the original membership and financial history without restoring selected attendance.
+- Multiple active organizers are supported. The last one must promote someone before leaving or demoting.
 
 ### Activity feed (M4)
 - *"Sam added Dinner at Luigi's · 2 min ago"*, *"Kim joined Alfama apartment"*
-- Covers joins, leaves, item changes, expense changes and payments
+- Covers trip creation, membership and role changes, items and attendance, expense changes and payments. Active and former members can read it under trip membership rules.
 
 ## Later (after the first real trip)
 

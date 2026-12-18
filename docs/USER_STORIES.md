@@ -5,7 +5,7 @@ Each story has an ID used in [DEV_TASKS.md](DEV_TASKS.md) and in GitHub issues, 
 **FEATURES.md** (what the app does) → **User story** (who needs it and why) → **Acceptance criteria** (what must work) → **Dev tasks / issues** (how we build it) → **Tests** (how we know it works)
 
 **People**
-- **Organizer:** the person who creates the trip
+- **Organizer:** an active member with the organizer role. The creator starts as organizer, and the trip can have more than one.
 - **Member:** anyone who has joined the trip
 - **Late joiner:** someone who joins after plans and costs already exist
 - **Payer:** the member who paid for a given expense
@@ -19,19 +19,19 @@ Each story has an ID used in [DEV_TASKS.md](DEV_TASKS.md) and in GitHub issues, 
 
 As an **organizer**, I want to create a trip with a name, destination and dates, so that my friends have one place to plan it.
 
-- [ ] I can enter name (required), destination, start date, end date and currency (default from my locale)
-- [ ] End date can't be before start date
-- [ ] After creating, I land on the trip page and I'm listed as organizer
-- [ ] The trip appears in my trips list
+- [x] I can enter name (required), destination, start date, end date and currency (default from my locale)
+- [x] End date can't be before start date
+- [x] After creating, I land on People and am listed as organizer
+- [x] The trip appears in my trips list
 
 ### US-02 See my trips
 *Milestone 1*
 
 As a **member**, I want to see all trips I'm part of, so that I can jump into the one I need.
 
-- [ ] Trips are sorted with upcoming first, then past
-- [ ] Each shows name, dates and number of members
-- [ ] Trips I've left appear under "Past" with a "You left" label
+- [x] Upcoming active trips appear before past and left trips
+- [x] Each shows name, dates and number of members
+- [x] Trips I've left appear under "Past" with a "You left" label
 
 ### US-26 Edit trip details
 *Milestone 1*
@@ -72,7 +72,7 @@ As a **friend** who got the link, I want to join by entering just my name, so th
 - [x] Opening the link shows the trip name and who has already joined
 - [x] I enter a display name and tap Join
 - [x] I'm signed in anonymously and added as a member
-- [x] If I'm already a member, the link just opens the trip; if I left, it lets me rejoin
+- [x] An active member goes to Plan. A new or returning member goes to Catch up if the trip has items or expenses and otherwise goes to Plan.
 
 ### US-05 Reset the invite link
 *Milestone 1*
@@ -81,6 +81,8 @@ As an **organizer**, I want to reset the invite link, so that people I didn't in
 
 - [ ] Resetting makes the old link stop working
 - [ ] Existing members aren't affected
+
+The organizer-only database function has tests for both criteria. The story stays open until the app exposes confirmed rotation.
 
 ### US-06 Keep my account
 *Milestone 1*
@@ -122,7 +124,7 @@ As a **member**, I want to fix or remove items, so that the plan stays correct.
 - [x] Any active member can edit or delete any item
 - [x] Deleting an item with a recorded expense keeps the expense as a standalone cost, and the confirmation says so
 - [x] Deleting an item removes its participant list
-- [ ] The change appears in the activity feed
+- [x] The change appears in the activity feed
 
 ### US-20 Mark an item proposed, planned or booked
 *Milestone 2*
@@ -132,7 +134,7 @@ As a **member**, I want to mark an item as proposed, planned or booked, so that 
 - [x] Every item shows one of: Proposed, Planned, Booked
 - [x] Any active member can change the status
 - [x] I can filter the plan to hide proposed items
-- [ ] Status changes appear in the activity feed
+- [x] Status changes appear in the activity feed
 
 ### US-21 Say which activities I'm doing
 *Milestone 2*
@@ -172,7 +174,7 @@ As a **member**, I want to see my estimated total for the trip before anything i
 As a **member**, I want to see which costs are estimates and which have actually been paid, so that I'm not confused about what's real.
 
 - [ ] Estimates and actual costs look different everywhere they appear
-- [ ] Recording an expense for an item replaces its estimate in totals
+- [x] Recording an expense for an item replaces its estimate in forecast totals
 - [ ] The item still shows the original estimate for comparison ("estimated $240, paid $262")
 
 ### US-28 Trip overview and budget
@@ -194,7 +196,7 @@ As a **member**, I want one screen that shows the whole trip and its budget, so 
 As a **member**, I want to record what someone paid, who paid it and who it's for, so that we can split it fairly.
 
 - [x] Amount is entered in the trip currency and stored in cents
-- [x] Payer defaults to me; "split between" defaults to the item's participants, or everyone
+- [x] Payer defaults to me. The split starts with effective participants for a linked item, or all active members for standalone costs. Nobody starts with an empty selection.
 - [x] Split is equal by default; leftover cents are spread so shares always add up to the total
 - [x] The expense and its split are saved together with `create_expense()`; if anything fails, nothing is saved
 
@@ -218,8 +220,8 @@ As a **member**, I want to log a cost that isn't on the itinerary (groceries, ga
 
 As the **payer, the person who added it, or the organizer**, I want to fix or delete a wrong expense, so that balances are right.
 
-- [x] I can change the amount, payer, title or split; the change is saved in one step with `update_expense()`
-- [x] Other members can see the expense but not change it
+- [x] An eligible active payer, recorder or organizer can correct amount, title or split in one step. Only the current active payer or an active organizer can reassign the payer. Former shares remain fixed.
+- [x] Other trip members, including former members, can read expenses. Deleting one involving a former payer or former share requires an active organizer and explicit acknowledgement.
 - [x] Corrections and deletions appear in the activity feed with who made them
 
 ### US-13 See balances
