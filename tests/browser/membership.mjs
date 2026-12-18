@@ -72,7 +72,7 @@ try {
   await visible(notice.getByText(/Trip Founder left the trip.*Train booking stays.*\$5\.01/));
   assert.equal(await notice.getByText(/Trip Founder left the trip/).count(), 1);
 
-  await visible(organizer.getByRole("region", { name: "Your recorded balance" }).getByText(/\$5\.01/));
+  await visible(organizer.getByRole("region", { name: "Your recorded balance" }).getByRole("heading", { name: /You owe .*\$5\.01/ }));
   await oldPlan.reload();
   await visible(oldPlan.getByRole("region", { name: "Your recorded balance" }));
   assert.equal(await oldPlan.getByRole("navigation", { name: "Trip sections" }).count(), 0);

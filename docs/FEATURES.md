@@ -80,7 +80,7 @@ Features are grouped by milestone. See [dev tasks](DEV_TASKS.md) and [beta readi
 
 ### Activity feed (M4)
 - *"Sam added Dinner at Luigi's · 2 min ago"*, *"Kim joined Alfama apartment"*
-- Covers trip creation, membership and role changes, items and attendance, expense changes and payments. Active and former members can read it under trip membership rules.
+- Covers trip creation, membership and role changes, items and attendance, expense changes and payments. Active members can read the feed. Former members see only their departure summary and authorized financial updates.
 
 ## Later (after the first real trip)
 
