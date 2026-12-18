@@ -41,7 +41,7 @@ describe("real trip creation and retrieval", () => {
     const reads = tripReads(reopened);
     await expect(reads.getTrip(request)).resolves.toEqual({
       ...porto, id: request,
-      members: [{ id: userId, displayName: "Organizer", role: "organizer", status: "active", joinedAt: expect.any(String) }],
+      members: [{ id: userId, displayName: "Organizer", role: "organizer", status: "active", joinedAt: expect.any(String), revision: 1 }],
     });
     await expect(reads.listMyTrips()).resolves.toMatchObject([
       { ...porto, id: request, memberCount: 1, myStatus: "active", myNetCents: 0 },
@@ -116,7 +116,7 @@ describe("real trip creation and retrieval", () => {
     const reads = tripReads(bea.client);
     await expect(reads.listMyTrips()).resolves.toMatchObject([{ id, myStatus: "left", memberCount: 1, myNetCents: -30 }]);
     await expect(reads.getTrip(id)).resolves.toMatchObject({
-      members: expect.arrayContaining([{ id: bea.id, displayName: "Bea", status: "left", role: "member", joinedAt: expect.any(String) }]),
+      members: expect.arrayContaining([{ id: bea.id, displayName: "Bea", status: "left", role: "member", joinedAt: expect.any(String), revision: 2 }]),
     });
     await expect(reads.listItems(id)).resolves.toMatchObject([{ id: item.id, estimatedCents: 0 }]);
     await expect(reads.listExpenses(id)).resolves.toMatchObject([{ amountCents: 100, itemId: item.id }]);

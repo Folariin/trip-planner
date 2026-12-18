@@ -66,7 +66,7 @@ begin
   end if;
 
   if not private.is_active_member(p_trip_id, v_actor) or
-     (p_role is not null and not private.is_trip_organizer(p_trip_id, v_actor)) then
+     (p_role is not null and not private.is_trip_organizer(p_trip_id)) then
     raise exception 'Only eligible active members may make this change' using errcode = '42501';
   end if;
   select * into v_member from public.trip_members
