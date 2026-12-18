@@ -76,7 +76,7 @@ jobs:
 
   production:
     needs: development
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.environment == 'production')
+    if: (github.event_name == 'push' && vars.HOLD_AUTOMATIC_PRODUCTION != 'true') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.environment == 'production')
     uses: ./.github/workflows/db-target.yml
     with:
       environment: production

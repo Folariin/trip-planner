@@ -93,8 +93,9 @@ export function AddCostForm({
     || share.shareCents > 0 && (custom
       ? allocations.shares.some((part) => part.user_id === share.memberId && part.share_cents === 0)
       : shares.some((part) => part.memberId === share.memberId && part.shareCents === 0)));
-  const each = shares.length ? shares[shares.length - 1].shareCents : 0;
-  const uneven = shares.length > 1 && shares[0].shareCents !== each;
+  const shareCents = shares.map((share) => share.shareCents);
+  const lowestShare = shareCents.reduce((lowest, share) => Math.min(lowest, share), cents);
+  const highestShare = shareCents.reduce((highest, share) => Math.max(highest, share), 0);
   const newerVersion = !!baseExpense && !!expense && baseExpense.revision !== expense.revision;
   const stale = !!baseExpense && (!expense || newerVersion || conflict);
   const canSave = canWrite && !currencyChanged && !protectedChange && !missingItem && !needsReview && !stale && !!payer
@@ -214,7 +215,10 @@ export function AddCostForm({
               ? "Choose who it’s for"
               : cents === 0
                 ? `Split between ${ordered.length}`
-                : `${uneven ? "About " : ""}${formatMoney(each, currency)} each · ${ordered.length} people`}
+                : !shares.length ? "Review the split"
+                : lowestShare === highestShare
+                  ? `${formatMoney(lowestShare, entryCurrency)} each · ${ordered.length} people`
+                  : `${formatMoney(lowestShare, entryCurrency)}–${formatMoney(highestShare, entryCurrency)} per person · ${ordered.length} people`}
           </span>
         </div>
 
