@@ -23,12 +23,13 @@ it("records equal costs once, preserves shares, and orders writes against depart
   const invite = data(await owner.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
   data(await guest.client.rpc("join_trip", { p_invite_code: invite }));
   const makeItem = (actor: typeof owner, trip: string) => actor.client.rpc("write_itinerary_item", {
+    p_expected_currency: trip === tripId ? "CAD" : "USD",
     p_trip_id: trip, p_actor_id: actor.id, p_request_id: randomUUID(),
     p_item: { title: "Train", type: "transport", estimatedCents: 1100, status: "planned" },
   });
   const itemId = data(await makeItem(owner, tripId));
   const otherItem = data(await makeItem(outsider, otherTrip));
-  const request = { tripId, actorId: owner.id, requestId: randomUUID(), title: "Tickets",
+  const request = { tripId, expectedCurrency: "CAD", actorId: owner.id, requestId: randomUUID(), title: "Tickets",
     amountCents: 1001, paidBy: owner.id, memberIds: [guest.id, owner.id], itemId };
   const first = await Promise.all([
     writeSupabaseExpense(owner.client, request),
@@ -81,7 +82,7 @@ it("records equal costs once, preserves shares, and orders writes against depart
     estimatedTotalCents: 1001, spentCents: 1001, myEstimateCents: 501,
   });
 
-  const args = { p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(),
+  const args = { p_trip_id: tripId, p_expected_currency: "CAD", p_actor_id: owner.id, p_request_id: randomUUID(),
     p_title: "Parking", p_amount_cents: 99, p_paid_by: owner.id, p_member_ids: [guest.id] };
   for (const invalid of [
     { p_amount_cents: 0 }, { p_amount_cents: 100_000_000 }, { p_member_ids: [] },

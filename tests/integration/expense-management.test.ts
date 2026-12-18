@@ -25,13 +25,14 @@ it("corrects and deletes custom expenses transactionally without touching record
   const invite = data(await organizer.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
   for (const member of [recorder, payer, ordinary]) data(await member.client.rpc("join_trip", { p_invite_code: invite }));
   const itemId = data(await organizer.client.rpc("write_itinerary_item", {
+    p_expected_currency: "CAD",
     p_actor_id: organizer.id, p_trip_id: tripId, p_request_id: randomUUID(),
     p_item: { title: "Room", type: "stay", status: "booked", estimatedCents: 2000 },
   }));
   const members = [recorder.id, payer.id, organizer.id];
   const custom = (cents: number[]) => members.map((user_id, index) => ({ user_id, share_cents: cents[index] }));
   const start = {
-    p_trip_id: tripId, p_actor_id: recorder.id, p_request_id: randomUUID(), p_title: "Room receipt",
+    p_expected_currency: "CAD", p_trip_id: tripId, p_actor_id: recorder.id, p_request_id: randomUUID(), p_title: "Room receipt",
     p_amount_cents: 1001, p_paid_by: payer.id, p_member_ids: members, p_item_id: itemId,
     p_custom_shares: custom([0, 201, 800]),
   };
@@ -53,6 +54,7 @@ it("corrects and deletes custom expenses transactionally without touching record
     p_custom_shares: [...start.p_custom_shares].reverse() }))).toBe(id);
   expect((await create({ ...start, p_custom_shares: custom([1, 200, 800]) })).error?.code).toBe("PT409");
   const unrelated = data(await organizer.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: organizer.id, p_request_id: randomUUID(), p_title: "Coffee",
     p_amount_cents: 100, p_paid_by: organizer.id, p_member_ids: [organizer.id],
   }));

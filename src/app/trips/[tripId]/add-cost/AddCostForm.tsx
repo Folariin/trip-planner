@@ -52,13 +52,15 @@ export function AddCostForm({
   const { run, busy: saving } = useMutation();
   const [baseExpense, setBaseExpense] = useState(expense);
   const [title, setTitle] = useState(expense?.title ?? item?.title ?? "");
+  const [entryCurrency, setEntryCurrency] = useState(currency);
+  const currencyChanged = entryCurrency !== currency;
   const [digits, setDigits] = useState(expense ? String(expense.amountCents) : "");
   const [payer, setPayer] = useState(expense?.paidBy ?? meId);
   const [inSplit, setInSplit] = useState(() => expense?.shares.map((share) => share.memberId)
     ?? defaultExpenseMembers(item, members.map((member) => member.id)));
   const activeIds = members.map((member) => member.id);
   const locked = baseExpense?.shares.filter((share) => !activeIds.includes(share.memberId)) ?? [];
-  const [custom, setCustom] = useState(() => expense?.splitType === "custom" || locked.length > 0);
+  const [custom, setCustom] = useState(() => expense?.splitType === "custom");
   const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries(
     (expense?.shares ?? []).map((share) => [share.memberId, (share.shareCents / 100).toFixed(2)]),
   ));
@@ -71,6 +73,7 @@ export function AddCostForm({
   const involvesFormerMembers = locked.length > 0 || (!!baseExpense && !activeIds.includes(baseExpense.paidBy));
   const canDelete = canWrite && (isOrganizer || !involvesFormerMembers);
   const canReassignPayer = !baseExpense || isOrganizer || baseExpense.paidBy === meId;
+  const canRemove = canReassignPayer;
   const payerOptions = baseExpense && !activeIds.includes(baseExpense.paidBy)
     ? [...members, { id: baseExpense.paidBy, name: formerMembers.find((person) => person.id === baseExpense.paidBy)?.name ?? "Former payer" }]
     : members;
@@ -80,15 +83,22 @@ export function AddCostForm({
   );
   const ordered = roster.eligibleSelection;
   const allocations = customExpenseShares(ordered, amounts);
-  const lockedChanged = locked.length > 0 && (!custom || locked.some((share) =>
+  const keepEqual = !custom && baseExpense?.splitType === "equal" && cents === baseExpense.amountCents
+    && ordered.length === baseExpense.shares.length && baseExpense.shares.every((share) => ordered.includes(share.memberId));
+  const lockedChanged = locked.length > 0 && !keepEqual && (!custom || locked.some((share) =>
     !allocations.shares.some((part) => part.user_id === share.memberId && part.share_cents === share.shareCents)));
   const needsReview = roster.needsReview || lockedChanged;
-  const shares = cents > 0 && ordered.length && !needsReview ? splitEvenly(cents, ordered) : [];
-  const each = shares.length ? shares[shares.length - 1].shareCents : 0;
-  const uneven = shares.length > 1 && shares[0].shareCents !== each;
+  const shares = keepEqual ? baseExpense!.shares : cents > 0 && ordered.length && !needsReview ? splitEvenly(cents, ordered) : [];
+  const protectedChange = !canRemove && !!baseExpense && baseExpense.shares.some((share) => !ordered.includes(share.memberId)
+    || share.shareCents > 0 && (custom
+      ? allocations.shares.some((part) => part.user_id === share.memberId && part.share_cents === 0)
+      : shares.some((part) => part.memberId === share.memberId && part.shareCents === 0)));
+  const shareCents = shares.map((share) => share.shareCents);
+  const lowestShare = shareCents.reduce((lowest, share) => Math.min(lowest, share), cents);
+  const highestShare = shareCents.reduce((highest, share) => Math.max(highest, share), 0);
   const newerVersion = !!baseExpense && !!expense && baseExpense.revision !== expense.revision;
   const stale = !!baseExpense && (!expense || newerVersion || conflict);
-  const canSave = canWrite && !missingItem && !needsReview && !stale && !!payer
+  const canSave = canWrite && !currencyChanged && !protectedChange && !missingItem && !needsReview && !stale && !!payer
     && (canReassignPayer || payer === baseExpense?.paidBy)
     && validExpense({ title, amountCents: cents, paidBy: payer, memberIds: ordered })
     && (!custom || (allocations.valid && allocations.allocated === cents));
@@ -102,6 +112,7 @@ export function AddCostForm({
   }
 
   function toggle(id: string) {
+    if (!canRemove && baseExpense?.shares.some((share) => share.memberId === id)) return;
     setInSplit(inSplit.includes(id) ? inSplit.filter((x) => x !== id) : [...inSplit, id]);
   }
 
@@ -112,7 +123,7 @@ export function AddCostForm({
     setError("");
     await run(async () => {
       const request: ExpenseRequest = retry ?? {
-        tripId, actorId: meId, requestId: crypto.randomUUID(),
+        tripId, actorId: meId, requestId: crypto.randomUUID(), expectedCurrency: entryCurrency,
         title: deleting ? baseExpense!.title : expenseTitle(title),
         amountCents: deleting ? baseExpense!.amountCents : cents,
         paidBy: deleting ? baseExpense!.paidBy : payer,
@@ -151,7 +162,7 @@ export function AddCostForm({
         {error && <p role="alert" className="text-sm text-owe">{error}</p>}
         {pending ? (
           <section className="grid gap-3 rounded-2xl border border-line p-4">
-            <h2 className="font-semibold">Confirm {pending.operation === "delete" ? "deletion of " : pending.operation === "update" ? "changes to " : ""}“{pending.title}” · {formatMoney(pending.amountCents, currency)}</h2>
+            <h2 className="font-semibold">Confirm {pending.operation === "delete" ? "deletion of " : pending.operation === "update" ? "changes to " : ""}“{pending.title}” · {formatMoney(pending.amountCents, pending.expectedCurrency ?? currency)}</h2>
             <p role="status" className="text-sm text-muted">
               {saving ? "Checking the request…" : canRetry
                 ? "This change may already have been applied. Check Money or retry the same request."
@@ -168,7 +179,16 @@ export function AddCostForm({
         ) : (!canWrite && !baseExpense) || missingItem || (editing && !baseExpense) ? (
           <p role="status" className="text-sm text-muted">{editing || missingItem ? "This expense or itinerary item is no longer available." : "Recording costs is available to active trip members in live trips."}</p>
         ) : (
-        <fieldset disabled={saving || !canWrite} className="flex flex-1 flex-col gap-4">
+        <>
+        {currencyChanged && <div className="grid gap-2 text-sm text-owe">
+          <p role="alert">The trip now uses {currency}. Re-enter the cost using the new currency.</p>
+          <button type="button" className="min-h-11 text-left font-semibold" onClick={() => {
+            setDigits("");
+            setAmounts({});
+            setEntryCurrency(currency);
+          }}>Clear amounts and use {currency}</button>
+        </div>}
+        <fieldset disabled={saving || !canWrite || currencyChanged} className="flex flex-1 flex-col gap-4">
         <label htmlFor="cost-title" className="sr-only">What was it for?</label>
         <input
           id="cost-title"
@@ -185,7 +205,7 @@ export function AddCostForm({
         </p>
         <div className="flex flex-col items-center gap-1">
           <output aria-live="polite" className="font-display text-6xl leading-none font-bold tracking-tighter">
-            {formatMoney(cents, currency)}
+            {formatMoney(cents, entryCurrency)}
           </output>
           {item?.estimatedCents ? (
             <span className="text-sm text-muted">Estimated {formatMoney(item.estimatedCents, currency)}</span>
@@ -195,7 +215,10 @@ export function AddCostForm({
               ? "Choose who it’s for"
               : cents === 0
                 ? `Split between ${ordered.length}`
-                : `${uneven ? "About " : ""}${formatMoney(each, currency)} each · ${ordered.length} people`}
+                : !shares.length ? "Review the split"
+                : lowestShare === highestShare
+                  ? `${formatMoney(lowestShare, entryCurrency)} each · ${ordered.length} people`
+                  : `${formatMoney(lowestShare, entryCurrency)}–${formatMoney(highestShare, entryCurrency)} per person · ${ordered.length} people`}
           </span>
         </div>
 
@@ -224,7 +247,7 @@ export function AddCostForm({
                 [share.memberId, (share.shareCents / 100).toFixed(2)])));
               setCustom(true);
             }}>Custom</button>
-          {locked.length > 0 && <p className="w-full text-sm text-muted">Equal splitting is unavailable because former members’ recorded shares must stay fixed.</p>}
+          {locked.length > 0 && <p className="w-full text-sm text-muted">Former members’ shares stay fixed. You can keep the existing equal shares or use a custom split to change costs.</p>}
         </fieldset>
         {needsReview && (
           <section aria-label="Review the expense split" className="grid gap-2 rounded-2xl border-2 border-owe p-4">
@@ -248,6 +271,8 @@ export function AddCostForm({
         )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Paid by</legend>
+          {!canRemove && <p className="text-sm text-muted">Ask the active payer or an organizer to remove someone from this cost.</p>}
+          {protectedChange && <p role="alert" className="text-sm text-owe">Only the active payer or an organizer can remove a participant or reduce their recorded share to zero.</p>}
           {!canReassignPayer && <p className="text-sm text-muted">Only the current active payer or an organizer can change who paid.</p>}
           <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
             {payerOptions.map((m) => (
@@ -279,7 +304,7 @@ export function AddCostForm({
                   aria-pressed={on}
                   aria-label={`${name(m.id)}${on ? ", in the split" : ", left out"}`}
                   onClick={() => toggle(m.id)}
-                  disabled={needsReview}
+                  disabled={needsReview || (!canRemove && !!baseExpense?.shares.some((share) => share.memberId === m.id))}
                   className="flex flex-col items-center gap-1"
                 >
                   <span className={`rounded-full p-0.5 ${on ? "ring-2 ring-brand" : ""}`}>
@@ -345,6 +370,7 @@ export function AddCostForm({
           ) : <button type="button" className="min-h-11 font-semibold text-owe" onClick={() => setConfirmingDelete(true)}>Delete cost</button>
         )}
         </fieldset>
+        </>
         )}
       </main>
     </>

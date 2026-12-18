@@ -116,6 +116,7 @@ it("reactivates a former organizer once as a member and preserves earlier shares
     .eq("trip_id", tripId).eq("user_id", member.id).single());
   expect(earlier.role).toBe("organizer");
   data(await organizer.client.rpc("create_expense", {
+    p_expected_currency: "EUR",
     p_trip_id: tripId, p_title: "Dinner", p_amount_cents: 100, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(),
     p_member_ids: [organizer.id, member.id],
   }));

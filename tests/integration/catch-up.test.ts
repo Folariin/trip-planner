@@ -15,11 +15,13 @@ it("keeps the ledger unchanged across late join, departure and rejoin", async ()
   const code = await organizer.client.rpc("get_trip_invite_code", { p_trip_id: tripId });
   expect(code.error).toBeNull();
   const item = await organizer.client.rpc("write_itinerary_item", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: organizer.id, p_request_id: randomUUID(),
     p_item: { title: "Camp", type: "stay", status: "booked", estimatedCents: 1001 },
   });
   expect(item.error).toBeNull();
   const expense = await organizer.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_item_id: item.data!, p_actor_id: organizer.id, p_request_id: randomUUID(),
     p_title: "Booking", p_amount_cents: 1001, p_paid_by: organizer.id, p_member_ids: [organizer.id],
   });
@@ -40,6 +42,7 @@ it("keeps the ledger unchanged across late join, departure and rejoin", async ()
   expect((await guest.client.rpc("join_expense", { p_expense_id: expense.data! })).error?.code).toBe("42501");
 
   const existing = await organizer.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_item_id: item.data!, p_actor_id: organizer.id, p_request_id: randomUUID(),
     p_title: "Existing commitment", p_amount_cents: 325, p_paid_by: organizer.id, p_member_ids: [guest.id],
   });

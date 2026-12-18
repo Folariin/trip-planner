@@ -70,6 +70,10 @@ report("needs: development" in production and "environment: production" in produ
        "production applies only after development succeeds")
 report("needs: production" in release and "environment: production-release" in release,
        "production app release follows production verification and depends on the successful production apply")
+report("(github.event_name == 'push' && vars.HOLD_AUTOMATIC_PRODUCTION != 'true')" in production
+       and "HOLD_AUTOMATIC_PRODUCTION" not in development
+       and "github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.environment == 'production'" in production,
+       "a release hold blocks automatic production while preserving development and explicit production dispatch")
 report(all("pull_request" not in job and not re.search(r"always\(\)|failure\(\)|!cancelled\(\)", job)
            for job in (development, production, release)),
        "write and release jobs never override successful dependency requirements or run on PRs")

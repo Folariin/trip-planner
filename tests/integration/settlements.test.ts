@@ -21,6 +21,7 @@ it("serializes payment records on the ledger, recovers retries and keeps immutab
     expect((await member.client.rpc("join_trip", { p_invite_code: invite.data! })).error).toBeNull();
   }
   expect((await recipient.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: trip, p_actor_id: recipient.id, p_request_id: randomUUID(), p_title: "Rental",
     p_amount_cents: 1001, p_paid_by: recipient.id, p_member_ids: [sender.id],
   })).error).toBeNull();
@@ -113,6 +114,7 @@ it("allows a former recipient to confirm a payment on their historical balance",
   const invite = await organizer.client.rpc("get_trip_invite_code", { p_trip_id: trip });
   expect((await creditor.client.rpc("join_trip", { p_invite_code: invite.data! })).error).toBeNull();
   expect((await organizer.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: trip, p_actor_id: organizer.id, p_request_id: randomUUID(), p_title: "Lunch",
     p_amount_cents: 501, p_paid_by: creditor.id, p_member_ids: [organizer.id],
   })).error).toBeNull();
@@ -140,6 +142,7 @@ it("reserves the recipient credit across concurrent payments from different memb
   }
   for (const [paidBy, owes] of [[creditor.id, first.id], [secondCreditor.id, second.id]]) {
     expect((await creditor.client.rpc("create_expense", {
+      p_expected_currency: "CAD",
       p_trip_id: trip, p_actor_id: creditor.id, p_request_id: randomUUID(), p_title: "Trip cost",
       p_amount_cents: 500, p_paid_by: paidBy, p_member_ids: [owes],
     })).error).toBeNull();

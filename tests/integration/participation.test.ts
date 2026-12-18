@@ -19,6 +19,7 @@ it("serializes participation, preserves Everyone and Nobody, and leaves paid sha
   const code = data(await organizer.client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
   for (const user of [creator, member]) data(await user.client.rpc("join_trip", { p_invite_code: code }));
   const itemId = data(await creator.client.rpc("write_itinerary_item", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_actor_id: creator.id, p_request_id: randomUUID(),
     p_item: { title: "Hike", type: "activity", status: "planned", estimatedCents: 1001 },
   }));
@@ -54,6 +55,7 @@ it("serializes participation, preserves Everyone and Nobody, and leaves paid sha
   data(await set(organizer, true));
   expect((await reads.listItems(tripId))[0]).toMatchObject({ everyoneParticipates: true, participantIds: [] });
   const expense = data(await organizer.client.rpc("create_expense", {
+    p_expected_currency: "CAD",
     p_trip_id: tripId, p_item_id: itemId, p_title: "Trail fee", p_amount_cents: 1001, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(),
     p_member_ids: [creator.id, organizer.id],
   }));

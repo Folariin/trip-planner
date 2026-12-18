@@ -44,6 +44,7 @@ it("delivers committed trip invalidations to members, not outsiders or other tri
     const signedOut = watch(visitor);
     await Promise.all([own.ready, member.ready, wrongTrip.ready, unrelated.ready, signedOut.ready]);
     const item = data(await owner.client.rpc("write_itinerary_item", {
+      p_expected_currency: "CAD",
       p_trip_id: trip, p_actor_id: owner.id, p_request_id: randomUUID(),
       p_item: { title: "Museum", type: "activity", status: "planned", estimatedCents: 40000 },
     }));
@@ -57,12 +58,14 @@ it("delivers committed trip invalidations to members, not outsiders or other tri
     // The only authorized guest channel stays attached after an Auth refresh.
     expect((await guest.client.auth.refreshSession()).error).toBeNull();
     data(await owner.client.rpc("write_itinerary_item", {
+      p_expected_currency: "CAD",
       p_trip_id: trip, p_actor_id: owner.id, p_request_id: randomUUID(), p_item_id: item, p_revision: 1,
       p_item: { title: "Museum updated", type: "activity", status: "booked", estimatedCents: 40000 },
     }));
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("item.updated");
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("item.status_changed");
     data(await owner.client.rpc("write_itinerary_item", {
+      p_expected_currency: "CAD",
       p_trip_id: trip, p_actor_id: owner.id, p_request_id: randomUUID(), p_item_id: item, p_revision: 2,
     }));
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("item.deleted");
@@ -70,6 +73,7 @@ it("delivers committed trip invalidations to members, not outsiders or other tri
     await expect.poll(() => own.events, { timeout: 8_000 }).toContain("member.left");
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("member.left");
     expect((await guest.client.rpc("write_itinerary_item", {
+      p_expected_currency: "CAD",
       p_trip_id: trip, p_actor_id: guest.id, p_request_id: randomUUID(),
       p_item: { title: "Former member write", type: "activity", status: "planned" },
     })).error?.code).toBe("42501");

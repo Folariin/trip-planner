@@ -39,7 +39,6 @@ export interface TripBudget {
   estimatedTotalCents: number;
   spentCents: number;
   proposedCents: number;
-  percentSpent: number;
   myEstimateCents: number;
   mySpentShareCents: number;
   /** Forecast for each member, including their existing obligations. */
@@ -94,7 +93,6 @@ export function computeBudget(
 
   return {
     estimatedTotalCents, spentCents, proposedCents, unestimatedCount, unallocatedEstimateCents, estimateByMember,
-    percentSpent: estimatedTotalCents === 0 ? 0 : Math.round((spentCents / estimatedTotalCents) * 100),
     myEstimateCents: estimateByMember.get(me) ?? 0,
     mySpentShareCents,
   };

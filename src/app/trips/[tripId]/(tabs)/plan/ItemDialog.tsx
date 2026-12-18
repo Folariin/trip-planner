@@ -17,7 +17,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
   currency: string;
   deleting: boolean;
   close: () => void;
-  submit: (input: ItemInput | null) => void;
+  submit: (input: ItemInput | null, expectedCurrency?: string) => void;
   busy: boolean;
   pending: PendingItemRequest | null;
   failure: { message: string; conflict: boolean } | null;
@@ -30,6 +30,9 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [error, setError] = useState("");
+  const [entryCurrency, setEntryCurrency] = useState(currency);
+  const [estimate, setEstimate] = useState(() => item?.estimatedCents == null ? "" : (item.estimatedCents / 100).toFixed(2));
+  const currencyChanged = entryCurrency !== currency;
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -37,7 +40,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
 
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || pending || failure?.conflict) return;
+    if (busy || pending || failure?.conflict || (!deleting && currencyChanged)) return;
     setError("");
     if (deleting) {
       submit(null);
@@ -57,7 +60,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
       setError(invalid);
       return;
     }
-    submit(input);
+    submit(input, entryCurrency);
   }
 
   return (
@@ -86,8 +89,15 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
             <label className="text-sm font-semibold">Location<input name="location" className={field} defaultValue={item?.location ?? ""} /></label>
             <label className="text-sm font-semibold">Link<input name="url" type="url" className={field} defaultValue={item?.url ?? ""} /></label>
             <label className="text-sm font-semibold">Notes<textarea name="notes" className={field} defaultValue={item?.notes ?? ""} /></label>
-            <label className="text-sm font-semibold">Estimated cost ({currency})<input name="cost" inputMode="decimal" className={field}
-              defaultValue={item?.estimatedCents == null ? "" : (item.estimatedCents / 100).toFixed(2)} /></label>
+            <label className="text-sm font-semibold">Estimated cost ({entryCurrency})<input name="cost" inputMode="decimal" className={field}
+              value={estimate} onChange={(event) => setEstimate(event.target.value)} /></label>
+            {currencyChanged && <div className="text-sm text-owe">
+              <p role="alert">The trip now uses {currency}. Review and re-enter the estimate.</p>
+              <button type="button" className="min-h-11 font-semibold" onClick={() => {
+                setEstimate("");
+                setEntryCurrency(currency);
+              }}>Clear estimate and use {currency}</button>
+            </div>}
           </>
         )}
         </fieldset>
@@ -110,7 +120,7 @@ export function ItemDialog({ item, day, currency, deleting, close, submit, busy,
         {pending && <PendingItemChange pending={pending} busy={busy} retry={retry} abandon={abandon} />}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={close} disabled={busy} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Cancel</button>
-          <button type="submit" disabled={busy || !!pending || !!failure?.conflict} className={primary + " disabled:opacity-50"}>{busy ? "Saving…" : deleting ? "Delete item" : "Save item"}</button>
+          <button type="submit" disabled={busy || !!pending || !!failure?.conflict || (!deleting && currencyChanged)} className={primary + " disabled:opacity-50"}>{busy ? "Saving…" : deleting ? "Delete item" : "Save item"}</button>
         </div>
       </form>
     </dialog>

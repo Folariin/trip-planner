@@ -104,10 +104,12 @@ describe("real trip creation and retrieval", () => {
     const invite_code = successful(await alex.client.rpc("get_trip_invite_code", { p_trip_id: id }));
     successful(await bea.client.rpc("join_trip", { p_invite_code: invite_code, p_display_name: "Bea" }));
     const item = { id: successful(await alex.client.rpc("write_itinerary_item", {
+      p_expected_currency: "EUR",
       p_trip_id: id, p_request_id: randomUUID(), p_actor_id: alex.id,
       p_item: { title: "Lunch", type: "food", status: "planned", estimatedCents: 0 },
     })) };
     successful(await alex.client.rpc("create_expense", {
+      p_expected_currency: "EUR",
       p_trip_id: id, p_title: "Lunch", p_amount_cents: 100, p_paid_by: alex.id, p_actor_id: alex.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
       p_member_ids: [alex.id, bea.id],
     }));
@@ -162,6 +164,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
   const itemIds: string[] = [];
   for (let index = 0; index < 3; index++) {
     const item = { id: successful(await organizer.client.rpc("write_itinerary_item", {
+      p_expected_currency: "EUR",
       p_trip_id: id, p_request_id: randomUUID(), p_actor_id: organizer.id,
       p_item: { title: "Meal " + index, type: "food" },
     })) };
@@ -170,6 +173,7 @@ it("paginates every trip collection and calculates balances beyond a two-row API
       successful(await organizer.client.rpc("set_item_participation", { p_item_id: item.id, p_user_id: organizer.id, p_expected_user: organizer.id, p_taking_part }));
     }
     successful(await organizer.client.rpc("create_expense", {
+      p_expected_currency: "EUR",
       p_trip_id: id, p_title: "Meal " + index, p_amount_cents: 900, p_paid_by: organizer.id, p_actor_id: organizer.id, p_request_id: crypto.randomUUID(), p_item_id: item.id,
       p_member_ids: participants,
     }));

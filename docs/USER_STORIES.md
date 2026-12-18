@@ -174,9 +174,9 @@ As a **member**, I want to see my estimated total for the trip before anything i
 
 As a **member**, I want to see which costs are estimates and which have actually been paid, so that I'm not confused about what's real.
 
-- [ ] Estimates and actual costs look different everywhere they appear
+- [x] Plan, Money, Overview and Catch up distinguish estimates, recorded costs and personal shares.
 - [x] Recording an expense for an item replaces its estimate in forecast totals
-- [ ] The item still shows the original estimate for comparison ("estimated $240, paid $262")
+- [x] The item shows its stored estimate beside the total recorded so far.
 
 ### US-28 Trip overview and budget
 *Milestone 2 (estimates), Milestone 3 (actual costs)*
@@ -184,7 +184,8 @@ As a **member**, I want to see which costs are estimates and which have actually
 As a **member**, I want one screen that shows the whole trip and its budget, so that I can see where things stand at a glance.
 
 - [x] Shows dates, members, next 3 items and counts of proposed, planned and booked items
-- [ ] Shows estimated trip cost, already spent (with % of estimate), my estimated total and what I owe now
+- [x] Shows the group and personal forecasts, recorded group spending, personal shares, personal spending and confirmed balance.
+- [ ] Define a stable denominator before adding a spending percentage. A live forecast that includes recorded costs is unsuitable.
 - [ ] Each number links to the screen with the details
 
 ---

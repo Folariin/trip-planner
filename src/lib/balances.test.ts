@@ -289,3 +289,18 @@ describe("summarizeBalances", () => {
     expect(summarizeBalances(["a"], [], []).payments).toEqual([]);
   });
 });
+it("conserves every cent with a deterministic greedy result even when fewer transfers exist", () => {
+  const rows = Object.entries({ a: -8, b: -7, c: -5, d: 10, e: 8, f: 2 })
+    .map(([memberId, netCents]) => ({ memberId, netCents, paidCents: 0, shareCents: 0 }));
+  const payments = settleUp(rows);
+  expect(settleUp([...rows].reverse())).toEqual(payments);
+  expect(payments).toHaveLength(5);
+  const clear = (moves: typeof payments) => rows.map((row) => moves.reduce((net, move) =>
+    net + (move.from === row.memberId ? move.amountCents : 0) - (move.to === row.memberId ? move.amountCents : 0),
+    row.netCents));
+  expect(clear(payments)).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(clear([
+    { from: "a", to: "e", amountCents: 8 }, { from: "b", to: "d", amountCents: 7 },
+    { from: "c", to: "d", amountCents: 3 }, { from: "c", to: "f", amountCents: 2 },
+  ])).toEqual([0, 0, 0, 0, 0, 0]);
+});

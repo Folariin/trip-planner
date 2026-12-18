@@ -22,7 +22,6 @@ describe("computeBudget", () => {
     expect(b.estimatedTotalCents).toBe(64000);
     expect(b.spentCents).toBe(0);
     expect(b.myEstimateCents).toBe(16000);
-    expect(b.percentSpent).toBe(0);
   });
 
   it("replaces an item's estimate with what was actually paid", () => {
@@ -32,7 +31,6 @@ describe("computeBudget", () => {
     expect(b.spentCents).toBe(120000);
     expect(b.myEstimateCents).toBe(30000);
     expect(b.mySpentShareCents).toBe(30000);
-    expect(b.percentSpent).toBe(100);
   });
 
   it("matches the reviewer's example: $2,140 estimated, $1,200 spent", () => {
@@ -46,7 +44,6 @@ describe("computeBudget", () => {
     expect(b.estimatedTotalCents).toBe(214000);
     expect(b.spentCents).toBe(120000);
     expect(b.myEstimateCents).toBe(53500);
-    expect(b.percentSpent).toBe(56);
   });
 
   it("splits an estimate only between the item's participants", () => {
@@ -123,4 +120,17 @@ it("keeps Nobody distinct from Everyone and preserves remainder cents and past o
   }
   const former = computeBudget("former", crew, items, [paid("expense", "paid", 7, ["former"])]);
   expect(former).toMatchObject({ myEstimateCents: 7, mySpentShareCents: 7 });
+});
+it("counts multiple deposits against a linked estimate once, keeping recorded and forecast totals distinct", () => {
+  const items: BudgetItem[] = [
+    { id: "hotel", estimatedCents: 20001, status: "booked", participantIds: [] },
+    { id: "train", estimatedCents: 8001, status: "planned", participantIds: [] },
+    { id: "free", estimatedCents: 0, status: "planned", participantIds: [] },
+    { id: "missing", estimatedCents: null, status: "planned", participantIds: [] },
+  ];
+  const result = computeBudget("alex", crew, items, [paid("a", "hotel", 2501), paid("b", "hotel", 1001)]);
+  expect(result).toMatchObject({
+    spentCents: 3502, estimatedTotalCents: 11503, mySpentShareCents: 877, myEstimateCents: 2878,
+    unestimatedCount: 1,
+  });
 });

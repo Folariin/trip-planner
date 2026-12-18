@@ -33,6 +33,7 @@ it("guards trip mutations, preserves dates and recovers the exact edit once", as
   }
 
   const item = data(await owner.client.rpc("write_itinerary_item", {
+    p_expected_currency: "EUR",
     p_trip_id: trip, p_actor_id: owner.id, p_request_id: randomUUID(),
     p_item: { title: "First night", type: "stay", day: "2027-04-01" },
   }));
@@ -73,11 +74,13 @@ it("locks currency on even a zero estimate, any settlement, and the first concur
 
   const estimates = await create();
   const item = data(await owner.client.rpc("write_itinerary_item", {
+    p_expected_currency: "EUR",
     p_trip_id: estimates, p_actor_id: owner.id, p_request_id: randomUUID(),
     p_item: { title: "Free hike", type: "activity", estimatedCents: 0 },
   }));
   expect((await currency(estimates)).error?.code).toBe("PT412");
   data(await owner.client.rpc("write_itinerary_item", {
+    p_expected_currency: "EUR",
     p_trip_id: estimates, p_actor_id: owner.id, p_request_id: randomUUID(), p_item_id: item, p_revision: 1,
     p_item: { title: "Free hike", type: "activity" },
   }));
@@ -91,16 +94,22 @@ it("locks currency on even a zero estimate, any settlement, and the first concur
 
   const race = await create();
   const [edit, expense] = await Promise.all([currency(race), owner.client.rpc("create_expense", {
+    p_expected_currency: "EUR",
     p_trip_id: race, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "First cost",
     p_amount_cents: 101, p_paid_by: owner.id, p_member_ids: [owner.id],
   })]);
-  data(expense);
   const current = data(await owner.client.from("trips").select("currency,revision").eq("id", race).single());
   if (edit.error) {
+    data(expense);
     expect(edit.error.code).toBe("PT412");
     expect(current).toEqual({ currency: "EUR", revision: 1 });
   } else {
+    expect(expense.error?.code).toBe("PT422");
     expect(current).toEqual({ currency: "CAD", revision: 2 });
+    data(await owner.client.rpc("create_expense", {
+      p_trip_id: race, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Confirmed in CAD",
+      p_amount_cents: 101, p_paid_by: owner.id, p_member_ids: [owner.id], p_expected_currency: "CAD",
+    }));
   }
   const later = await owner.client.rpc("update_trip", {
     p_trip_id: race, p_actor_id: owner.id, p_request_id: randomUUID(), p_revision: current.revision,

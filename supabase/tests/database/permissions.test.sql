@@ -32,7 +32,7 @@ select is(
   (select role::text from public.trip_members where trip_id = test_get('trip')),
   'organizer', 'The creator becomes the organizer');
 select set_config('test.item', public.write_itinerary_item(test_get('trip'), gen_random_uuid(), auth.uid(),
-  p_item => '{"title":"Alfama apartment","type":"stay","status":"booked","estimatedCents":100000}')::text, true);
+  p_expected_currency => 'USD', p_item => '{"title":"Alfama apartment","type":"stay","status":"booked","estimatedCents":100000}')::text, true);
 select set_config('test.code', public.get_trip_invite_code(test_get('trip')), true);
 
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
@@ -67,12 +67,12 @@ select throws_ok($$ insert into public.expenses (trip_id, title, amount_cents, p
   'Expenses cannot be written directly');
 select lives_ok($$ select set_config('test.expense', public.create_expense(
     test_get('trip'), auth.uid(), gen_random_uuid(), 'Apartment', 100000, auth.uid(),
-    array[auth.uid(), '00000000-0000-0000-0000-0000000000b2'::uuid], test_get('item'))::text, true) $$,
+    array[auth.uid(), '00000000-0000-0000-0000-0000000000b2'::uuid], test_get('item'), p_expected_currency => 'USD')::text, true) $$,
   'An expense and its shares are saved together');
 select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
     'Zero', 0, auth.uid(), array[auth.uid()]) $$, '%valid title, amount%', 'Zero is refused');
 select throws_like($$ select public.create_expense(test_get('trip'), auth.uid(), gen_random_uuid(),
-    'Outsider', 1000, auth.uid(), array['00000000-0000-0000-0000-0000000000c3'::uuid]) $$,
+    'Outsider', 1000, auth.uid(), array['00000000-0000-0000-0000-0000000000c3'::uuid], p_expected_currency => 'USD') $$,
   '%must be for active members of this trip%', 'An outsider cannot be put in a split');
 
 select public.test_as('00000000-0000-0000-0000-0000000000c3');

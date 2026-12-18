@@ -21,10 +21,13 @@ export async function writeSupabaseItem(client: SupabaseClient<Database>, mutati
   } : undefined;
   const { data, error, status } = await client.rpc("write_itinerary_item", {
     p_trip_id: tripId, p_request_id: requestId, p_actor_id: actorId,
-    p_item_id: itemId, p_revision: revision, p_item: payload,
+    p_item_id: itemId, p_revision: revision, p_item: payload, p_expected_currency: mutation.expectedCurrency,
   }).abortSignal(AbortSignal.timeout(15_000));
   if (!error && data) return { ok: true, data: { id: data } };
   if (status === 429) return { ok: false, error: { code: "rate_limited", message: "Too many attempts. Try again in a moment." } };
+  if (error?.code === "PT422") return { ok: false, error: {
+    code: "invalid", message: "Check the current trip currency and re-enter the estimate before saving.",
+  } };
   if (error?.code === "PT409") return { ok: false, error: { code: "conflict", message: "This item changed. Check the latest version before trying again." } };
   if (status === 401 || status === 403 || error?.code === "42501") {
     return { ok: false, error: { code: "forbidden", message: "Only active trip members can change the plan." } };
