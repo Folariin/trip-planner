@@ -124,7 +124,7 @@ it("reactivates a former organizer once as a member and preserves earlier shares
   expect((await changeMembership(member.client, tripId)).error).toBeNull();
   const me = await readCurrentUser(member.client);
   await expect(readInviteMembership(member.client, code, me)).resolves.toEqual({ tripId, status: "left" });
-  const oldMoney = [await tripReads(member.client).listExpenses(tripId), await tripReads(member.client).listSettlements(tripId)];
+  const oldMoney = [await tripReads(organizer.client).listExpenses(tripId), await tripReads(member.client).listSettlements(tripId)];
 
   const other = await anotherClient(member.client);
   const args = { p_invite_code: code, p_expected_user: member.id };

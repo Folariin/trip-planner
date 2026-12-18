@@ -173,7 +173,7 @@ it("serializes departure with an expense correction that tries to add the depart
   ]);
   expect(departed.error).toBeNull();
   if (editable.error) expect(editable.error.code).toBe("22023");
-  const [cost] = await tripReads(guest.client).listExpenses(tripId);
+  const [cost] = await tripReads(owner.client).listExpenses(tripId);
   expect(cost.amountCents).toBe(1001);
   expect(cost.shares.find((share) => share.memberId === guest.id)?.shareCents).toBe(editable.error ? undefined : 500);
   const notices = value(await owner.client.from("activity").select("actor_id").eq("trip_id", tripId)

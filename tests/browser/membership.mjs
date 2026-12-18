@@ -46,6 +46,9 @@ try {
   await button(organizer, "Make Trip Payer an organizer").click();
   await visible(organizer.getByRole("region", { name: "Confirm organizer role" }));
   await button(organizer, "Confirm role change").click();
+  const oldPlan = await organizer.context().newPage();
+  await oldPlan.goto(organizer.url().replace("/people", "/plan"));
+  await visible(oldPlan.getByText("Live updates connected", { exact: true }));
   await button(organizer, "Leave this trip").click();
   const confirm = organizer.getByRole("region", { name: "Confirm departure" });
   await visible(confirm.getByText(/You owe .*\$5\.01 after confirmed payments/));
@@ -58,17 +61,21 @@ try {
   }, { times: 1 });
   await button(organizer, "Confirm leaving").click();
   await visible(organizer.getByText("Unresolved trip departure"));
+  await organizer.waitForURL("**/former");
+  await oldPlan.waitForURL("**/former");
+  assert.equal(await oldPlan.getByRole("navigation", { name: "Trip sections" }).count(), 0);
   await organizer.reload();
   await button(organizer, "Retry membership request").click();
   await organizer.getByText("Unresolved trip departure").waitFor({ state: "hidden" });
-  await visible(organizer.getByText("You’ve left this trip. You can still view it and settle recorded balances."));
+  await visible(organizer.getByText("You can still settle your recorded balance."));
   const notice = payer.getByRole("region", { name: "Expense share notices" });
   await visible(notice.getByText(/Trip Founder left the trip.*Train booking stays.*\$5\.01/));
   assert.equal(await notice.getByText(/Trip Founder left the trip/).count(), 1);
 
-  await organizer.getByRole("link", { name: "View Money", exact: true }).click();
-  await visible(organizer.getByText(/recorded balances and settlement actions remain available/));
-  await visible(organizer.getByRole("region", { name: "Your balance" }).getByText(/\$5\.01/));
+  await visible(organizer.getByRole("region", { name: "Your recorded balance" }).getByText(/\$5\.01/));
+  await oldPlan.reload();
+  await visible(oldPlan.getByRole("region", { name: "Your recorded balance" }));
+  assert.equal(await oldPlan.getByRole("navigation", { name: "Trip sections" }).count(), 0);
   assert.equal(await organizer.getByRole("link", { name: "Add a cost", exact: true }).count(), 0);
   await visible(organizer.getByRole("button", { name: "Record payment to Trip Payer", exact: true }));
 

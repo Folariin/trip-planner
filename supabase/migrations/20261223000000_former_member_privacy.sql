@@ -31,6 +31,7 @@ create table private.trip_departures (
   membership_revision integer not null,
   departed_at timestamptz,
   departure_name text,
+  departure_currency text,
   primary key (trip_id, user_id, membership_revision)
 );
 alter table private.trip_departures enable row level security;
@@ -60,8 +61,8 @@ language plpgsql security definer set search_path = ''
 as $$
 begin
   if new.status = 'left' then
-    insert into private.trip_departures (trip_id, user_id, membership_revision, departed_at, departure_name)
-      select new.trip_id, new.user_id, new.revision, new.left_at, name
+    insert into private.trip_departures (trip_id, user_id, membership_revision, departed_at, departure_name, departure_currency)
+      select new.trip_id, new.user_id, new.revision, new.left_at, name, currency
       from public.trips where id = new.trip_id;
   end if;
   insert into public.trip_member_updates (trip_id, user_id, kind) values (new.trip_id, new.user_id, 'access');
@@ -170,7 +171,9 @@ begin
     raise exception 'Original trip member is required' using errcode = '42501';
   end if;
   perform 1 from public.trips where id = p_trip_id for update;
-  if p_operation = 'record' and not private.is_active_member(p_trip_id, p_actor_id)
+  if p_operation = 'record' and p_to_user is not null and p_to_user <> p_actor_id
+    and p_settlement_id is null and p_request_id is not null and p_amount_cents between 1 and 99999999
+    and not private.is_active_member(p_trip_id, p_actor_id)
     and not exists (select 1 from private.settlement_requests where trip_id = p_trip_id
       and actor_id = p_actor_id and request_id = p_request_id)
     and not exists (select 1 from private.former_payment_offer(p_trip_id, p_actor_id) where recipient_id = p_to_user) then
@@ -189,7 +192,7 @@ create function public.get_former_trip(p_trip_id uuid, p_before_expense uuid def
 returns jsonb language sql stable security definer set search_path = ''
 as $$
   with viewer as (
-    select m.user_id, m.trip_id, m.revision, t.currency, d.departure_name, coalesce(d.departed_at, m.left_at) as departed_at
+    select m.user_id, m.trip_id, m.revision, t.currency, d.departure_currency, d.departure_name, coalesce(d.departed_at, m.left_at) as departed_at
     from public.trip_members m join public.trips t on t.id = m.trip_id
     left join private.trip_departures d on d.trip_id = m.trip_id and d.user_id = m.user_id
       and d.membership_revision = m.revision
@@ -206,7 +209,9 @@ as $$
   )
   select jsonb_build_object(
     'id', v.trip_id, 'name', coalesce(v.departure_name, 'Former trip'), 'departedAt', v.departed_at,
-    'currency', v.currency, 'membershipRevision', v.revision, 'netCents', nets.sender_net,
+    'currency', coalesce(v.departure_currency,
+      case when exists (select 1 from costs) or exists (select 1 from public.settlements s where s.trip_id = v.trip_id
+        and v.user_id in (s.from_user, s.to_user)) then v.currency::text end, 'USD'), 'membershipRevision', v.revision, 'netCents', nets.sender_net,
     'paidCents', coalesce((select sum(c."paidCents") from costs c), 0),
     'shareCents', coalesce((select sum(c."shareCents") from costs c), 0),
     'costs', coalesce((select jsonb_agg(to_jsonb(c) order by c.id desc)
@@ -239,3 +244,101 @@ as $$
 $$;
 revoke all on function public.get_former_payment_names(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.get_former_payment_names(uuid) to authenticated;
+
+-- Do not distinguish absent items from items in a trip the caller cannot read.
+create or replace function public.set_item_participation(
+  p_item_id uuid,
+  p_taking_part boolean,
+  p_expected_user uuid,
+  p_user_id uuid default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_trip_id uuid;
+  v_item public.items%rowtype;
+  v_members public.trip_members[];
+  v_active uuid[];
+  v_can_manage boolean;
+begin
+  if v_actor is not null and v_actor is distinct from p_expected_user then
+    raise exception 'The signed-in profile changed' using errcode = 'PT409';
+  end if;
+
+  if v_actor is null then
+    raise exception 'Active trip membership is required' using errcode = '42501';
+  end if;
+  select trip_id into v_trip_id from public.items where id = p_item_id
+    and private.is_active_member(trip_id, v_actor);
+  if not found then
+    raise exception 'Active trip membership is required' using errcode = '42501';
+  end if;
+  -- Join takes a shared trip lock before touching membership. Take a lock
+  -- incompatible with that one, but compatible with the FK key-share lock
+  -- used by leave_trip's activity insert. Then lock active rows and the item.
+  perform 1 from public.trips where id = v_trip_id for no key update;
+  if not found then
+    raise exception 'Item is no longer available' using errcode = 'PT404';
+  end if;
+  select array_agg(member) into v_members from (
+    select m as member from public.trip_members m
+    where m.trip_id = v_trip_id and m.status = 'active'
+    order by m.user_id for share
+  ) locked;
+  select array_agg(m.user_id) into v_active from unnest(v_members) m;
+  if v_actor is null or not coalesce(v_actor = any(v_active), false) then
+    raise exception 'Active trip membership is required' using errcode = '42501';
+  end if;
+
+  select * into v_item from public.items where id = p_item_id and trip_id = v_trip_id for update;
+  if not found then
+    raise exception 'Item is no longer available' using errcode = 'PT404';
+  end if;
+  v_can_manage := v_item.created_by = v_actor or exists (
+    select 1 from unnest(v_members) m where m.user_id = v_actor and m.role = 'organizer'
+  );
+  if not v_can_manage and p_user_id is distinct from v_actor then
+    raise exception 'You can only change your own participation' using errcode = '42501';
+  end if;
+  if p_taking_part is null or (p_user_id is null and not p_taking_part) then
+    raise exception 'Invalid participation choice' using errcode = '22023';
+  end if;
+
+  if p_user_id is null then
+    if not v_item.everyone_participates then
+      delete from public.item_participants where item_id = p_item_id;
+      update public.items set everyone_participates = true where id = p_item_id;
+      perform public.log(v_trip_id, 'item.participation_changed', v_item.title, p_item_id);
+    end if;
+    return true;
+  end if;
+  if not coalesce(p_user_id = any(v_active), false) then
+    raise exception 'Choose an active trip member' using errcode = '42501';
+  end if;
+
+  if v_item.everyone_participates then
+    if not p_taking_part then
+      insert into public.item_participants (item_id, user_id, added_by)
+      select p_item_id, member, v_actor from unnest(v_active) member where member <> p_user_id;
+      update public.items set everyone_participates = false where id = p_item_id;
+      perform public.log(v_trip_id, 'item.participation_changed', v_item.title, p_item_id);
+    end if;
+  elsif p_taking_part then
+    insert into public.item_participants (item_id, user_id, added_by)
+    values (p_item_id, p_user_id, v_actor) on conflict (item_id, user_id) do nothing;
+    if found then
+      perform public.log(v_trip_id, 'item.participation_changed', v_item.title, p_item_id);
+    end if;
+  else
+    delete from public.item_participants where item_id = p_item_id and user_id = p_user_id;
+    if found then
+      perform public.log(v_trip_id, 'item.participation_changed', v_item.title, p_item_id);
+    end if;
+  end if;
+  return true;
+end;
+$$;
