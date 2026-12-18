@@ -19,13 +19,21 @@ export interface ActivityPage {
   latest: TripActivityEvent | null;
 }
 
-/** Keep Postgres fractional seconds intact. Converting to a JS Date loses cursor precision. */
+/** Keep Postgres fractional seconds intact. Key zero represents synthetic trip creation. */
 export function activityCursor(at: unknown, id: unknown): ActivityCursor | null {
-  if (typeof at !== "string" || typeof id !== "string" || !/^[1-9][0-9]*$/.test(id)
+  if (typeof at !== "string" || typeof id !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(id)
       || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(at)
       || !Number.isFinite(Date.parse(at))) return null;
   const key = Number(id);
   return Number.isSafeInteger(key) ? { at, id: key } : null;
+}
+
+/** Match the database order, including ties within a millisecond and equivalent time zones. */
+export function compareActivityCursors(a: ActivityCursor, b: ActivityCursor): number {
+  const submillisecond = (at: string) => (at.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(3);
+  return Date.parse(b.at) - Date.parse(a.at)
+    || Number(submillisecond(b.at)) - Number(submillisecond(a.at))
+    || b.id - a.id;
 }
 
 type Description = { icon: IconName; title: string; detail?: string; state?: string };
