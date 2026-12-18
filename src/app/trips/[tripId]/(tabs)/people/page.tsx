@@ -4,7 +4,7 @@ import { requireCurrentUser } from "@/lib/api/require";
 import { computeBalances } from "@/lib/balances";
 import { formatMoney } from "@/lib/format";
 import { isDemoMode } from "@/lib/config";
-import { getInviteCode, getTrip, isConnected, listExpenses, listSettlements } from "@/lib/api/server";
+import { getInvite, getTrip, isConnected, listExpenses, listSettlements } from "@/lib/api/server";
 import { InviteCard, LinkEmail } from "./PeopleActions";
 
 import { TripEditor } from "./TripEditor";
@@ -12,8 +12,8 @@ import { MembershipActions } from "./MembershipActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {
   const { tripId } = await params;
-  const [trip, me, inviteCode] = await Promise.all([
-    getTrip(tripId), requireCurrentUser(), isConnected("invitations") ? getInviteCode(tripId) : null,
+  const [trip, me, invite] = await Promise.all([
+    getTrip(tripId), requireCurrentUser(), isConnected("invitations") ? getInvite(tripId) : null,
   ]);
   if (!trip) notFound();
 
@@ -40,12 +40,14 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
   return (
     <>
       {!isDemoMode() && viewer && <TripEditor key={`${trip.id}:${me.id}`} trip={trip} actorId={me.id} active={viewer.status === "active"} />}
-      {inviteCode && (
+      {invite && (
         <InviteCard
           tripId={trip.id}
-          inviteCode={inviteCode}
+          key={`${trip.id}:${me.id}`}
+          actorId={me.id}
+          invite={invite}
           isOrganizer={viewer?.status === "active" && viewer.role === "organizer"}
-          canManage={isConnected("inviteManagement")}
+          canManage={!isDemoMode() && isConnected("inviteManagement")}
           organizerName={organizers[0]?.displayName ?? "the organizer"}
         />
       )}

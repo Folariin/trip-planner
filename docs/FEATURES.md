@@ -25,7 +25,7 @@ Features are grouped by milestone. See [dev tasks](DEV_TASKS.md) and [beta readi
 - Every trip has an invite link
 - Opening the link asks only for a display name, then you're in (anonymous account behind the scenes)
 - Planned: email linking to retain your account across devices
-- Active members can share a bearer invitation. Anyone with the link can preview the allowed fields and join. Organizer rotation has a database function and awaits a product control.
+- Active members can share a bearer invitation. Anyone with the link can preview the allowed fields and join. Active organizers can confirm a reset in People, and previously shared links then stop working. Existing members keep access.
 - Members list showing who has joined and when
 
 ### Itinerary (M2)

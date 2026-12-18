@@ -58,13 +58,13 @@ describe("appDataStatus", () => {
     expect(appDataStatus("identity")).toEqual({ state: "ready", dataSource: "supabase" });
     expect(appDataStatus("trips")).toEqual({ state: "ready", dataSource: "supabase" });
     expect(appDataStatus("invitations")).toEqual({ state: "ready", dataSource: "supabase" });
-    expect(appDataStatus("inviteManagement")).toEqual({ state: "not-connected", feature: "inviteManagement" });
+    expect(appDataStatus("inviteManagement")).toEqual({ state: "ready", dataSource: "supabase" });
     expect(appDataStatus("catchUp")).toEqual({ state: "ready", dataSource: "supabase" });
-    expect(appDataStatus("inviteManagement")).toEqual({ state: "not-connected", feature: "inviteManagement" });
+    expect(appDataStatus("emailLinking")).toEqual({ state: "not-connected", feature: "emailLinking" });
     expect(appDataStatus(null)).toEqual({ state: "ready", dataSource: "supabase" });
     expect(isConnected("identity")).toBe(true);
     expect(isConnected("trips")).toBe(true);
-    expect(appDataStatus("inviteManagement", { ...SUPABASE_FEATURES, inviteManagement: true })).toEqual({ state: "ready", dataSource: "supabase" });
+    expect(appDataStatus("inviteManagement", { ...SUPABASE_FEATURES, inviteManagement: false })).toEqual({ state: "not-connected", feature: "inviteManagement" });
   });
 
   it("in demo mode, every feature is available", () => {

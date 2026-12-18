@@ -32,7 +32,7 @@ export async function readInviteMembership(client: Client, code: string, me: Cur
 }
 
 /** Load the code only for the People page of an active member, under trip RLS. */
-export async function readInviteCode(client: Client, tripId: string, me: CurrentUser | null): Promise<string | null> {
+export async function readInvite(client: Client, tripId: string, me: CurrentUser | null) {
   if (!me || !isTripId(tripId)) return null;
-  return inviteRead(await client.rpc("get_trip_invite_code", { p_trip_id: tripId }));
+  return inviteRead(await client.rpc("get_trip_invite", { p_trip_id: tripId }).maybeSingle());
 }

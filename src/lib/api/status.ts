@@ -20,7 +20,7 @@ export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   trips: true, // PR D: create trip, My trips, trip pages (read-only plan and money)
   itinerary: true,
   invitations: true, // Invite links, preview, and joining
-  inviteManagement: false,
+  inviteManagement: true,
   expenses: true,
   settlements: true,
   participation: true,

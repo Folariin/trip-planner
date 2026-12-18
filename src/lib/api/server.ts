@@ -29,7 +29,7 @@ export const listMyTrips: DataReads["listMyTrips"] = async () => dataReads().lis
 export const getTrip: DataReads["getTrip"] = async (tripId) => dataReads().getTrip(tripId);
 export const getTripPreview: DataReads["getTripPreview"] = async (code) => dataReads().getTripPreview(code);
 export const getInviteMembership: DataReads["getInviteMembership"] = async (code) => dataReads().getInviteMembership(code);
-export const getInviteCode: DataReads["getInviteCode"] = async (id) => dataReads().getInviteCode(id);
+export const getInvite: DataReads["getInvite"] = async (id) => dataReads().getInvite(id);
 export const listItems: DataReads["listItems"] = async (tripId) => dataReads().listItems(tripId);
 export const listExpenses: DataReads["listExpenses"] = async (tripId) => dataReads().listExpenses(tripId);
 export const listSettlements: DataReads["listSettlements"] = async (tripId) => dataReads().listSettlements(tripId);

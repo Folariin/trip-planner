@@ -20,7 +20,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-The deployed app supports the shared-trip lifecycle through M4, including itinerary, cost recording and correction, settlement records, catch-up, departure and Activity. Active members can edit trip details from People. Guarded trip deletion, invite rotation controls and account recovery are outstanding. Use explicit `NEXT_PUBLIC_DATA_SOURCE=demo` for sample trips. See [deployed capabilities](docs/PREVIEW_STATUS.md) and [beta readiness](docs/BETA_READINESS.md).
+The deployed app supports the shared-trip lifecycle through M4, including itinerary, cost recording and correction, settlement records, catch-up, departure and Activity. Active members can edit trip details from People. Active organizers can reset invitation links. Guarded trip deletion and account recovery are outstanding. Use explicit `NEXT_PUBLIC_DATA_SOURCE=demo` for sample trips. See [deployed capabilities](docs/PREVIEW_STATUS.md) and [beta readiness](docs/BETA_READINESS.md).
 
 ## Tech stack
 

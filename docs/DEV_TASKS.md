@@ -62,7 +62,7 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [x] Edit trip details (US-26): actor-bound revisions, receipts, currency integrity and Activity
 - [ ] Delete trip with confirmation (US-27). Direct API deletion is disabled pending #84/#92.
 - [x] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
-- [ ] **S** Reset invite link (US-05). Organizer-controlled revocation is required before public launch. [#56](https://github.com/Folariin/trip-planner/issues/56)
+- [x] **S** Confirmed organizer invite rotation with exact recovery (US-05). Verify on the hosted development and production release. [#56](https://github.com/Folariin/trip-planner/issues/56)
 - [x] **S** Members list with confirmed organizer handover
 - [ ] **S** Link an email to an anonymous account (US-06)
 
