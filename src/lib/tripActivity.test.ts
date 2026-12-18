@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityCursor, activityTime, describeActivity, shareChange, type TripActivityEvent } from "./tripActivity";
+import { activityCursor, activityTime, compareActivityCursors, describeActivity, shareChange, type TripActivityEvent } from "./tripActivity";
 
 const event = (action: string, summary = "Recorded title", referenceId: string | null = "target"): TripActivityEvent => ({
   id: "1", action, summary, referenceId, actorId: "actor", at: "2026-12-17T01:02:03.123456+00:00", expenseSplit: null,
@@ -53,8 +53,16 @@ describe("activity formatting", () => {
   it("preserves the paging timestamp to microseconds and rejects malformed cursor input", () => {
     const at = event("trip.created").at;
     expect(activityCursor(at, "123")).toEqual({ at, id: 123 });
-    for (const id of ["0", "-1", "1,or", "1e2", "9007199254740993"]) expect(activityCursor(at, id)).toBeNull();
+    expect(activityCursor(at, "0")).toEqual({ at, id: 0 });
+    for (const id of ["00", "-1", "1,or", "1e2", "9007199254740993"]) expect(activityCursor(at, id)).toBeNull();
     expect(activityCursor("2026-12-17T01:02:03Z,or()", "1")).toBeNull();
+  });
+
+  it("orders creation by the full timestamp before applying the recorded ID tie-breaker", () => {
+    const creation = activityCursor("2026-12-17T01:02:03.123456Z", "0")!;
+    const older = activityCursor("2026-12-17T01:02:03.123455Z", "13")!;
+    const tied = activityCursor("2026-12-16T19:02:03.123456-06:00", "12")!;
+    expect([older, creation, tied].sort(compareActivityCursors)).toEqual([tied, creation, older]);
   });
 
   it("presents a relative label and an accessible absolute timestamp", () => {

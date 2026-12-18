@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
 import { readActivityPage } from "@/lib/api/sources/activity-reads";
 import type { Database } from "@/lib/supabase/database.types";
+import { activityCursor } from "@/lib/tripActivity";
 import { anonymousVisitor, changeMembership, localStack, newUser } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
@@ -93,3 +94,43 @@ it("pages trip events across tied timestamps and new arrivals, and retains RLS a
   ]) expect((await attempt).error?.code).toBe("42501");
   expect((await readActivityPage(owner.client, trip)).events[0].summary).toBe("New head");
 }, 45_000);
+
+it("merges synthetic creation into the ordered timeline and can page from its exact timestamp", async () => {
+  const owner = await newUser("Historical organizer");
+  const trip = randomUUID();
+  data(await owner.client.rpc("create_trip", { p_trip_id: trip, p_name: "Historical trip", p_currency: "CAD" }));
+  const empty = await readActivityPage(owner.client, trip);
+  expect(empty.events.map(({ id }) => id)).toEqual(["trip-origin"]);
+  expect(empty.older).toBeNull();
+
+  const at = empty.events[0].at;
+  const key = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("Missing local fixture credential");
+  const fixture = createClient<Database>(localStack().url, key, { auth: { persistSession: false } });
+  const insert = (timestamps: string[]) => fixture.from("activity").insert(timestamps.map((created_at) => ({
+    trip_id: trip, actor_id: owner.id, action: "legacy.unknown", summary: "Historical record", created_at,
+  }))).select("id");
+  const [older] = data(await insert([new Date(Date.parse(at) - 1000).toISOString()]));
+  expect((await readActivityPage(owner.client, trip)).events.map(({ id }) => id))
+    .toEqual(["trip-origin", String(older.id)]);
+
+  // All 19 ties sort before the synthetic key, which becomes the twentieth and last entry.
+  const ties = data(await insert(Array<string>(19).fill(at))).map(({ id }) => id).sort((a, b) => b - a).map(String);
+  const first = await readActivityPage(owner.client, trip);
+  expect(first.events.map(({ id }) => id)).toEqual([...ties, "trip-origin"]);
+  expect(first.older).toEqual(activityCursor(at, "0"));
+
+  const [arrival] = data(await insert([new Date(Date.parse(at) + 1000).toISOString()]));
+  const second = await readActivityPage(owner.client, trip, first.older!);
+  expect(second.events.map(({ id }) => id)).toEqual([String(older.id)]);
+  expect(second.latest?.id).toBe(String(arrival.id));
+  expect(second.older).toBeNull();
+  expect(new Set([...first.events, ...second.events].map(({ id }) => id)).size).toBe(21);
+
+  // On a fresh walk the same origin is now the first event on page two.
+  const refreshed = await readActivityPage(owner.client, trip);
+  expect(refreshed.events.map(({ id }) => id)).toEqual([String(arrival.id), ...ties]);
+  const next = await readActivityPage(owner.client, trip, refreshed.older!);
+  expect(next.events.map(({ id }) => id)).toEqual(["trip-origin", String(older.id)]);
+  expect(next.older).toBeNull();
+});
