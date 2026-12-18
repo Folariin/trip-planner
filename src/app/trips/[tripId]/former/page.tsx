@@ -49,7 +49,7 @@ export default async function FormerTripPage({ params, searchParams }: {
               {cost.shareCents !== null && <p className="text-sm">Your share {money(cost.shareCents)}</p>}
             </li>)}
           </ul> : <p className="text-sm text-muted">No recorded costs on this page.</p>}
-          {trip.costs.length > page.length && <Link className="font-semibold text-brand" href={`?before=${page.at(-1)!.id}`}>Older costs</Link>}
+          {trip.costs.length > page.length && <Link className="font-semibold text-brand" href={`?before=${page.at(-1)!.id}`}>More costs</Link>}
         </section>
         {trip.changes.length > 0 && <section aria-label="Changes to your costs" className="grid gap-2 rounded-2xl border border-line bg-surface p-4">
           <h2 className="font-semibold">Recent changes to your costs</h2>
