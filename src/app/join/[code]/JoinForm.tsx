@@ -9,10 +9,11 @@ import { onSuccess } from "@/lib/api/effects";
 import { forgetDeletedBrowserSession } from "@/lib/auth/browser";
 import { DISPLAY_NAME_INPUT_MAX, checkDisplayName } from "@/lib/displayName";
 
-export function JoinForm({ code, currentProfile, returning, demoTripId }: {
+export function JoinForm({ code, currentProfile, returning, returningRevision, demoTripId }: {
   code: string;
   currentProfile: CurrentUser | null;
   returning: boolean;
+  returningRevision?: number;
   demoTripId?: string;
 }) {
   const { run, busy: saving } = useMutation();
@@ -27,14 +28,16 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const owner = useRef<string | undefined>(undefined);
   const storageKey = "trip-planner:join:" + code;
-  const inMemoryAttempt = useRef<{ requestId: string; name?: string } | null>(null);
+  type Attempt = { requestId: string; name?: string; revision?: number };
+  const inMemoryAttempt = useRef<Attempt | null>(null);
   function readAttempt() {
     try {
       const value = JSON.parse(sessionStorage.getItem(storageKey + ":request") ?? "null");
-      return inMemoryAttempt.current ?? (typeof value?.requestId === "string" ? value as { requestId: string; name?: string } : null);
-    } catch { return inMemoryAttempt.current; }
+      const attempt = inMemoryAttempt.current ?? (typeof value?.requestId === "string" ? value as Attempt : null);
+      return attempt?.revision === returningRevision ? attempt : null;
+    } catch { return inMemoryAttempt.current?.revision === returningRevision ? inMemoryAttempt.current : null; }
   }
-  function saveAttempt(attempt: { requestId: string; name?: string } | null) {
+  function saveAttempt(attempt: Attempt | null) {
     inMemoryAttempt.current = attempt;
     try {
       if (attempt) sessionStorage.setItem(storageKey + ":request", JSON.stringify(attempt));
@@ -68,7 +71,7 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
     setTried(true);
     const previous = readAttempt();
     if (!previous && needsName && !check.ok) return;
-    const attempt = previous ?? { requestId: crypto.randomUUID(), name: needsName && check.ok ? check.name : undefined };
+    const attempt = previous ?? { requestId: crypto.randomUUID(), revision: returningRevision, name: needsName && check.ok ? check.name : undefined };
     await run(async () => {
       const expectedUser = demoTripId ? undefined : restoreOwner() ?? currentProfile?.id;
       const result = await joinTrip(code, attempt.name, { expectedUser, requestId: attempt.requestId, onAttempt: (user) => {
