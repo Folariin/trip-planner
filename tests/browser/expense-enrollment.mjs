@@ -42,8 +42,8 @@ try {
   await guest.waitForURL("**/catch-up?joined=1");
   await guest.getByLabel("Select Alpine lodge", { exact: true }).check();
   await visible(guest.getByText(/Additional recorded shares if confirmed:.*\$5/));
-  await visible(guest.getByText(/Split Payer.*\$10\.01 recorded.*\$5\.01 hypothetical/));
-  await visible(guest.getByText(/Late Guest.*No recorded share recorded.*\$5 hypothetical/));
+  await visible(guest.getByText(/Split Payer.*Recorded:.*\$10\.01.*Hypothetical:.*\$5\.01/));
+  await visible(guest.getByText(/Late Guest.*Recorded: No share.*Hypothetical:.*\$5/));
   assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 
   await guest.route("**/rest/v1/rpc/write_expense_enrollment", async (route) => {
@@ -63,7 +63,7 @@ try {
 
   await link(notices, "Review undo").click();
   await visible(payer.getByText("Remove Late Guest and redistribute their share among the remaining participants."));
-  await visible(payer.getByText(/Split Payer.*\$5\.01 recorded.*\$10\.01 hypothetical/));
+  await visible(payer.getByText(/Split Payer.*Recorded:.*\$5\.01.*Hypothetical:.*\$10\.01/));
   payer.once("dialog", (dialog) => dialog.accept());
   await button(payer, "Confirm removal").click();
   await visible(payer.getByText("Removal is no longer available for this split. Review the current expense in Money."));

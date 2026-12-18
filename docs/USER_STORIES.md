@@ -269,7 +269,8 @@ As a **late joiner**, I want to pick which existing costs I'm part of and see my
 
 As a **payer or organizer**, I want to be told when someone joins a cost and be able to undo it, so that nobody's split changes without my knowledge.
 
-- [x] The payer sees who joined and how their share changed in Money. The general activity feed remains separate.
+- [x] The payer sees who joined and how their share changed in Money.
+- [ ] Show the notice in the general activity feed (PR P).
 - [x] The active payer or organizer can preview and confirm removal from an eligible equal split.
 - [x] Other profiles cannot remove participants through the enrollment writer.
 

@@ -40,6 +40,15 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
     return { tripId, actorId, requestId: randomUUID(), changes, removeUser };
   }
 
+  const solo = data(await owner.client.rpc("create_expense", {
+    p_trip_id: tripId, p_actor_id: owner.id, p_request_id: randomUUID(), p_title: "Solo share",
+    p_amount_cents: 1, p_paid_by: a.id, p_member_ids: [a.id],
+  }));
+  expect(await writeSupabaseExpenseEnrollment(owner.client, request(owner.id, [
+    { expenseId: solo, revision: 1, shares: {} },
+  ], a.id))).toMatchObject({ ok: false, error: { code: "conflict" } });
+  expect((await find(solo)).revision).toBe(1);
+
   await seedSettlement(tripId, b.id, a.id, 7, true);
   await seedSettlement(tripId, c.id, a.id, 5, false);
   const history = await read.listSettlements(tripId);
@@ -68,7 +77,8 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
   }]))).toMatchObject({ ok: false, error: { code: "conflict" } });
 
   const { url, key } = localStack();
-  const session = data(await guest.client.auth.getSession()).session!;
+  const { data: { session } } = await guest.client.auth.getSession();
+  if (!session) throw new Error("Missing enrollment test session");
   let dropped = false;
   const unreliable = createClient<Database>(url, key, {
     accessToken: async () => session.access_token,
