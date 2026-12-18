@@ -9,6 +9,7 @@ const names = new Map([["target", "Sam"], ["actor", "Alex"]]);
 describe("activity formatting", () => {
   it.each([
     ["trip.created", "Created the trip"],
+    ["trip.updated", "Edited trip details"],
     ["member.joined", "Joined the trip"], ["member.left", "Left the trip"], ["member.rejoined", "Rejoined the trip"],
     ["item.created", "Added an itinerary item"], ["item.updated", "Edited an itinerary item"], ["item.deleted", "Deleted an itinerary item"],
     ["item.participation_changed", "Changed activity participation"],

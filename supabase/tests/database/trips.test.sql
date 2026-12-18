@@ -49,7 +49,8 @@ select is(
 select throws_ok(
   $$select public.create_trip('10000000-0000-0000-0000-000000000001', 'Changed', 'USD')$$,
   'PT409', null, 'A different payload conflicts with the original request');
-update public.trips set name = 'Edited later' where id = '10000000-0000-0000-0000-000000000001';
+select public.update_trip('10000000-0000-0000-0000-000000000001', auth.uid(),
+  gen_random_uuid(), 1, 'Edited later', 'EUR');
 select is(
   public.create_trip('10000000-0000-0000-0000-000000000001', repeat('🚆', 100), 'EUR'),
   '10000000-0000-0000-0000-000000000001'::uuid, 'The exact original request still replays after an edit');
