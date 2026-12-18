@@ -92,7 +92,7 @@ export function EnrollmentPanel({ tripId, actorId, previews, names, currency, en
             <details open={!!removeUser || chosen}>
               <summary className="cursor-pointer text-sm font-semibold">View before and after shares</summary>
               <ul className="mt-2 grid gap-1 text-sm">
-                {ids.map((id) => <li key={id}>{name(id)} · {id in before ? money(before[id]) : "No recorded share"} recorded → {id in next ? money(next[id]) : "Removed"} hypothetical</li>)}
+                {ids.map((id) => <li key={id}>{name(id)} · Recorded: {id in before ? money(before[id]) : "No share"} → Hypothetical: {id in next ? money(next[id]) : "Removed"}</li>)}
               </ul>
             </details>
             {enabled && !removeUser && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
