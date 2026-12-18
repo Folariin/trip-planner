@@ -113,7 +113,7 @@ try {
   await guest.goto(expenseOnly.invite);
   await button(guest, "Join the trip").click();
   await guest.waitForURL("**/catch-up?joined=1");
-  await visible(guest.getByRole("heading", { name: "Grocery receipt" }));
+  await visible(guest.getByRole("region", { name: "Recorded expenses" }).getByRole("heading", { name: "Grocery receipt" }));
   console.log("PASS mobile join, Realtime recorded shares, Plan filter, skip and revisit, former-member and rejoin access, empty and expense-only routing");
 } finally {
   await app.close();
