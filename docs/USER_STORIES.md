@@ -222,7 +222,6 @@ As the **payer, the person who added it, or the organizer**, I want to fix or de
 - [x] Other members can see the expense but not change it
 - [x] Corrections and deletions appear in the activity feed with who made them
 
-
 ### US-13 See balances
 *Milestone 3*
 

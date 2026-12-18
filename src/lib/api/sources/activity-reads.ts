@@ -8,7 +8,7 @@ type ActivityRow = Pick<Database["public"]["Tables"]["activity"]["Row"],
   "id" | "actor_id" | "action" | "summary" | "ref_id" | "created_at" | "expense_split">;
 
 function requireRead<T>({ data, error }: { data: T; error: unknown }): NonNullable<T> {
-  if (error || data === null) throw new Error("Activity could not be loaded");
+  if (error || data === null || data === undefined) throw new Error("Activity could not be loaded");
   return data;
 }
 
@@ -62,5 +62,5 @@ export async function readActivityPage(client: SupabaseClient<Database>, tripId:
       events.push(created);
     }
   }
-  return { events, older: more ? last : null, latest: latest ? mapActivity(latest) : null };
+  return { asOf: Date.now(), events, older: more ? last : null, latest: latest ? mapActivity(latest) : null };
 }

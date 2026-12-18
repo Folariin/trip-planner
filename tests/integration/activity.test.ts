@@ -51,6 +51,23 @@ it("pages trip events across tied timestamps and new arrivals, and retains RLS a
   expect(first.events.map((row) => row.id)).toEqual(ids.slice(0, 20));
   expect(first.older?.at).toMatch(/\.\d{6}/);
 
+  const { data: { session } } = await guest.client.auth.getSession();
+  if (!session) throw new Error("Missing activity test session");
+  const capped = createClient<Database>(url, localStack().key, {
+    accessToken: async () => session.access_token,
+    global: { fetch: (input, init) => {
+      const target = new URL(String(input));
+      if (target.pathname.endsWith("/activity") && Number(target.searchParams.get("limit")) > 3) {
+        target.searchParams.set("limit", "3");
+      }
+      return fetch(target, init);
+    } },
+  });
+  const cappedFirst = await readActivityPage(capped, trip);
+  expect(cappedFirst.events.map((row) => row.id)).toEqual(ids.slice(0, 3));
+  expect(cappedFirst.older).not.toBeNull();
+  expect((await readActivityPage(capped, trip, cappedFirst.older!)).events.map((row) => row.id)).toEqual(ids.slice(3, 6));
+
   const inserted = data(await fixture.from("activity").insert({
     trip_id: trip, actor_id: owner.id, action: "legacy.unknown", summary: "New head",
     created_at: new Date(later + 2000).toISOString(),
