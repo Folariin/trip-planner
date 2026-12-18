@@ -63,7 +63,7 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [ ] **S** Delete trip with confirmation (US-27)
 - [x] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
 - [ ] **S** Reset invite link (US-05). Organizer-controlled revocation is required before public launch. [#56](https://github.com/Folariin/trip-planner/issues/56)
-- [ ] **S** Members list, with organizer handover (`set_member_role()`)
+- [x] **S** Members list with confirmed organizer handover
 - [ ] **S** Link an email to an anonymous account (US-06)
 
 **Done when:** you create a trip on your laptop, join it from your phone, and both see the same members.
@@ -110,7 +110,7 @@ Goal: the feature this app exists for.
 - [x] **M** Join existing equal costs with an atomic share preview and confirmation (US-16)
 - [x] **S** In-app payer notice and guarded undo (US-22)
 - [x] **S** "What applies to me" filter (US-17)
-- [ ] **M** Leave a trip with `leave_trip()`; left members shown in balances (US-23)
+- [x] **M** Confirm departure, preserve financial obligations and show former members (US-23)
 - [ ] **M** Activity feed from the `activity` table (US-18)
 
 **Done when:** a 5th friend joins a 4-person trip, picks their costs, everyone's balances update, and the payer can see and undo it.

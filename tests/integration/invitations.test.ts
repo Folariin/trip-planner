@@ -6,7 +6,7 @@ import { joinSupabaseTrip } from "@/lib/api/sources/invite-writes";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { readCurrentUser, supabaseIdentity } from "@/lib/auth/supabase";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing test data");
@@ -39,7 +39,7 @@ it("allows a visitor to see exactly the invite projection without returning IDs 
   const { organizer, tripId, code } = await createTrip();
   const former = await newUser("Former");
   data(await former.client.rpc("join_trip", { p_invite_code: code, p_display_name: "Former" }));
-  expect((await former.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(former.client, tripId)).error).toBeNull();
 
   const visitor = anonymousVisitor();
   const projection = data(await visitor.rpc("get_trip_preview", { p_invite_code: code }).single());
@@ -111,7 +111,7 @@ it("reactivates a former organizer once as a member and preserves earlier shares
   const { organizer, tripId, code } = await createTrip();
   const member = await newUser("Bea");
   data(await member.client.rpc("join_trip", { p_invite_code: code }));
-  expect((await organizer.client.rpc("set_member_role", { p_trip_id: tripId, p_user_id: member.id, p_role: "organizer" })).error).toBeNull();
+  expect((await changeMembership(organizer.client, tripId, member.id, "organizer")).error).toBeNull();
   const earlier = data(await member.client.from("trip_members").select("joined_at,role")
     .eq("trip_id", tripId).eq("user_id", member.id).single());
   expect(earlier.role).toBe("organizer");
@@ -120,7 +120,7 @@ it("reactivates a former organizer once as a member and preserves earlier shares
     p_member_ids: [organizer.id, member.id],
   }));
   await seedSettlement(tripId, member.id, organizer.id, 20, true);
-  expect((await member.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(member.client, tripId)).error).toBeNull();
   const me = await readCurrentUser(member.client);
   await expect(readInviteMembership(member.client, code, me)).resolves.toEqual({ tripId, status: "left" });
   const oldMoney = [await tripReads(member.client).listExpenses(tripId), await tripReads(member.client).listSettlements(tripId)];

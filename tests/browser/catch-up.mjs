@@ -97,7 +97,11 @@ try {
   await guest.goto(main.invite);
   await guest.waitForURL("**/plan");
 
-  assert.equal((await visitor.rpc("leave_trip", { p_trip_id: main.id })).error, null);
+  const membership = await visitor.from("trip_members").select("revision").eq("trip_id", main.id).eq("user_id", user.user.id).single();
+  assert.equal(membership.error, null);
+  assert.equal((await visitor.rpc("write_trip_membership", {
+    p_trip_id: main.id, p_actor_id: user.user.id, p_request_id: crypto.randomUUID(), p_revision: membership.data.revision,
+  })).error, null);
   await guest.goto(base + "/trips/" + main.id + "/catch-up");
   await visible(guest.getByText(/You’ve left this trip/));
   await visible(guest.getByText(/Your recorded share:.*\$0/));

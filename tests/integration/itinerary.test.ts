@@ -6,7 +6,7 @@ import { attemptItemRequest } from "@/lib/api/item-request";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { writeSupabaseItem } from "@/lib/api/sources/item-writes";
 import type { ItemMutation } from "@/lib/api/item-input";
-import { anonymousVisitor, localStack, newUser } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser } from "./local-stack";
 
 function requireData<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -67,7 +67,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
 
   const next = { ...create, requestId: randomUUID() };
   await expect(writeSupabaseItem(organizer.client, next)).resolves.toMatchObject({ ok: true });
-  expect((await member.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(member.client, tripId)).error).toBeNull();
   await expect(reads.listItems(tripId)).resolves.toHaveLength(1);
   await expect(writeSupabaseItem(member.client, remove)).resolves.toMatchObject({ ok: false, error: { code: "forbidden" } });
   for (const user of [member, outsider]) {

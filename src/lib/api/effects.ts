@@ -27,9 +27,8 @@ export const onSuccess = {
   updateTrip: () => stay("Trip updated"),
   deleteTrip: () => go("Trip deleted", "/"),
   joinTrip: ({ tripId }: { tripId: string }) => go("You’re in!", `/trips/${tripId}/catch-up?joined=1`),
-  leaveTrip: () => go("You left the trip. What you paid and owe still counts.", "/"),
+  writeTripMembership: (roleChange: boolean) => stay(roleChange ? "Organizer role updated." : "You left the trip. Your financial history stays available."),
   resetInviteCode: () => stay("New invite link made. The old one no longer works."),
-  setMemberRole: () => stay("Roles updated"),
   linkEmail: () => stay("Email linked. Your trips are safe."),
 
   // Planning

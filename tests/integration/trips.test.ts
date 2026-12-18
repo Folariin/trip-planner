@@ -6,7 +6,7 @@ import { createSupabaseTrip } from "@/lib/api/sources/trip-writes";
 import { decodeTripRequest, encodeTripRequest } from "@/lib/api/trip-request";
 import { supabaseIdentity } from "@/lib/auth/supabase";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser, seedSettlement, type TestClient } from "./local-stack";
 
 const porto = { name: "Porto", destination: "Portugal", currency: "EUR", startDate: "2027-04-05", endDate: "2027-04-07" };
 
@@ -111,7 +111,7 @@ describe("real trip creation and retrieval", () => {
     }));
     await seedSettlement(id, bea.id, alex.id, 20, true);
     await seedSettlement(id, bea.id, alex.id, 10, false);
-    expect((await bea.client.rpc("leave_trip", { p_trip_id: id })).error).toBeNull();
+    expect((await changeMembership(bea.client, id)).error).toBeNull();
 
     const reads = tripReads(bea.client);
     await expect(reads.listMyTrips()).resolves.toMatchObject([{ id, myStatus: "left", memberCount: 1, myNetCents: -30 }]);

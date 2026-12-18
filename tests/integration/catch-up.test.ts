@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { activityGroups, appliesToItem, hasCatchUpContent, planCatchUp } from "@/lib/catchUp";
-import { anonymousVisitor, newUser } from "./local-stack";
+import { changeMembership, anonymousVisitor, newUser } from "./local-stack";
 
 it("keeps the ledger unchanged across late join, departure and rejoin", async () => {
   const organizer = await newUser("Catch-up payer");
@@ -44,7 +44,7 @@ it("keeps the ledger unchanged across late join, departure and rejoin", async ()
     p_title: "Existing commitment", p_amount_cents: 325, p_paid_by: organizer.id, p_member_ids: [guest.id],
   });
   expect(existing.error).toBeNull();
-  expect((await guest.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(guest.client, tripId)).error).toBeNull();
   const historical = await guestReads.listExpenses(tripId);
   const active = await getActive();
   expect(planCatchUp(historical, guest.id, active)).toEqual(expect.arrayContaining([

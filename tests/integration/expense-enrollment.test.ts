@@ -6,7 +6,7 @@ import { writeSupabaseExpenseEnrollment } from "@/lib/api/sources/enrollment-wri
 import type { TripExpense } from "@/lib/api/types";
 import { previewEnrollment, shareMap } from "@/lib/expenseEnrollment";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, seedSettlement } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser, seedSettlement } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -147,7 +147,7 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
   const departureRequest = request(member.id, [make(beforeDeparture, member.id)]);
   const [outcome, leave] = await Promise.all([
     writeSupabaseExpenseEnrollment(member.client, departureRequest),
-    member.client.rpc("leave_trip", { p_trip_id: tripId }),
+    changeMembership(member.client, tripId),
   ]);
   expect(leave.error).toBeNull();
   const afterDeparture = await find(departureExpenseId);
@@ -159,7 +159,7 @@ it("joins a fifth participant atomically, matches cent previews, recovers receip
   }
   expect(await writeSupabaseExpenseEnrollment(member.client, request(member.id, [make(await find(penny), member.id)])))
     .toMatchObject({ ok: false, error: { code: "forbidden" } });
-  expect((await a.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(a.client, tripId)).error).toBeNull();
   const locked = await find(penny);
   expect(await writeSupabaseExpenseEnrollment(other.client, request(other.id, [make(locked, other.id)])))
     .toMatchObject({ ok: false, error: { code: "conflict" } });

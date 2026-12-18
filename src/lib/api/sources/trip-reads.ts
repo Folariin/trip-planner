@@ -112,7 +112,7 @@ export function tripReads(client: SupabaseClient<Database>) {
   const canRead = async (id: string) => isTripId(id) && !!(await who());
 
   const membersFor = (id: string) => readAll(
-    (from, to) => client.from("trip_members").select("user_id,role,status,joined_at", { count: "exact" })
+    (from, to) => client.from("trip_members").select("user_id,role,status,joined_at,revision", { count: "exact" })
       .eq("trip_id", id).order("joined_at").order("user_id").range(from, to),
     (member) => member.user_id,
   );
@@ -215,7 +215,7 @@ export function tripReads(client: SupabaseClient<Database>) {
         ...tripDetails(row),
         members: members.map((member) => ({
           id: member.user_id, displayName: names.get(member.user_id) ?? "Trip member",
-          role: member.role, status: member.status, joinedAt: member.joined_at,
+          role: member.role, status: member.status, joinedAt: member.joined_at, revision: member.revision,
         })),
       };
     },

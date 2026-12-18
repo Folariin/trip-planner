@@ -117,15 +117,14 @@ select 'authenticated', f from unnest(array[
   'get_trip_preview(text)',
   'get_trip_invite_code(uuid)',
   'get_invite_membership(text)',
-  'join_trip(text,text,uuid)',
-  'leave_trip(uuid)',
-  'set_member_role(uuid,uuid,member_role)',
+  'join_trip(text,text,uuid,uuid)',
   'reset_invite_code(uuid)',
   'create_expense(uuid,uuid,uuid,text,bigint,uuid,uuid[],uuid,jsonb)',
   'update_expense(uuid,uuid,uuid,uuid,integer,text,bigint,uuid,uuid[],jsonb)',
   'delete_expense(uuid,uuid,uuid,uuid,integer,boolean)',
   'write_itinerary_item(uuid,uuid,uuid,uuid,integer,jsonb)',
   'write_settlement(uuid,uuid,uuid,text,uuid,uuid,bigint)',
+  'write_trip_membership(uuid,uuid,uuid,integer,uuid,member_role)',
   'write_expense_enrollment(uuid,uuid,uuid,jsonb,uuid)',
   'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;

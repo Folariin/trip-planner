@@ -27,6 +27,20 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const owner = useRef<string | undefined>(undefined);
   const storageKey = "trip-planner:join:" + code;
+  const inMemoryAttempt = useRef<{ requestId: string; name?: string } | null>(null);
+  function readAttempt() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(storageKey + ":request") ?? "null");
+      return inMemoryAttempt.current ?? (typeof value?.requestId === "string" ? value as { requestId: string; name?: string } : null);
+    } catch { return inMemoryAttempt.current; }
+  }
+  function saveAttempt(attempt: { requestId: string; name?: string } | null) {
+    inMemoryAttempt.current = attempt;
+    try {
+      if (attempt) sessionStorage.setItem(storageKey + ":request", JSON.stringify(attempt));
+      else sessionStorage.removeItem(storageKey + ":request");
+    } catch { /* The open form still keeps the attempt. */ }
+  }
   const check = checkDisplayName(name);
   const fieldError = check.ok ? null : check.message;
 
@@ -52,15 +66,22 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
     e.preventDefault();
     if (confirmingRestart) return;
     setTried(true);
-    if (needsName && !check.ok) return;
-    const displayName = needsName && check.ok ? check.name : undefined;
+    const previous = readAttempt();
+    if (!previous && needsName && !check.ok) return;
+    const attempt = previous ?? { requestId: crypto.randomUUID(), name: needsName && check.ok ? check.name : undefined };
     await run(async () => {
       const expectedUser = demoTripId ? undefined : restoreOwner() ?? currentProfile?.id;
-      const result = await joinTrip(code, displayName, { expectedUser, onAttempt: saveOwner });
-      if (result.ok) saveOwner();
+      const result = await joinTrip(code, attempt.name, { expectedUser, requestId: attempt.requestId, onAttempt: (user) => {
+        saveOwner(user);
+        saveAttempt(attempt);
+      } });
+      if (result.ok) {
+        saveOwner();
+        saveAttempt(null);
+      }
       else if (result.error.code === "recovery_session_required") setRecovery("session_lost");
       else if (result.error.code === "recovery_account_deleted") setRecovery("account_deleted");
-      else if (result.error.code === "profile_required") setRequireName(true);
+      else if (result.error.code === "profile_required") { saveAttempt(null); setRequireName(true); }
       return result;
     }, onSuccess.joinTrip);
   }
@@ -83,6 +104,7 @@ export function JoinForm({ code, currentProfile, returning, demoTripId }: {
       }
     }
     saveOwner();
+    saveAttempt(null);
     setConfirmingRestart(false);
     setRecovery(null);
     router.refresh();

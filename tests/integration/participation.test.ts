@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { computeBudget } from "@/lib/budget";
-import { anonymousVisitor, newUser } from "./local-stack";
+import { changeMembership, anonymousVisitor, newUser } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -58,7 +58,7 @@ it("serializes participation, preserves Everyone and Nobody, and leaves paid sha
     p_member_ids: [creator.id, organizer.id],
   }));
   data(await set(creator, false, creator.id));
-  expect((await creator.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(creator.client, tripId)).error).toBeNull();
   const before = (await reads.listItems(tripId))[0];
   expect((await set(creator, false, member.id)).error?.code).toBe("42501");
   expect((await creator.client.from("item_participants").delete().eq("item_id", itemId)).error?.code).toBe("42501");
@@ -85,7 +85,7 @@ it("serializes participation, preserves Everyone and Nobody, and leaves paid sha
   // Adding a member concurrently with their departure can never leave them
   // on the roster once leave_trip has finished.
   const [concurrentAdd, leave] = await Promise.all([
-    set(organizer, true, creator.id), creator.client.rpc("leave_trip", { p_trip_id: tripId }),
+    set(organizer, true, creator.id), changeMembership(creator.client, tripId),
   ]);
   if (concurrentAdd.error) expect(concurrentAdd.error.code).toBe("42501");
   expect(leave.error).toBeNull();

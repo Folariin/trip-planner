@@ -79,7 +79,11 @@ try {
       to_user: ownerId.data.created_by, amount_cents: 200, confirmed_at: null },
   ]);
   assert.equal(fixture.error, null);
-  assert.equal((await former.rpc("leave_trip", { p_trip_id: tripId })).error, null);
+  const membership = await former.from("trip_members").select("revision").eq("trip_id", tripId).eq("user_id", auth.data.user.id).single();
+  assert.equal(membership.error, null);
+  assert.equal((await former.rpc("write_trip_membership", {
+    p_trip_id: tripId, p_actor_id: auth.data.user.id, p_request_id: crypto.randomUUID(), p_revision: membership.data.revision,
+  })).error, null);
 
   const formerRow = guest.getByRole("region", { name: "Where everyone stands" }).getByRole("listitem").filter({ hasText: "Departing Traveler" });
   await visible(formerRow.getByText("Left trip"));

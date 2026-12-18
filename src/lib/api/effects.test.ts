@@ -15,8 +15,8 @@ describe("what happens after a successful write", () => {
     expect(onSuccess.writeExpenseEnrollment(false)).toMatchObject({ refresh: true });
   });
 
-  it("goes home after leaving or deleting a trip", () => {
-    expect(onSuccess.leaveTrip().navigate).toBe("/");
+  it("refreshes after leaving and goes home after deleting a trip", () => {
+    expect(onSuccess.writeTripMembership(false)).toMatchObject({ refresh: true });
     expect(onSuccess.deleteTrip().navigate).toBe("/");
   });
 

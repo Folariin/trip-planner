@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { useMutation } from "@/components/useMutation";
-import { leaveTrip, linkEmail, resetInviteCode } from "@/lib/api";
+import { linkEmail, resetInviteCode } from "@/lib/api";
 import { onSuccess } from "@/lib/api/effects";
 
 export function InviteCard({
@@ -95,42 +95,5 @@ export function LinkEmail() {
         </button>
       </div>
     </form>
-  );
-}
-
-export function LeaveTrip({ tripId, isOnlyOrganizer }: { tripId: string; isOnlyOrganizer: boolean }) {
-  const { run, busy } = useMutation();
-  const [confirming, setConfirming] = useState(false);
-
-  if (isOnlyOrganizer) {
-    return <p className="text-center text-sm text-muted">To leave, first make someone else an organizer.</p>;
-  }
-
-  return confirming ? (
-    <div className="flex flex-col gap-3 rounded-2xl border border-owe/30 bg-owe-soft p-4">
-      <p className="text-sm">
-        You’ll stop seeing plan changes, but what you paid and owe stays, so you can still settle up. Payers of costs
-        you’re in will be told.
-      </p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            if (await run(() => leaveTrip(tripId), onSuccess.leaveTrip)) setConfirming(false);
-          }}
-          className="h-11 flex-1 rounded-xl bg-owe font-semibold text-white disabled:opacity-60"
-        >
-          Leave trip
-        </button>
-        <button type="button" onClick={() => setConfirming(false)} className="h-11 flex-1 rounded-xl border border-line bg-surface font-semibold">
-          Stay
-        </button>
-      </div>
-    </div>
-  ) : (
-    <button type="button" onClick={() => setConfirming(true)} className="h-11 text-sm font-semibold text-owe">
-      Leave this trip
-    </button>
   );
 }

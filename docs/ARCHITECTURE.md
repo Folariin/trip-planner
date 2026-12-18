@@ -138,8 +138,8 @@ The app never writes to `expenses`, `expense_shares`, `settlements` or `trip_mem
 | `cancel_settlement(settlement)` | Either person | Cancels an unconfirmed payment |
 | `get_trip_preview(code)` | Any role with the link | See trip context and active display names |
 | `write_itinerary_item(trip, request, actor, item_id, revision, item)` | Active members | Validates and creates, edits or deletes an itinerary item; logs changes |
-| `join_trip(code, name, expected_user)` / `leave_trip(trip)` | Signed-in users | Join or rejoin with an invite code; leave (soft) |
-| `set_member_role(trip, user, role)` | Organizer | Hand over or share the organizer role |
+| `join_trip(code, name, expected_user, request_id)` | Signed-in users | Join or reactivate the original membership with an invite |
+| `write_trip_membership()` | Active member or organizer | Confirm departure or change an organizer role |
 | `reset_invite_code(trip)` | Organizer | Makes old invite links stop working |
 
 As a safety net, a constraint trigger checks at commit that every expense's shares add up to its amount, whoever wrote them.
@@ -472,3 +472,12 @@ The writer takes the same trip and roster locks as expense management and locks 
 Request receipts are keyed by trip, actor and request UUID. The receipt, share changes and structured activity records commit together. Exact retries return the original count without creating new activity. Conflicting request reuse is rejected. Browser recovery uses the original tab’s session storage. A former member can see their recorded history and recover an already committed request without making a new mutation.
 
 Money shows up to thirty recent share notices relevant to the payer or an active organizer. Each records the actor and affected member, the expense and its new revision, and before and after shares. Realtime invalidates the existing trip views when an event commits. A join notice links to undo only while its revision is current. Undo previews a new removal and is subject to the same authorization and revision checks. The legacy join and remove RPCs stay revoked. General activity feed, out-of-app delivery and read receipts are outside this flow.
+
+
+### Departure, handover and rejoining (PR O)
+
+People shows recorded shares, amounts paid, confirmed net balance and pending payment count before departure. Departure marks the existing membership left and removes explicit attendance. Everyone is computed with the active roster. Expenses, shares and settlements are untouched. Former members can still read trip history and settle their balances. Payers see expense-specific departure notices in Money, and the structured activity also identifies the departing actor. Former shares remain protected by expense correction and enrollment rules.
+
+Departure and organizer changes use an exclusive trip row lock. Invitations take the shared trip lock, expense writers take a key-share lock, participation takes a no-key-update lock, and settlements also take the exclusive lock. The membership writer checks the actor and current target revision under that lock. It requires another active organizer before departure or demotion of an organizer. Legacy leave and role RPC execution remains revoked.
+
+The same transaction saves the actor-bound request receipt, membership revision, attendance cleanup and activity. Exact retries recover the original outcome even after a later rejoin. Rejoining through an invitation reactivates the existing row as an ordinary member with the original joined date. It does not restore explicit attendance or create expense shares. Browser invitation attempts preserve the profile, request UUID and submitted name. Existing invitation clients can omit the receipt UUID. Receipt recovery uses the current tab’s session storage.
