@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { anonymousVisitor, newUser, type TestClient } from "./local-stack";
+import { changeMembership, anonymousVisitor, newUser, type TestClient } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -66,7 +66,7 @@ it("delivers committed trip invalidations to members, not outsiders or other tri
       p_trip_id: trip, p_actor_id: owner.id, p_request_id: randomUUID(), p_item_id: item, p_revision: 2,
     }));
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("item.deleted");
-    expect((await guest.client.rpc("leave_trip", { p_trip_id: trip })).error).toBeNull();
+    expect((await changeMembership(guest.client, trip)).error).toBeNull();
     await expect.poll(() => own.events, { timeout: 8_000 }).toContain("member.left");
     await expect.poll(() => member.events, { timeout: 8_000 }).toContain("member.left");
     expect((await guest.client.rpc("write_itinerary_item", {

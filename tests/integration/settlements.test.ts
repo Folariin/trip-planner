@@ -5,7 +5,7 @@ import { writeSupabaseSettlement } from "@/lib/api/sources/settlement-writes";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { summarizeBalances } from "@/lib/balances";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser } from "./local-stack";
 
 it("serializes payment records on the ledger, recovers retries and keeps immutable history", async () => {
   const recipient = await newUser("Creditor");
@@ -24,7 +24,7 @@ it("serializes payment records on the ledger, recovers retries and keeps immutab
     p_trip_id: trip, p_actor_id: recipient.id, p_request_id: randomUUID(), p_title: "Rental",
     p_amount_cents: 1001, p_paid_by: recipient.id, p_member_ids: [sender.id],
   })).error).toBeNull();
-  expect((await sender.client.rpc("leave_trip", { p_trip_id: trip })).error).toBeNull();
+  expect((await changeMembership(sender.client, trip)).error).toBeNull();
 
   const read = tripReads(sender.client);
   const record = (amountCents: number) => ({
@@ -116,7 +116,7 @@ it("allows a former recipient to confirm a payment on their historical balance",
     p_trip_id: trip, p_actor_id: organizer.id, p_request_id: randomUUID(), p_title: "Lunch",
     p_amount_cents: 501, p_paid_by: creditor.id, p_member_ids: [organizer.id],
   })).error).toBeNull();
-  expect((await creditor.client.rpc("leave_trip", { p_trip_id: trip })).error).toBeNull();
+  expect((await changeMembership(creditor.client, trip)).error).toBeNull();
   const payment = await organizer.client.rpc("write_settlement", {
     p_trip_id: trip, p_actor_id: organizer.id, p_request_id: randomUUID(), p_operation: "record",
     p_to_user: creditor.id, p_amount_cents: 501,

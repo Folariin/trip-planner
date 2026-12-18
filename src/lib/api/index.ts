@@ -5,6 +5,7 @@
  * - Identity, trip creation, and joining work in Supabase mode. Other writes remain explicit stubs.
  */
 import type { EnrollmentRequest } from "../expenseEnrollment";
+import type { MembershipRequest } from "../tripMembership";
 import { isDemoMode } from "../config";
 import type { JoinOptions } from "./sources/invite-writes";
 import type { SettlementRequest } from "./settlement-request";
@@ -76,17 +77,18 @@ export async function joinTrip(code: string, displayName?: string, options: Omit
   return joinSupabaseTrip(createClient(), browserIdentity(), code, displayName, options);
 }
 
-/** DB: leave_trip(trip) */
-export const leaveTrip: (tripId: string) => Promise<Result<null>> = () =>
-  notImplemented("Leaving the trip");
+/** Actor-bound departure and organizer role changes. */
+export async function writeTripMembership(request: MembershipRequest): Promise<Result<string>> {
+  if (isDemoMode()) return notImplemented("Changing trip membership");
+  const [{ createClient }, { writeSupabaseMembership }] = await Promise.all([
+    import("../supabase/client"), import("./sources/membership-writes"),
+  ]);
+  return writeSupabaseMembership(createClient(), request);
+}
 
 /** DB: reset_invite_code(trip) */
 export const resetInviteCode: (tripId: string) => Promise<Result<{ inviteCode: string }>> = () =>
   notImplemented("Resetting the invite link");
-
-/** DB: set_member_role(trip, user, role) */
-export const setMemberRole: (tripId: string, userId: MemberId, role: "organizer" | "member") => Promise<Result<null>> = () =>
-  notImplemented("Changing roles");
 
 /** Auth: link an email to an anonymous account */
 export const linkEmail: (email: string) => Promise<Result<null>> = () =>

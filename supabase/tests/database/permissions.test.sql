@@ -104,18 +104,18 @@ select throws_ok($$ select public.set_item_participation(test_get('hike'), true,
 
 -- ---------------------------------------------------------------- leaving
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
-select public.leave_trip(test_get('trip'));
+select public.write_trip_membership(test_get('trip'), auth.uid(), gen_random_uuid(), 1);
 select is((select count(*)::int from public.expense_shares where user_id = auth.uid()), 1,
   'Someone who left keeps their share, so balances still add up');
 
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
-select throws_like($$ select public.leave_trip(test_get('trip')) $$, '%someone else organizer%',
+select throws_like($$ select public.write_trip_membership(test_get('trip'), auth.uid(), gen_random_uuid(), 1) $$, '%at least one organizer%',
   'The only organizer cannot leave');
-select throws_like($$ select public.set_member_role(test_get('trip'), auth.uid(), 'member') $$, '%at least one organizer%',
+select throws_like($$ select public.write_trip_membership(test_get('trip'), auth.uid(), gen_random_uuid(), 1, auth.uid(), 'member') $$, '%at least one organizer%',
   'A trip always keeps an organizer');
 
 select public.test_as('00000000-0000-0000-0000-0000000000d4');
-select throws_like($$ select public.set_member_role(test_get('trip'), auth.uid(), 'organizer') $$, '%Only an organizer%',
+select throws_like($$ select public.write_trip_membership(test_get('trip'), auth.uid(), gen_random_uuid(), 1, auth.uid(), 'organizer') $$, '%eligible active members%',
   'A member cannot make themselves organizer');
 
 -- ---------------------------------------------------------------- settlements

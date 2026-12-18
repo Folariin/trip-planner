@@ -24,7 +24,7 @@ export const SUPABASE_FEATURES: Readonly<Record<Feature, boolean>> = {
   expenses: true,
   settlements: true,
   participation: true,
-  leaving: false,
+  leaving: true,
   emailLinking: false,
   catchUp: true,
 };

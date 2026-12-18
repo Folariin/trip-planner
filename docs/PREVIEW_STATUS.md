@@ -76,9 +76,8 @@ Supabase serves a limited public preview for a valid invitation code. Demo mode 
 | `updateTrip` | update `trips` | — | stay, refresh | ⬜ no screen (US-26) |
 | `deleteTrip` | delete `trips` | — | → My trips | ⬜ no screen (US-27) |
 | `joinTrip` | `join_trip()` | Invite link | → Plan | ✅ Supabase · 🟡 demo |
-| `leaveTrip` | `leave_trip()` | People | → My trips | 🟡 |
+| `writeTripMembership` | `write_trip_membership()` | People, confirmed departure or role change | stay, refresh | ✅ |
 | `resetInviteCode` | `reset_invite_code()` | People (organizer only) | stay, refresh | 🟡 |
-| `setMemberRole` | `set_member_role()` | — | stay, refresh | ⬜ no screen |
 | `linkEmail` | Supabase Auth | People | stay, refresh | 🟡 |
 | `writeItem` | `write_itinerary_item()` | Plan | Refresh after creating, editing, changing status or deleting | ✅ Supabase |
 

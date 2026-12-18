@@ -5,7 +5,7 @@ import { writeSupabaseExpense } from "@/lib/api/sources/expense-writes";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { computeBudget } from "@/lib/budget";
 import type { Database } from "@/lib/supabase/database.types";
-import { anonymousVisitor, localStack, newUser, seedSettlement } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser, seedSettlement } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -125,7 +125,7 @@ it("corrects and deletes custom expenses transactionally without touching record
     ...reassign, p_actor_id: organizer.id, p_revision: 2, p_request_id: randomUUID(), p_paid_by: payer.id,
     p_member_ids: [organizer.id], p_custom_shares: [{ user_id: organizer.id, share_cents: 1401 }],
   }))).toBe(payerOnly);
-  expect((await payer.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(payer.client, tripId)).error).toBeNull();
   expect((await payer.client.rpc("delete_expense", remove(payer.id, 3))).error?.code).toBe("42501");
   const removePayerOnly = (actorId: string) => ({ ...remove(actorId, 3), p_expense_id: payerOnly });
   expect((await recorder.client.rpc("delete_expense", removePayerOnly(recorder.id))).error?.code).toBe("42501");

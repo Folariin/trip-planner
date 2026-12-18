@@ -9,6 +9,7 @@ import type { Result } from "../types";
 type Client = SupabaseClient<Database>;
 export interface JoinOptions {
   expectedUser?: string;
+  requestId?: string;
   onAttempt?: (userId: string) => void;
   readUserId?: () => Promise<string | null>;
 }
@@ -18,7 +19,7 @@ export async function joinSupabaseTrip(
   identity: Pick<Identity, "ensureSignedIn">,
   code: string,
   displayName?: string,
-  { expectedUser, onAttempt, readUserId = async () => (await readSessionClaims(client))?.sub ?? null }: JoinOptions = {},
+  { expectedUser, requestId, onAttempt, readUserId = async () => (await readSessionClaims(client))?.sub ?? null }: JoinOptions = {},
 ): Promise<Result<{ tripId: string }>> {
   if (!isInviteCode(code)) {
     return { ok: false, error: { code: "not_found", message: "This invitation link is invalid or has expired." } };
@@ -47,6 +48,7 @@ export async function joinSupabaseTrip(
     p_invite_code: code,
     p_display_name: checked?.name,
     p_expected_user: userId,
+    ...(requestId && { p_request_id: requestId }),
   }).abortSignal(AbortSignal.timeout(15_000));
   if (!error && data) return { ok: true, data: { tripId: data } };
   if (error?.code === "PT404") {
@@ -58,6 +60,7 @@ export async function joinSupabaseTrip(
   if (error?.code === "PT409") {
     return { ok: false, error: { code: "recovery_session_required", message: "Retry requires the original profile. You may already have joined with it." } };
   }
+  if (error?.code === "PT422") return { ok: false, error: { code: "conflict", message: "This invitation attempt already used different details. Check your trips." } };
   if (error?.code === "PT410") {
     return { ok: false, error: { code: "recovery_account_deleted", message: "This profile’s account no longer exists. You can forget this attempt and use another profile." } };
   }

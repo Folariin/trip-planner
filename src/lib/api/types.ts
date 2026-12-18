@@ -27,6 +27,7 @@ export interface Member {
   status: MemberStatus;
   /** ISO timestamp */
   joinedAt: string;
+  revision?: number;
 }
 
 export interface Trip {

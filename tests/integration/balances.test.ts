@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { summarizeBalances } from "@/lib/balances";
-import { anonymousVisitor, newUser, seedSettlement } from "./local-stack";
+import { changeMembership, anonymousVisitor, newUser, seedSettlement } from "./local-stack";
 
 it("reads the confirmed ledger for active and former members under the existing RLS", async () => {
   const payer = await newUser("Ledger payer");
@@ -26,7 +26,7 @@ it("reads the confirmed ledger for active and former members under the existing 
   })).error).toBeNull();
   await seedSettlement(tripId, former.id, payer.id, 200, true);
   await seedSettlement(tripId, former.id, payer.id, 150, false);
-  expect((await former.client.rpc("leave_trip", { p_trip_id: tripId })).error).toBeNull();
+  expect((await changeMembership(former.client, tripId)).error).toBeNull();
 
   let previous;
   for (const { client } of [payer, former]) {

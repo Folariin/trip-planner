@@ -1,8 +1,13 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getInviteCode, getTrip, isConnected } from "@/lib/api/server";
-import { InviteCard, LeaveTrip, LinkEmail } from "./PeopleActions";
+import { computeBalances } from "@/lib/balances";
+import { formatMoney } from "@/lib/format";
+import { isDemoMode } from "@/lib/config";
+import { getInviteCode, getTrip, isConnected, listExpenses, listSettlements } from "@/lib/api/server";
+import { InviteCard, LinkEmail } from "./PeopleActions";
+
+import { MembershipActions } from "./MembershipActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {
   const { tripId } = await params;
@@ -11,18 +16,33 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
   ]);
   if (!trip) notFound();
 
-  const myRole = trip.members.find((m) => m.id === me.id)?.role;
+  const viewer = trip.members.find((m) => m.id === me.id);
   const organizers = trip.members.filter((m) => m.role === "organizer" && m.status === "active");
   const active = trip.members.filter((m) => m.status === "active");
   const left = trip.members.filter((m) => m.status === "left");
 
+  const management = !isDemoMode() && isConnected("leaving") && viewer;
+  let commitments;
+  if (management) {
+    const [expenses, settlements] = await Promise.all([listExpenses(tripId), listSettlements(tripId)]);
+    const balance = computeBalances(trip.members.map((member) => member.id), expenses,
+      settlements.filter((payment) => payment.confirmedAt !== null)).find((row) => row.memberId === me.id)!;
+    const money = (cents: number) => formatMoney(cents, trip.currency);
+    commitments = {
+      paid: money(balance.paidCents), shares: money(balance.shareCents),
+      balance: balance.netCents === 0 ? "Your balance is settled" :
+        `${balance.netCents < 0 ? "You owe" : "You’re owed"} ${money(Math.abs(balance.netCents))}`,
+      pending: settlements.filter((payment) => payment.confirmedAt === null && !payment.cancelledAt
+        && (payment.from === me.id || payment.to === me.id)).length,
+    };
+  }
   return (
     <>
       {inviteCode && (
         <InviteCard
           tripId={trip.id}
           inviteCode={inviteCode}
-          isOrganizer={myRole === "organizer"}
+          isOrganizer={viewer?.status === "active" && viewer.role === "organizer"}
           canManage={isConnected("inviteManagement")}
           organizerName={organizers[0]?.displayName ?? "the organizer"}
         />
@@ -47,13 +67,23 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
           ))}
         </ul>
         {left.length > 0 && (
-          <p className="text-sm text-muted">Left the trip: {left.map((m) => m.displayName).join(", ")}. Their costs still count.</p>
+          <section aria-label="Former members" className="grid gap-2">
+            <h3 className="text-sm font-semibold">Former members</h3>
+            <ul className="rounded-xl border border-line bg-surface px-4">
+              {left.map((member) => <li key={member.id} className="flex items-center gap-3 py-2">
+                <Avatar id={member.id} name={member.displayName} size="sm" dimmed />
+                <span className="flex-1">{member.displayName}{member.id === me.id && " (you)"}</span>
+                <span className="text-xs font-semibold text-muted">Left trip</span>
+              </li>)}
+            </ul>
+            <p className="text-sm text-muted">Their recorded costs and payments still count.</p>
+          </section>
         )}
       </section>
 
       {isConnected("emailLinking") && !me.hasEmail && <LinkEmail />}
 
-      {isConnected("leaving") && <LeaveTrip tripId={trip.id} isOnlyOrganizer={myRole === "organizer" && organizers.length === 1} />}
+      {management && commitments && <MembershipActions key={`${trip.id}:${management.id}`} tripId={trip.id} viewer={management} members={trip.members} commitments={commitments} />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(52);
 
 select ok(to_regprocedure('public.create_expense(uuid,text,bigint,uuid,jsonb,public.split_type,uuid)') is null, 'Legacy expense creation signature is gone');
 
@@ -56,6 +56,16 @@ select is(
 from (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
 select ok(not has_table_privilege('authenticated', 'private.expense_enrollment_requests', 'SELECT'),
   'Authenticated callers cannot read the enrollment receipt table');
+
+select is(
+  has_function_privilege(role_name, 'public.write_trip_membership(uuid,uuid,uuid,integer,uuid,public.member_role)', 'EXECUTE'),
+  role_name in ('authenticated', current_user::text),
+  format('%s execution of the guarded membership writer', role_name)
+)
+from (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
+select ok(not has_function_privilege('authenticated', 'public.leave_trip(uuid)', 'EXECUTE'), 'Legacy departure is closed');
+select ok(not has_function_privilege('authenticated', 'public.set_member_role(uuid,uuid,public.member_role)', 'EXECUTE'),
+  'Legacy role writes are closed');
 
 select * from finish();
 rollback;

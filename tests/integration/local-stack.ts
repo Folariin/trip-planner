@@ -55,3 +55,17 @@ export async function seedSettlement(tripId: string, from: string, to: string, c
   });
   if (error) throw new Error("Seeding local settlement history failed: " + error.message);
 }
+
+
+/** Call deployed membership API with the target's currently rendered revision. */
+export async function changeMembership(client: TestClient, tripId: string, userId?: string, role?: "organizer" | "member") {
+  const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError || !auth.user) throw new Error(authError?.message ?? "Missing membership test user");
+  const { data: member, error } = await client.from("trip_members").select("revision")
+    .eq("trip_id", tripId).eq("user_id", userId ?? auth.user.id).single();
+  if (error || !member) throw new Error(error?.message ?? "Missing membership test revision");
+  return client.rpc("write_trip_membership", {
+    p_trip_id: tripId, p_actor_id: auth.user.id, p_request_id: crypto.randomUUID(), p_revision: member.revision,
+    p_target_user: userId, p_role: role,
+  });
+}

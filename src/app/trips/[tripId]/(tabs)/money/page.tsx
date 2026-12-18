@@ -31,6 +31,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
   return (
     <>
       {!isDemoMode() && <PendingExpenseNotice key={me.id} tripId={trip.id} actorId={me.id} currency={trip.currency} />}
+      {viewer?.status === "left" && <p className="rounded-xl bg-brand-soft p-3 text-sm">You’ve left this trip. Your recorded balances and settlement actions remain available.</p>}
       {!isDemoMode() && viewer && <EnrollmentNotices trip={trip} viewer={viewer} expenses={expenses} />}
       <BalanceSummary tripId={trip.id} settlementsEnabled={!isDemoMode() && isConnected("settlements")} members={trip.members} expenses={expenses} settlements={settlements}
         viewerId={me.id} currency={cur} />

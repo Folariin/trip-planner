@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { tripReads } from "@/lib/api/sources/trip-reads";
 import { writeSupabaseExpense } from "@/lib/api/sources/expense-writes";
 import { computeBudget } from "@/lib/budget";
-import { anonymousVisitor, localStack, newUser } from "./local-stack";
+import { changeMembership, anonymousVisitor, localStack, newUser } from "./local-stack";
 
 function data<T>(result: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (result.error || result.data == null) throw new Error(result.error?.message ?? "Missing data");
@@ -112,7 +112,7 @@ it("records equal costs once, preserves shares, and orders writes against depart
   }
   const [parallel, departure] = await Promise.all([
     owner.client.rpc("create_expense", { ...args, p_request_id: randomUUID(), p_title: "Gas" }),
-    guest.client.rpc("leave_trip", { p_trip_id: tripId }),
+    changeMembership(guest.client, tripId),
   ]);
   expect(departure.error).toBeNull();
   if (parallel.error) expect(parallel.error.code).toBe("22023");

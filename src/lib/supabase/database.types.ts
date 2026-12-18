@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"trip_members": {
                   Row: {
-                    "joined_at": string,"left_at": string | null,"role": Database["public"]['Enums']["member_role"],"status": Database["public"]['Enums']["member_status"],"trip_id": string,"user_id": string
+                    "joined_at": string,"left_at": string | null,"revision": number,"role": Database["public"]['Enums']["member_role"],"status": Database["public"]['Enums']["member_status"],"trip_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "joined_at"?: string,"left_at"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"status"?: Database["public"]['Enums']["member_status"],"trip_id": string,"user_id": string
+                    "joined_at"?: string,"left_at"?: string | null,"revision"?: number,"role"?: Database["public"]['Enums']["member_role"],"status"?: Database["public"]['Enums']["member_status"],"trip_id": string,"user_id": string
                   }
                   Update: {
-                    "joined_at"?: string,"left_at"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"status"?: Database["public"]['Enums']["member_status"],"trip_id"?: string,"user_id"?: string
+                    "joined_at"?: string,"left_at"?: string | null,"revision"?: number,"role"?: Database["public"]['Enums']["member_role"],"status"?: Database["public"]['Enums']["member_status"],"trip_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -284,7 +284,7 @@ isOneToOne: false
 { Args: { "p_expense_id": string }; Returns: undefined
                            },
 "join_trip":
-{ Args: { "p_display_name"?: string,"p_expected_user"?: string,"p_invite_code": string }; Returns: string
+{ Args: { "p_display_name"?: string,"p_expected_user"?: string,"p_invite_code": string,"p_request_id"?: string }; Returns: string
                            },
 "leave_trip":
 { Args: { "p_trip_id": string }; Returns: undefined
@@ -324,6 +324,9 @@ isOneToOne: false
                            },
 "write_settlement":
 { Args: { "p_actor_id": string,"p_amount_cents"?: number,"p_operation": string,"p_request_id": string,"p_settlement_id"?: string,"p_to_user"?: string,"p_trip_id": string }; Returns: string
+                           },
+"write_trip_membership":
+{ Args: { "p_actor_id": string,"p_request_id": string,"p_revision": number,"p_role"?: Database["public"]['Enums']["member_role"],"p_target_user"?: string,"p_trip_id": string }; Returns: string
                            }
           }
           Enums: {
