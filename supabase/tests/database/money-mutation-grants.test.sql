@@ -36,7 +36,7 @@ from mutations
 cross join (values ('anon'), ('authenticated'), ('service_role'), (current_user::text)) roles(role_name);
 
 select ok(not has_function_privilege('authenticated',
-  'private.write_expense(uuid,uuid,uuid,uuid,integer,text,text,bigint,uuid,uuid[],uuid,jsonb,boolean)', 'EXECUTE'),
+  'private.write_expense(uuid,uuid,uuid,uuid,integer,text,text,bigint,uuid,uuid[],uuid,jsonb,boolean,text)', 'EXECUTE'),
   'Authenticated clients cannot execute the private expense writer');
 
 select is(

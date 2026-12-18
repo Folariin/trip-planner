@@ -24,7 +24,7 @@ select throws_ok($$ select public.update_trip('10000000-0000-0000-0000-000000000
   gen_random_uuid(), 2, 'Invalid', 'CAD', null, date '2027-01-02', date '2027-01-01') $$,
   '22023', null, 'Reversed dates are rejected');
 select public.write_itinerary_item('10000000-0000-0000-0000-000000000001', gen_random_uuid(), auth.uid(),
-  p_expected_currency => 'EUR', p_item => '{"title":"Free hike","type":"activity","estimatedCents":0}'::jsonb);
+  p_expected_currency => 'CAD', p_item => '{"title":"Free hike","type":"activity","estimatedCents":0}'::jsonb);
 select throws_ok($$ select public.update_trip('10000000-0000-0000-0000-000000000001', auth.uid(),
   gen_random_uuid(), 2, 'Updated', 'USD') $$, 'PT412', null, 'A recorded estimate prevents currency changes');
 select is((select count(*)::int from public.activity where action='trip.updated' and actor_id=auth.uid()), 1,

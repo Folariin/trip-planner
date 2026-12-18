@@ -25,7 +25,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
   requireData(await member.client.rpc("join_trip", { p_invite_code: code }));
 
   const create = {
-    tripId, actorId: organizer.id, requestId: randomUUID(),
+    tripId, actorId: organizer.id, requestId: randomUUID(), expectedCurrency: "EUR",
     item: { title: "Train", type: "transport", status: "proposed", day: "2027-01-02",
       startTime: "09:30", url: "https://example.com/train", estimatedCents: 1025 },
   } satisfies ItemMutation;
@@ -39,7 +39,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
   await expect(tripReads(outsider.client).listItems(tripId)).resolves.toEqual([]);
   expect((await outsider.client.from("items").update({ title: "Bypass" }).eq("id", itemId)).error?.code).toBe("42501");
 
-  const edit = { tripId, actorId: member.id, requestId: randomUUID(), itemId, revision: 1,
+  const edit = { tripId, actorId: member.id, requestId: randomUUID(), itemId, revision: 1, expectedCurrency: "EUR",
     item: { ...create.item, status: "booked", title: "Train reserved" } } satisfies ItemMutation;
   await expect(writeSupabaseItem(member.client, edit)).resolves.toEqual({ ok: true, data: { id: itemId } });
   await expect(writeSupabaseItem(organizer.client, { ...edit, actorId: organizer.id, requestId: randomUUID() }))

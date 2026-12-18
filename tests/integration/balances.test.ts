@@ -14,7 +14,7 @@ it("reads the confirmed ledger for active and former members under the existing 
   expect(invite.error).toBeNull();
   expect((await former.client.rpc("join_trip", { p_invite_code: invite.data! })).error).toBeNull();
   const base = {
-    p_trip_id: tripId, p_actor_id: payer.id, p_title: "Tickets", p_paid_by: payer.id,
+    p_trip_id: tripId, p_actor_id: payer.id, p_expected_currency: "CAD", p_title: "Tickets", p_paid_by: payer.id,
     p_member_ids: [payer.id, former.id],
   };
   expect((await payer.client.rpc("create_expense", {
