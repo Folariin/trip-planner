@@ -5,7 +5,7 @@ This is the post-M4 baseline at main `d36938e56da22c8632290e57ad80f170e3dc4021`.
 | Area | Available with Supabase | Boundaries |
 | --- | --- | --- |
 | Identity | Anonymous sign-in on deliberate use, persistent display name, session refresh | No email linking or cross-device account recovery |
-| Trips | Validated creation opens People; My Trips includes joined and left trips | No trip edit/delete workflow. Existing API grants allow active detail updates and organizer deletion under RLS |
+| Trips | Validated creation opens People; My Trips includes joined and left trips; active members edit details from People | Currency locks with estimates or financial history. Date changes preserve item dates. Direct trip deletion is disabled and its confirmation workflow remains deferred |
 | Invitations | Active members copy/share the code; a valid bearer link exposes a narrow preview including active display names; join uses the original profile | Organizer rotation is implemented in the database. No connected reset control |
 | Joining and catch-up | A first-time or returning member opens Catch up for trips with items or expenses, otherwise Plan. Existing active members go to Plan. Catch up can be skipped and revisited | Preview shares are hypothetical until explicit enrollment. Custom splits are handled through authorized expense management |
 | Plan | Create/edit/delete, status, day navigation, Unscheduled, creator and personal filters | Former members can read. Deleting an item keeps its linked costs as standalone expenses |

@@ -38,10 +38,10 @@ As a **member**, I want to see all trips I'm part of, so that I can jump into th
 
 As a **member**, I want to change the trip's name, destination or dates, so that the trip stays accurate as plans change.
 
-- [ ] Any active member can edit name, destination, dates and currency
-- [ ] Changing dates never deletes items; items outside the new dates move to "Unscheduled"
-- [ ] Currency can only change while the trip has no expenses
-- [ ] The change appears in the activity feed
+- [x] Any active member can edit name, destination, dates and eligible currency from People. Former members retain read access.
+- [x] Date changes preserve every itinerary item and its stored date. Items outside the new trip range remain discoverable in Plan.
+- [x] Currency can change before estimates or recorded money exist. A zero-cent estimate still counts. Recorded financial activity keeps currency locked after deletion of a cost.
+- [x] Changed fields and actor appear in Activity. Exact retries produce no duplicate event.
 
 ### US-27 Delete a trip
 *Milestone 1*
@@ -51,6 +51,8 @@ As an **organizer**, I want to delete a trip with clear confirmation, so that it
 - [ ] Only the organizer sees "Delete trip"
 - [ ] The confirmation says how many items, expenses and members will be removed
 - [ ] If the trip has expenses, I must type the trip's name to confirm
+
+Direct API deletion is disabled. The guarded product workflow remains deferred to #84/#92.
 
 ---
 
