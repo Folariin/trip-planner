@@ -17,8 +17,8 @@ Features are grouped by milestone. See [dev tasks](DEV_TASKS.md) and [beta readi
 
 ### Trips (M1)
 - Create a trip: name, destination, start and end date, currency
-- Planned: active-member trip editing with database guards for currency and dates
-- Planned: organizer deletion workflow with explicit confirmation
+- Active members edit trip details from People. Currency is guarded by financial history and current estimates; dates preserve itinerary items.
+- Planned: organizer deletion workflow with explicit confirmation. Direct API deletion is disabled.
 - See a list of all my trips
 
 ### Joining (M1)

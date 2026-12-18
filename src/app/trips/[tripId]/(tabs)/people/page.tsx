@@ -7,6 +7,7 @@ import { isDemoMode } from "@/lib/config";
 import { getInviteCode, getTrip, isConnected, listExpenses, listSettlements } from "@/lib/api/server";
 import { InviteCard, LinkEmail } from "./PeopleActions";
 
+import { TripEditor } from "./TripEditor";
 import { MembershipActions } from "./MembershipActions";
 
 export default async function PeoplePage({ params }: { params: Promise<{ tripId: string }> }) {
@@ -38,6 +39,7 @@ export default async function PeoplePage({ params }: { params: Promise<{ tripId:
   }
   return (
     <>
+      {!isDemoMode() && viewer && <TripEditor key={`${trip.id}:${me.id}`} trip={trip} actorId={me.id} active={viewer.status === "active"} />}
       {inviteCode && (
         <InviteCard
           tripId={trip.id}

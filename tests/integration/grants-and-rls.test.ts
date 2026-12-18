@@ -69,8 +69,8 @@ describe("signed-in users", () => {
   });
 
   it("someone else can't change it", async () => {
-    const { data } = await bea.client.from("trips").update({ name: "Hijacked" }).eq("id", tripId).select("id");
-    expect(data).toEqual([]);
+    const { error } = await bea.client.from("trips").update({ name: "Hijacked" }).eq("id", tripId).select("id");
+    expect(error?.code).toBe(PERMISSION_DENIED);
     const check = await alex.client.from("trips").select("name").eq("id", tripId).single();
     expect(check.data?.name).toBe("Integration trip");
   });

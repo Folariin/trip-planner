@@ -59,8 +59,8 @@ Goal: a friend opens a link on their phone and lands in a shared trip.
 - [x] **M** Anonymous sign-in and name prompt (US-04). Sign-in at the first intentional action; joining with a name is in the invite link task below
 - [x] **M** Create trip form with validation (US-01)
 - [x] **S** My trips page (US-02)
-- [ ] **S** Edit trip details (US-26)
-- [ ] **S** Delete trip with confirmation (US-27)
+- [x] Edit trip details (US-26): actor-bound revisions, receipts, currency integrity and Activity
+- [ ] Delete trip with confirmation (US-27). Direct API deletion is disabled pending #84/#92.
 - [x] **M** Invite link page: preview trip, enter name, join (US-03, US-04)
 - [ ] **S** Reset invite link (US-05). Organizer-controlled revocation is required before public launch. [#56](https://github.com/Folariin/trip-planner/issues/56)
 - [x] **S** Members list with confirmed organizer handover

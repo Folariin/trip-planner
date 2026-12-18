@@ -48,7 +48,7 @@ select throws_like($$ select public.join_trip('not-a-real-code', 'Cal') $$, '%no
 select throws_ok($$ insert into public.trip_members (trip_id, user_id)
   values (test_get('trip'), '00000000-0000-0000-0000-0000000000c3') $$, '42501'::char(5), null::text,
   'Nobody can add themselves to a trip directly');
-update public.trips set name = 'Hacked' where id = test_get('trip');
+-- The trip-management suite tests the revoked direct UPDATE and the guarded editor.
 
 select public.test_as('00000000-0000-0000-0000-0000000000b2');
 select public.test_as('00000000-0000-0000-0000-0000000000a1');

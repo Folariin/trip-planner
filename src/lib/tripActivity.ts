@@ -45,6 +45,7 @@ export function describeActivity(event: TripActivityEvent, names: ReadonlyMap<st
   const title = event.summary || undefined;
   const subject = event.referenceId ? (names.get(event.referenceId) ?? "a member") : "a member";
   switch (event.action) {
+    case "trip.updated": return { icon: "activity", title: "Edited trip details", detail: title };
     case "trip.created": return { icon: "plus", title: "Created the trip" };
     case "member.joined": return { icon: "link", title: "Joined the trip" };
     case "member.left": return { icon: "close", title: "Left the trip" };

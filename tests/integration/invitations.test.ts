@@ -173,7 +173,7 @@ it("recovers a committed join after a dropped response and refuses a retry from 
   expect(data(await client.from("trip_members").select("user_id").eq("trip_id", tripId).eq("user_id", id))).toEqual([{ user_id: id }]);
 });
 
-it("allows trip metadata edits while protecting identifiers and timestamps", async () => {
+it("requires the trip editor RPC and protects identifiers and timestamps", async () => {
   const { organizer, tripId } = await createTrip();
   const client = organizer.client;
   const forbiddenWrites = [
@@ -187,8 +187,7 @@ it("allows trip metadata edits while protecting identifiers and timestamps", asy
     expect((await client.from("trips").update(fields).eq("id", tripId)).error?.code).toBe("42501");
   }
   const changes = { name: "Edited trip", destination: "Toronto", start_date: "2026-10-01", end_date: "2026-10-03", currency: "CAD" };
-  expect(data(await client.from("trips").update(changes).eq("id", tripId)
-    .select("name,destination,start_date,end_date,currency").single())).toEqual(changes);
+  expect((await client.from("trips").update(changes).eq("id", tripId)).error?.code).toBe("42501");
 });
 
 it("lets only the organizer explicitly rotate the link and leaves existing membership intact", async () => {

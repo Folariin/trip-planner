@@ -197,14 +197,14 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "created_at": string,"created_by": string,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"start_date": string | null,"updated_at": string
+                    "created_at": string,"created_by": string,"currency": string,"destination": string | null,"end_date": string | null,"id": string,"invite_code": string,"name": string,"revision": number,"start_date": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name": string,"revision"?: number,"start_date"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"start_date"?: string | null,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string,"currency"?: string,"destination"?: string | null,"end_date"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"revision"?: number,"start_date"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -312,6 +312,9 @@ isOneToOne: false
                            },
 "update_expense":
 { Args: { "p_actor_id": string,"p_amount_cents": number,"p_custom_shares"?: Json,"p_expense_id": string,"p_member_ids": (string)[],"p_paid_by": string,"p_request_id": string,"p_revision": number,"p_title": string,"p_trip_id": string }; Returns: string
+                           },
+"update_trip":
+{ Args: { "p_actor_id": string,"p_currency": string,"p_destination"?: string,"p_end_date"?: string,"p_name": string,"p_request_id": string,"p_revision": number,"p_start_date"?: string,"p_trip_id": string }; Returns: number
                            },
 "write_expense_enrollment":
 { Args: { "p_actor_id": string,"p_changes": Json,"p_remove_user"?: string,"p_request_id": string,"p_trip_id": string }; Returns: number

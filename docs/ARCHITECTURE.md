@@ -120,7 +120,7 @@ An item's estimate counts in the budget until someone records an expense for it;
 
 - **Deleting an item keeps its expenses.** `expenses.item_id` is `on delete set null`, so money that was paid is never lost by editing the plan.
 - **Leaving keeps your money.** Leaving sets `trip_members.status = 'left'`. Shares, payments and settlements stay, so balances still add up and the person can still settle up. Nobody is ever deleted from a trip.
-- **Trip deletion cascades.** The existing direct API delete is organizer-only under RLS. The application does not expose the guarded confirmation workflow tracked in #84/#92.
+- **Trip deletion is disabled for API roles.** The organizer-only RLS policy alone does not grant DELETE. A guarded confirmation workflow remains in #84/#92. The migration preserves all existing trips and records.
 
 ## Writing money: database functions only
 
@@ -161,7 +161,7 @@ The explicit enrollment workflow previews share changes and applies them through
 - Every table has RLS turned on.
 - `is_trip_member()`: is or was in the trip. Can read it and settle up.
 - `is_active_member()`: still in the trip. Can plan, and can be added to new costs.
-- Only active organizers can delete a trip through the existing API grant, rotate its invite code or change organizer roles. The membership writer prevents voluntary departure or demotion of the last active organizer.
+- Only active organizers can rotate an invite code or change organizer roles. API roles cannot delete trips. The membership writer prevents voluntary departure or demotion of the last active organizer.
 - Members can add or remove themselves from an item; the item's creator and the organizer can manage anyone.
 - The browser only ever has the **publishable (anon) key**. The service role key is never used in the app.
 
@@ -174,7 +174,7 @@ RLS decides which rows a user sees; **grants** decide whether the API role can t
 | Role | Tables | Functions |
 | --- | --- | --- |
 | `anon` (no session) | none | `get_trip_preview(code)` only |
-| `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips` access to ordinary columns plus delete under RLS, `items` select only · `item_participants` and `itinerary_items` select only · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | explicitly granted app functions and policy helpers in `private` (see below) |
+| `authenticated` | `profiles` select, insert (id, display_name), update (display_name) · `trips` column reads and validated creation inputs, with metadata updates through the guarded RPC, `items` select only · `item_participants` and `itinerary_items` select only · `trip_members`, `expenses`, `expense_shares`, `settlements`, `activity` **select only** | explicitly granted app functions and policy helpers in `private` (see below) |
 | `PUBLIC` | — | none |
 
 **RLS helpers aren't API functions.** The policies need security definer helpers: `is_trip_member`, `is_active_member`, `is_trip_organizer`, `shares_a_trip_with` and `item_trip`. These must not be callable over the API, or any signed-in user could ask whether someone is in a trip, or which trip an item belongs to. Migration `20261212010000_private_rls_helpers.sql` handles this:
@@ -212,7 +212,7 @@ Screens never call Supabase directly. Everything goes through [`src/lib/api/`](.
 
 The proxy (`src/proxy.ts`) checks this before any page renders, **feature by feature**. Each page belongs to a feature (`featureForPath()` in `src/lib/api/status.ts`): `/` is identity, `/trips/**` is trips, `/join/**` is invitations. In Supabase mode, a feature whose reads aren't connected yet (`SUPABASE_FEATURES`) has its pages rewritten to `/setup?feature=…`, which says so. A misconfigured app sends every page there, with the problems. Messages name the variable and the problem, never a value. Those pages' reads never run, and nothing falls back to sample data.
 
-The capability table gates app actions and standalone routes. The deployed app connects itinerary, participation, expenses, enrollment, settlements and membership writes as well as profile, trip creation and joining. Trip edit/delete, invite rotation and email linking are unconnected. The app uses the named setup state for unavailable standalone routes. See [deployed capabilities](PREVIEW_STATUS.md).
+The capability table gates app actions and standalone routes. The deployed app connects itinerary, participation, expenses, enrollment, settlements and membership writes as well as profile, trip creation and joining. Trip editing is available from People. Trip deletion, invite rotation and email linking are unconnected. The app uses the named setup state for unavailable standalone routes. See [deployed capabilities](PREVIEW_STATUS.md).
 
 ### Identity: anonymous accounts and profiles
 
@@ -266,6 +266,14 @@ Friends shouldn't need to sign up. Each person gets an **anonymous Supabase acco
 - The trip UUID is the request key. The narrowly scoped create RPC takes the creator from the authenticated session and checks the expected creator on app requests. It checks the fingerprint in a private table with no API grants. The existing trip RLS and organizer trigger still govern access and membership. Exact replay recovers the trip even after edits, and a different payload returns a conflict.
 - Destination edge whitespace is removed with the same set used for trip names, an empty value is stored as null, and a destination can contain up to 120 Unicode code points.
 - My trips is scoped to the current user's membership, including left members, and uses confirmed settlements with the shared balance engine. Summary reads run in batches of four trips. [Issue #114](https://github.com/Folariin/trip-planner/issues/114) tracks benchmarking a database-side read model. List reads page each collection independently in a unique order using PostgREST's exact count. To-many relationships are fetched separately, so an embedded collection cannot hit a hidden row cap. Failed or inconsistent pages fail the read. Expense shares must reconcile to each expense amount before the engine uses them. Direct trip-table grants exclude the invitation code. The People page resolves the credential through an active-member RPC, including for members who can otherwise read the trip.
+
+### Trip editing
+
+Active members can edit name, destination, dates and currency from People through `update_trip()`. The API no longer grants direct trip updates or deletion. The database binds requests to the signed-in actor, validates fields, checks the expected metadata revision and stores an immutable receipt keyed by trip, actor and request UUID. An exact retry returns the same revision without applying another edit or emitting another activity event. A former member can recover a previously committed edit but cannot make a new one. A no-op can be recovered without adding an activity entry.
+
+Currency changes require no current estimate, including a zero-cent estimate, no expense or settlement row and no recorded expense/settlement activity. Existing estimates keep their cents and block currency changes until removed. Historical activity keeps currency locked after a recorded expense is deleted. There is no conversion or reinterpretation of existing values. The editor takes the exclusive trip row lock before checking commitments. Itinerary and expense writers take a conflicting key-share lock first; the settlement writer takes an exclusive lock. If the currency change commits first, subsequent financial writes use the new trip currency. If a commitment commits first, the currency change is rejected.
+
+Date edits never update or delete itinerary rows. Plan remains able to display stored dates outside the edited range. Successful changed fields produce an actor-attributed `trip.updated` event containing field categories only. The trip subscription refreshes People, Plan, Money and Activity. A stale editor retains the draft and shows the current details before offering an explicit rebase. Uncertain saves can be retried after reload in the original tab with the original profile. Tab or storage loss can lose the recovery ID. See #117 for receipt retention.
 
 ### Invitations and joining
 

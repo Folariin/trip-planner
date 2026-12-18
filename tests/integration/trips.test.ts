@@ -40,7 +40,7 @@ describe("real trip creation and retrieval", () => {
     successful(await reopened.auth.setSession(session));
     const reads = tripReads(reopened);
     await expect(reads.getTrip(request)).resolves.toEqual({
-      ...porto, id: request,
+      ...porto, id: request, revision: 1,
       members: [{ id: userId, displayName: "Organizer", role: "organizer", status: "active", joinedAt: expect.any(String), revision: 1 }],
     });
     await expect(reads.listMyTrips()).resolves.toMatchObject([
@@ -77,7 +77,9 @@ describe("real trip creation and retrieval", () => {
     expect(retry).toEqual({ ok: true, data: { id: request } });
     await expect(createSupabaseTrip(client, { ...porto, destination: "Lisbon" }, request))
       .resolves.toMatchObject({ ok: false, error: { code: "conflict" } });
-    successful(await client.from("trips").update({ name: "Edited afterwards" }).eq("id", request).select("id").single());
+    successful(await client.rpc("update_trip", {
+      ...args, p_name: "Edited afterwards", p_revision: 1, p_actor_id: id, p_request_id: randomUUID(),
+    }));
     await expect(createSupabaseTrip(client, porto, request))
       .resolves.toEqual({ ok: true, data: { id: request } });
     await expect(tripReads(client).getTrip(request)).resolves.toMatchObject({ name: "Edited afterwards" });
