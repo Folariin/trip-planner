@@ -55,6 +55,7 @@ try {
   await visible(guest.getByText("Unresolved expense share request"));
   await guest.reload();
   await button(guest, "Retry share request").click();
+  await guest.getByText("Unresolved expense share request").waitFor({ state: "hidden" });
   await visible(guest.getByText(/Your recorded share:.*\$5/));
   const notices = payer.getByRole("region", { name: "Expense share notices" });
   await visible(notices.getByText("Late Guest joined Alpine lodge."));

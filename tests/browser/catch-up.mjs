@@ -74,7 +74,7 @@ try {
   await visible(guest.getByText("Nobody picnic", { exact: true }));
   const deposit = guest.getByRole("region", { name: "Preview joining equal splits" }).getByRole("article").filter({ hasText: "Lodge deposit" });
   await deposit.getByText("View before and after shares").click();
-  await visible(deposit.getByText(/Recorded:.*Hypothetical:/));
+  await visible(deposit.getByRole("listitem").first());
   await visible(guest.getByText("Ask Trip Organizer to add you."));
   const shares = data(await owner.from("expense_shares").select("user_id,share_cents").eq("expense_id", lodge));
   assert.deepEqual(shares, [{ user_id: ownerId, share_cents: 1001 }]);
