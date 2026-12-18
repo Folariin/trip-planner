@@ -24,7 +24,6 @@ insert into expected_table_privs
 select 'authenticated', t, p
 from (values
   ('profiles',          array['SELECT']),  -- writes are column grants, below
-  ('trips',             array['DELETE']),
   ('trip_members',      array['SELECT']),
   ('items',             array['SELECT']),
   ('item_participants', array['SELECT']),
@@ -67,13 +66,13 @@ insert into expected_column_privs values
 insert into expected_column_privs
 select 'authenticated', 'trips', column_name, privilege
 from unnest(array['id', 'name', 'destination', 'start_date', 'end_date', 'currency',
-                  'created_by', 'created_at', 'updated_at']) column_name
+                  'created_by', 'created_at', 'updated_at', 'revision']) column_name
 cross join unnest(array['SELECT']) privilege;
 
 insert into expected_column_privs
 select 'authenticated', 'trips', column_name, privilege
 from unnest(array['name', 'destination', 'start_date', 'end_date', 'currency']) column_name
-cross join unnest(array['INSERT', 'UPDATE']) privilege;
+cross join unnest(array['INSERT']) privilege;
 
 select is(
   (select string_agg(format('%s %s %s.%s', role, priv, tbl, col), ', ' order by tbl, col, priv)
@@ -113,6 +112,7 @@ select 'authenticated', f from unnest(array[
   -- the default for trips.invite_code, evaluated as the caller (returns a random code, reads nothing)
   'new_invite_code()',
   'create_trip(uuid,text,text,text,date,date,uuid)',
+  'update_trip(uuid,uuid,uuid,integer,text,text,text,date,date)',
   -- called by the app
   'get_trip_preview(text)',
   'get_trip_invite_code(uuid)',

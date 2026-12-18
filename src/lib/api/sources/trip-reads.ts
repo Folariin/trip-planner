@@ -197,7 +197,7 @@ export function tripReads(client: SupabaseClient<Database>) {
 
     async getTrip(id: string): Promise<Trip | null> {
       if (!(await canRead(id))) return null;
-      const row = requireRead(await client.from("trips").select(tripFields).eq("id", id).maybeSingle());
+      const row = requireRead(await client.from("trips").select(`${tripFields},revision`).eq("id", id).maybeSingle());
       if (!row) return null;
       const members = await membersFor(id);
       const names = new Map<string, string>();
@@ -212,7 +212,7 @@ export function tripReads(client: SupabaseClient<Database>) {
         for (const profile of profiles) names.set(profile.id, profile.display_name);
       }
       return {
-        ...tripDetails(row),
+        ...tripDetails(row), revision: row.revision,
         members: members.map((member) => ({
           id: member.user_id, displayName: names.get(member.user_id) ?? "Trip member",
           role: member.role, status: member.status, joinedAt: member.joined_at, revision: member.revision,

@@ -11,6 +11,7 @@ import type { JoinOptions } from "./sources/invite-writes";
 import type { SettlementRequest } from "./settlement-request";
 import type { ExpenseRequest } from "./expense-request";
 import type { ItemMutation } from "./item-input";
+import type { TripEditRequest } from "./trip-edit-request";
 import type { TripCreationOptions } from "./sources/trip-writes";
 import type { CurrentUser, MemberId, NewTrip, Result } from "./types";
 
@@ -58,11 +59,16 @@ export async function createTrip(
   return createSupabaseTrip(createClient(), input, requestId, options);
 }
 
-/** DB: update trips */
-export const updateTrip: (tripId: string, input: Partial<NewTrip>) => Promise<Result<null>> = () =>
-  notImplemented("Editing the trip");
+/** Actor-bound trip editing with optimistic concurrency and exact retries. */
+export async function updateTrip(request: TripEditRequest): Promise<Result<number>> {
+  if (isDemoMode()) return notImplemented("Editing the trip");
+  const [{ createClient }, { updateSupabaseTrip }] = await Promise.all([
+    import("../supabase/client"), import("./sources/trip-writes"),
+  ]);
+  return updateSupabaseTrip(createClient(), request);
+}
 
-/** DB: delete from trips (organizer only) */
+/** Trip deletion remains disabled. */
 export const deleteTrip: (tripId: string) => Promise<Result<null>> = () =>
   notImplemented("Deleting the trip");
 

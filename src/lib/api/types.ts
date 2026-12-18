@@ -40,6 +40,7 @@ export interface Trip {
   endDate: string | null;
   /** ISO 4217, e.g. "USD" */
   currency: string;
+  revision?: number;
   inviteCode?: string;
   members: Member[];
 }

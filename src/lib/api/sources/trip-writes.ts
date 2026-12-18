@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readCurrentUser } from "../../auth/supabase";
 import type { Database } from "../../supabase/database.types";
 import { isTripId, validateTrip } from "../trip-input";
+import type { TripEditRequest } from "../trip-edit-request";
 import type { TripCreationRequest } from "../trip-request";
 import type { CurrentUser, NewTrip, Result } from "../types";
 
@@ -70,4 +71,29 @@ export async function createSupabaseTrip(
     return { ok: false, error: { code: "rate_limited", message: "Too many attempts. Try again in a moment." } };
   }
   throw new Error("Trip creation outcome is unknown");
+}
+export async function updateSupabaseTrip(client: SupabaseClient<Database>, request: TripEditRequest): Promise<Result<number>> {
+  const input = request.input;
+  const { data, error, status } = await client.rpc("update_trip", {
+    p_trip_id: request.tripId, p_actor_id: request.actorId, p_request_id: request.requestId,
+    p_revision: request.revision, p_name: input.name, p_currency: input.currency,
+    p_destination: input.destination, p_start_date: input.startDate, p_end_date: input.endDate,
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (!error && typeof data === "number") return { ok: true, data };
+  if (error?.code === "PT409" || error?.code === "PT410") {
+    return { ok: false, error: { code: "conflict", message: "The trip changed or this request no longer matches. Review the current details and your draft." } };
+  }
+  if (error?.code === "PT412") {
+    return { ok: false, error: { code: "invalid", message: "Currency cannot change while estimates exist or after money has been recorded." } };
+  }
+  if (error?.code === "PGRST202" || status === 429) {
+    return { ok: false, error: { code: "unavailable", message: "Trip editing is temporarily unavailable. Try again later." } };
+  }
+  if (status === 401 || status === 403 || error?.code === "42501") {
+    return { ok: false, error: { code: "forbidden", message: "This profile cannot edit the trip. Active membership is required." } };
+  }
+  if ((status === 400 && error?.code?.startsWith("22")) || error?.code === "23514") {
+    return { ok: false, error: { code: "invalid", message: "Check the trip name, destination, dates and currency." } };
+  }
+  throw new Error("Trip edit outcome is unknown");
 }
