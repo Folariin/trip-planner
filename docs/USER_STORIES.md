@@ -283,7 +283,7 @@ As a **payer or organizer**, I want to be told when someone joins a cost and be 
 As a **member**, I want to leave a trip without my payments disappearing, so that the group's balances stay correct.
 
 - [x] Leaving marks me as left; my payments, shares and settlements stay
-- [x] I can still see the trip and settle up, but can't plan or be added to new costs
+- [x] I can see my departure summary, related costs and payments, and settle my balance. Current plans, roster and unrelated history are private.
 - [x] I'm taken off items I was taking part in
 - [x] If I'm the only organizer, I must make someone else organizer first
 - [x] The payer of any cost I was in is told, and can review permitted corrections in Money. Former-member shares stay fixed

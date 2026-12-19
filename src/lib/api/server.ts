@@ -27,6 +27,8 @@ export { appDataStatus, isConnected, type AppDataStatus, type Feature } from "./
 export const getCurrentUser: DataReads["getCurrentUser"] = async () => dataReads().getCurrentUser();
 export const listMyTrips: DataReads["listMyTrips"] = async () => dataReads().listMyTrips();
 export const getTrip: DataReads["getTrip"] = async (tripId) => dataReads().getTrip(tripId);
+export const getFormerTrip: DataReads["getFormerTrip"] = async (id, before) => dataReads().getFormerTrip(id, before);
+export const getFormerPaymentNames: DataReads["getFormerPaymentNames"] = async (id) => dataReads().getFormerPaymentNames(id);
 export const getTripPreview: DataReads["getTripPreview"] = async (code) => dataReads().getTripPreview(code);
 export const getInviteMembership: DataReads["getInviteMembership"] = async (code) => dataReads().getInviteMembership(code);
 export const getInvite: DataReads["getInvite"] = async (id) => dataReads().getInvite(id);

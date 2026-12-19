@@ -3,7 +3,7 @@ import { readCurrentUser } from "../../auth/supabase";
 import { assertValidExpense, computeBalances } from "../../balances";
 import type { Database } from "../../supabase/database.types";
 import { isTripId } from "../trip-input";
-import type { Item, Trip, TripExpense, TripSettlement, TripSummary } from "../types";
+import type { FormerTrip, Item, Trip, TripExpense, TripSettlement, TripSummary } from "../types";
 
 type Tables = Database["public"]["Tables"];
 type Row<T extends keyof Tables> = Tables[T]["Row"];
@@ -156,8 +156,39 @@ export function tripReads(client: SupabaseClient<Database>) {
     return settlements.map(mapSettlement);
   }
 
+  async function getFormerTrip(id: string, before?: string): Promise<FormerTrip | null> {
+    if (!(await canRead(id))) return null;
+    const row = requireRead(await client.rpc("get_former_trip", {
+      p_trip_id: id, p_before_expense: before && isTripId(before) ? before : undefined,
+    })) as unknown as FormerTrip | null;
+    if (!row) return null;
+    return {
+      ...row, netCents: cents(row.netCents), paidCents: cents(row.paidCents), shareCents: cents(row.shareCents),
+      changes: row.changes.map((change) => ({
+        ...change, paidCents: change.paidCents === null ? null : cents(change.paidCents),
+        shareCents: change.shareCents === null ? null : cents(change.shareCents),
+      })),
+      costs: row.costs.map((cost) => ({
+        ...cost, paidCents: cost.paidCents === null ? null : cents(cost.paidCents),
+        shareCents: cost.shareCents === null ? null : cents(cost.shareCents),
+      })),
+      offer: row.offer && { ...row.offer, amountCents: cents(row.offer.amountCents) },
+    };
+  }
+
   return {
     getCurrentUser: who,
+    getFormerTrip,
+
+    async getFormerPaymentNames(id: string): Promise<Record<string, string>> {
+      if (!(await canRead(id))) return {};
+      const rows = await readAll(
+        (from, to) => client.rpc("get_former_payment_names", { p_trip_id: id }, { count: "exact" })
+          .order("user_id").range(from, to),
+        (row) => row.user_id,
+      );
+      return Object.fromEntries(rows.map((row) => [row.user_id, row.display_name]));
+    },
 
     async listMyTrips(): Promise<TripSummary[]> {
       const me = await who();
@@ -165,11 +196,19 @@ export function tripReads(client: SupabaseClient<Database>) {
       const memberId = me.id;
       // Each membership embeds exactly one trip. Collections are loaded separately.
       const rows = await readAll(
-        (from, to) => client.from("trip_members").select(`status,trips!inner(${tripFields})`, { count: "exact" })
+        (from, to) => client.from("trip_members").select(`trip_id,status,trips(${tripFields})`, { count: "exact" })
           .eq("user_id", memberId).order("trip_id").range(from, to),
-        ({ trips }) => trips.id,
+        ({ trip_id }) => trip_id,
       );
-      async function summarize({ status, trips: trip }: (typeof rows)[number]): Promise<TripSummary> {
+      async function summarize({ status, trip_id, trips: trip }: (typeof rows)[number]): Promise<TripSummary | null> {
+        if (status === "left") {
+          const former = await getFormerTrip(trip_id);
+          return former && {
+            id: former.id, name: former.name, currency: former.currency, myNetCents: former.netCents,
+            myStatus: "left", memberCount: 0, startDate: null, endDate: null, destination: null,
+          };
+        }
+        if (!trip) return null;
         const [members, expenses, settlements] = await Promise.all([
           membersFor(trip.id), expensesFor(trip.id), settlementsFor(trip.id),
         ]);
@@ -190,7 +229,7 @@ export function tripReads(client: SupabaseClient<Database>) {
       const summaries: TripSummary[] = [];
       for (let start = 0; start < rows.length; start += TRIP_READ_CONCURRENCY) {
         const batch = rows.slice(start, start + TRIP_READ_CONCURRENCY);
-        summaries.push(...await Promise.all(batch.map(summarize)));
+        summaries.push(...(await Promise.all(batch.map(summarize))).filter((row) => row !== null));
       }
       return summaries;
     },

@@ -9,9 +9,10 @@ import { createLiveRefresh } from "@/lib/api/live-refresh";
 type Connection = "connecting" | "live" | "reconnecting" | "identity-changed";
 
 /** A single trip-scoped subscription survives tab navigation in the shared layout. */
-export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
+export function TripLiveUpdates({ tripId, expectedUser, expectedStatus = "active", enabled, children }: {
   tripId: string;
   expectedUser: string;
+  expectedStatus?: "active" | "left";
   enabled: boolean;
   children: ReactNode;
 }) {
@@ -29,7 +30,14 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
     let retryAfter = 0;
     let verifiedIdentity = false;
     const visible = () => document.visibilityState === "visible" && navigator.onLine;
-    const refresh = createLiveRefresh(() => router.refresh(), visible);
+    async function refreshAuthorized() {
+      const { data, error } = await client.from("trip_members").select("status")
+        .eq("trip_id", tripId).eq("user_id", expectedUser).maybeSingle();
+      if (!active || identityChanged) return;
+      if (!error && data?.status !== expectedStatus) window.location.reload();
+      else router.refresh();
+    }
+    const refresh = createLiveRefresh(() => void refreshAuthorized(), visible);
     const reconcile = () => refresh.request();
 
     async function stopChannel() {
@@ -56,10 +64,17 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
         config: { postgres_changes_options: { wait: true } },
       });
       channel = next;
-      next.on("postgres_changes", {
+      if (expectedStatus === "active") next.on("postgres_changes", {
         event: "INSERT", schema: "public", table: "activity", filter: "trip_id=eq." + tripId,
       }, (event) => {
         if (active && !identityChanged && channel === next && event.new.trip_id === tripId) reconcile();
+      });
+      next.on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "trip_member_updates", filter: "trip_id=eq." + tripId,
+      }, (event) => {
+        if (!active || identityChanged || channel !== next || event.new.user_id !== expectedUser || event.new.trip_id !== tripId) return;
+        if (event.new.kind === "access") void refreshAuthorized();
+        else reconcile();
       }).subscribe((status) => {
         if (!active || identityChanged || channel !== next) return;
         if (status === "SUBSCRIBED") {
@@ -107,9 +122,13 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       // If online returns during cleanup, connect as soon as cleanup finishes.
       void stopChannel().then(connect);
     };
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
     window.addEventListener("focus", recover);
     window.addEventListener("online", recover);
     window.addEventListener("offline", offline);
+    window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", recover);
     const interval = setInterval(recover, 30_000);
     return () => {
@@ -121,10 +140,11 @@ export function TripLiveUpdates({ tripId, expectedUser, enabled, children }: {
       window.removeEventListener("focus", recover);
       window.removeEventListener("online", recover);
       window.removeEventListener("offline", offline);
+      window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", recover);
       void stopChannel();
     };
-  }, [enabled, expectedUser, tripId, router]);
+  }, [enabled, expectedUser, expectedStatus, tripId, router]);
 
   if (!enabled) return <>{children}</>;
   if (connection === "identity-changed") return (

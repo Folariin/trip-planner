@@ -66,12 +66,14 @@ it("keeps the ledger across departure, records targeted notices and reactivates 
   expect(await writeSupabaseMembership(debtor.client, request)).toEqual({ ok: true, data: tripId });
 
   const historical = tripReads(debtor.client);
-  expect(await historical.listExpenses(tripId)).toEqual(before);
+  expect(await historical.listExpenses(tripId)).toEqual([]);
+  expect(await historical.listItems(tripId)).toEqual([]);
   expect(await historical.listSettlements(tripId)).toEqual(payments);
-  const members = (await historical.getTrip(tripId))!.members;
+  expect(await historical.getFormerTrip(tripId)).toMatchObject({ netCents: -900 });
+  const members = (await reads.getTrip(tripId))!.members;
   expect(members.find((member) => member.id === debtor.id)).toMatchObject({ status: "left", joinedAt: original.joinedAt, revision: 2 });
   const active = new Set(members.filter((member) => member.status === "active").map((member) => member.id));
-  const items = await historical.listItems(tripId);
+  const items = await reads.listItems(tripId);
   expect(participantsFor(items.find((entry) => entry.id === everyone)!, active)).not.toContain(debtor.id);
   expect(items.find((entry) => entry.id === explicit)?.participantIds).toEqual([creditor.id]);
   const balance = computeBalances(members.map((member) => member.id), before, payments.filter((p) => p.confirmedAt));
@@ -96,7 +98,7 @@ it("keeps the ledger across departure, records targeted notices and reactivates 
   })).error?.code).toBe("42501");
 
   value(await debtor.client.rpc("join_trip", originalInvite));
-  expect((await historical.getTrip(tripId))!.members.find((member) => member.id === debtor.id)?.status).toBe("left");
+  expect(await historical.getTrip(tripId)).toBeNull();
   const rejoin = { ...originalInvite, p_request_id: randomUUID() };
   await Promise.all([debtor.client.rpc("join_trip", rejoin), debtor.client.rpc("join_trip", rejoin)]).then((results) => results.forEach(value));
   expect(await writeSupabaseMembership(debtor.client, request)).toEqual({ ok: true, data: tripId });
@@ -111,8 +113,9 @@ it("keeps the ledger across departure, records targeted notices and reactivates 
 
   expect((await changeMembership(creditor.client, tripId)).error).toBeNull();
   const formerCredit = tripReads(creditor.client);
-  expect((await formerCredit.getTrip(tripId))!.members.find((member) => member.id === creditor.id)?.status).toBe("left");
-  expect(await formerCredit.listExpenses(tripId)).toEqual(before);
+  expect(await formerCredit.getTrip(tripId)).toBeNull();
+  expect(await formerCredit.listExpenses(tripId)).toEqual([]);
+  expect(await formerCredit.getFormerTrip(tripId)).toMatchObject({ netCents: 900, paidCents: 1001 });
   const pending = payments.find((payment) => payment.confirmedAt === null)!;
   expect((await creditor.client.rpc("write_settlement", {
     p_trip_id: tripId, p_actor_id: creditor.id, p_request_id: randomUUID(), p_operation: "confirm", p_settlement_id: pending.id,
@@ -170,7 +173,7 @@ it("serializes departure with an expense correction that tries to add the depart
   ]);
   expect(departed.error).toBeNull();
   if (editable.error) expect(editable.error.code).toBe("22023");
-  const [cost] = await tripReads(guest.client).listExpenses(tripId);
+  const [cost] = await tripReads(owner.client).listExpenses(tripId);
   expect(cost.amountCents).toBe(1001);
   expect(cost.shares.find((share) => share.memberId === guest.id)?.shareCents).toBe(editable.error ? undefined : 500);
   const notices = value(await owner.client.from("activity").select("actor_id").eq("trip_id", tripId)

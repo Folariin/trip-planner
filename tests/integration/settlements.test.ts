@@ -97,9 +97,11 @@ it("serializes payment records on the ledger, recovers retries and keeps immutab
   const history = await read.listSettlements(trip);
   expect(history).toHaveLength(3);
   expect(history.find((row) => row.id === recovered.data.id)?.cancelledAt).toBeTruthy();
-  const ledger = summarizeBalances([sender.id, recipient.id], await read.listExpenses(trip), history);
+  const activeRead = tripReads(recipient.client);
+  const ledger = summarizeBalances([sender.id, recipient.id], await activeRead.listExpenses(trip), history);
   const confirmed = history.reduce((sum, row) => sum + (row.confirmedAt ? row.amountCents : 0), 0);
   expect(ledger.balances.find((row) => row.memberId === sender.id)?.netCents).toBe(confirmed - 1001);
+  expect(await read.getFormerTrip(trip)).toMatchObject({ netCents: confirmed - 1001, shareCents: 1001 });
   expect(ledger.pending).toEqual([]);
   const event = await recipient.client.from("activity").select("id", { count: "exact", head: true })
     .eq("trip_id", trip).eq("action", "settlement.confirmed").eq("ref_id", legitimate.data!);

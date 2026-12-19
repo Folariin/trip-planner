@@ -89,9 +89,9 @@ export function MembershipActions({ tripId, viewer, members, commitments }: {
 
       {viewer.status === "left" ? (
         <div className="grid gap-2 text-sm">
-          <p>You’ve left this trip. You can still view it and settle recorded balances.</p>
+          <p>You can still settle your recorded balance.</p>
           <p>Use a current invitation link with this profile to rejoin.</p>
-          <Link href={`/trips/${tripId}/money`} className="inline-flex min-h-11 items-center font-semibold text-brand">View Money</Link>
+          <Link href={`/trips/${tripId}/former#settlement-history-heading`} className="inline-flex min-h-11 items-center font-semibold text-brand">View payment history</Link>
         </div>
       ) : (
         <>

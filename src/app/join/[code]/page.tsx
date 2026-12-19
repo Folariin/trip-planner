@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
-import { getCurrentUser, getInviteMembership, getTrip, getTripPreview } from "@/lib/api/server";
+import { getCurrentUser, getFormerTrip, getInviteMembership, getTripPreview } from "@/lib/api/server";
 import { formatDateRange } from "@/lib/format";
 import { JoinForm } from "./JoinForm";
 import { ExpiredInvite } from "./ExpiredInvite";
@@ -19,7 +19,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   if (membership?.status === "active") redirect(`/trips/${membership.tripId}/plan`);
 
   const returningRevision = membership?.status === "left" && me
-    ? (await getTrip(membership.tripId))?.members.find((member) => member.id === me.id)?.revision
+    ? (await getFormerTrip(membership.tripId))?.membershipRevision
     : undefined;
 
   const firstMember = preview.memberNames[0] ?? "—";

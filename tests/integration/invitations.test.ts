@@ -63,7 +63,7 @@ it("allows a visitor to see exactly the invite projection without returning IDs 
   await expect(readInviteMembership(outsider.client, code, account)).resolves.toBeNull();
   await expect(readInvite(outsider.client, tripId, account)).resolves.toBeNull();
   await expect(readInvite(former.client, tripId, await readCurrentUser(former.client))).resolves.toBeNull();
-  expect(data(await former.client.from("trips").select("name").eq("id", tripId).single())).toEqual({ name: "Porto weekend" });
+  expect(data(await former.client.from("trips").select("name").eq("id", tripId))).toEqual([]);
   expect((await former.client.from("trips").select("invite_code").eq("id", tripId)).error?.code).toBe("42501");
   expect((await former.client.from("trips").select("id").eq("invite_code", code)).error?.code).toBe("42501");
   expect((await organizer.client.from("trips").select("invite_code").eq("id", tripId)).error?.code).toBe("42501");
@@ -124,7 +124,7 @@ it("reactivates a former organizer once as a member and preserves earlier shares
   expect((await changeMembership(member.client, tripId)).error).toBeNull();
   const me = await readCurrentUser(member.client);
   await expect(readInviteMembership(member.client, code, me)).resolves.toEqual({ tripId, status: "left" });
-  const oldMoney = [await tripReads(member.client).listExpenses(tripId), await tripReads(member.client).listSettlements(tripId)];
+  const oldMoney = [await tripReads(organizer.client).listExpenses(tripId), await tripReads(member.client).listSettlements(tripId)];
 
   const other = await anotherClient(member.client);
   const args = { p_invite_code: code, p_expected_user: member.id };

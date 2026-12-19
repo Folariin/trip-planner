@@ -45,6 +45,23 @@ export interface Trip {
   members: Member[];
 }
 
+export interface FormerTrip {
+  id: string;
+  name: string;
+  currency: string;
+  departedAt: string | null;
+  membershipRevision: number;
+  netCents: number;
+  paidCents: number;
+  shareCents: number;
+  costs: { id: string; title: string; payerName: string; paidCents: number | null; shareCents: number | null }[];
+  changes: {
+    id: number; createdAt: string; title: string; payerName: string;
+    removed: boolean; paidCents: number | null; shareCents: number | null;
+  }[];
+  offer: { to: string; name: string; amountCents: number } | null;
+}
+
 export interface TripSummary {
   id: string;
   name: string;

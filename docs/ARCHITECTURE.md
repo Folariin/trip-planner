@@ -159,7 +159,7 @@ The explicit enrollment workflow previews share changes and applies them through
 ## Security
 
 - Every table has RLS turned on.
-- `is_trip_member()`: is or was in the trip. Can read it and settle up.
+- `is_trip_member()`: is or was in the trip. Settlement eligibility uses historical membership; raw trip reads require active membership.
 - `is_active_member()`: still in the trip. Can plan, and can be added to new costs.
 - Only active organizers can rotate an invite code or change organizer roles. API roles cannot delete trips. The membership writer prevents voluntary departure or demotion of the last active organizer.
 - Members can add or remove themselves from an item; the item's creator and the organizer can manage anyone.
@@ -415,7 +415,7 @@ Everything above fits in the free tiers of GitHub, Vercel and Supabase. Note tha
 
 ### Realtime trip invalidation (PR H)
 
-The shared trip layout keeps one subscription for the trip and signed-in identity as the member moves between tabs. It listens for committed activity INSERTs with a trip filter. The activity SELECT policy is evaluated for each event, so active and former members get the same authorized view as a database read. The app publishes no raw item, membership or financial table changes. The migration checks that no unrelated tables remain in the publication before setting it to insert-only. This also prevents activity cascade deletes from sending IDs through the unfiltered DELETE path.
+The shared trip layout keeps one subscription for the trip and signed-in identity as the member moves between tabs. It listens for committed activity INSERTs for active members and minimal viewer-specific access and finance signals. The SELECT policies are evaluated for each event. A role transition reloads the document so the prior route cache is discarded. The app publishes no raw item, membership or financial table changes. The migration checks that no unrelated tables remain in the publication before setting it to insert-only. This also prevents activity cascade deletes from sending IDs through the unfiltered DELETE path.
 
 The WAL reader emits empty unauthorized envelopes before it checks RLS when a subscriber lacks primary-key SELECT. An anonymous client could count these envelopes with an unfiltered subscription. A column grant on activity.id lets Realtime reach the RLS check while a restrictive policy denies every anonymous row. The app grants no other activity columns or writes to anon.
 
@@ -496,7 +496,7 @@ Money shows up to thirty recent share notices relevant to the payer or an active
 
 ### Departure, handover and rejoining (PR O)
 
-People shows recorded shares, amounts paid, confirmed net balance and pending payment count before departure. Departure marks the existing membership left and removes explicit attendance. Everyone is computed with the active roster. Expenses, shares and settlements are untouched. Former members can still read trip history and settle their balances. Payers see expense-specific departure notices in Money, and the structured activity also identifies the departing actor. Former shares remain protected by expense correction and enrollment rules.
+People shows recorded shares, amounts paid, confirmed net balance and pending payment count before departure. Departure marks the existing membership left and removes explicit attendance. Everyone is computed with the active roster. Expenses, shares and settlements are untouched. Former members can read their departure summary, related costs and party-specific settlements, and settle their balances. Payers see expense-specific departure notices in Money, and the structured activity also identifies the departing actor. Former shares remain protected by expense correction and enrollment rules.
 
 Departure and organizer changes use an exclusive trip row lock. Invitations take the shared trip lock, expense writers take a key-share lock, participation takes a no-key-update lock, and settlements also take the exclusive lock. The membership writer checks the actor and current target revision under that lock. It requires another active organizer before departure or demotion of an organizer. Legacy leave and role RPC execution remains revoked.
 
@@ -506,6 +506,6 @@ The same transaction saves the actor-bound request receipt, membership revision,
 
 The Activity tab uses the existing trip layout and its single activity INSERT subscription. The server reads authorized trip events newest first by the immutable pair `(created_at, id)`. Older pages use that pair as an exclusive cursor and show the current live head separately. New events do not shift the older page boundary. Reads fetch at most 21 event rows at a time. A bounded probe keeps pagination correct if PostgREST caps the response. Names come from the trip roster in one read, including former members.
 
-No schema or grants change. Existing membership RLS permits active and former members to read trip-wide activity, including events recorded after departure. The privacy policy for future events is a beta readiness decision. Clients cannot write these events. The feed renders plain text from recorded action names and summaries. Creation uses the trip’s stored creator and timestamp when no creation event exists. The synthetic key sorts after recorded rows at an identical timestamp and can anchor an older page. A missing historical title or deleted reference does not cause a lookup or invented detail. Labels use current display names where available. Relative times include an accessible absolute timestamp in UTC.
+Activity RLS permits active members only. Former members use their own departure summary and viewer-scoped financial projections. See [former-member privacy](FORMER_MEMBER_PRIVACY.md). Clients cannot write these events. The feed renders plain text from recorded action names and summaries. Creation uses the trip’s stored creator and timestamp when no creation event exists. The synthetic key sorts after recorded rows at an identical timestamp and can anchor an older page. A missing historical title or deleted reference does not cause a lookup or invented detail. Labels use current display names where available. Relative times include an accessible absolute timestamp in UTC.
 
 Recorded split snapshots show before and after values where present. Departure events show the preserved share at departure. Payment events describe a historical pending, confirmed or cancelled record. Balances and the Money notices keep their existing read models and guarded undo. The feed is historical and never participates in financial calculations.

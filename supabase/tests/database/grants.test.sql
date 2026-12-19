@@ -24,6 +24,7 @@ insert into expected_table_privs
 select 'authenticated', t, p
 from (values
   ('profiles',          array['SELECT']),  -- writes are column grants, below
+  ('trip_member_updates', array['SELECT']),
   ('trip_members',      array['SELECT']),
   ('items',             array['SELECT']),
   ('item_participants', array['SELECT']),
@@ -58,6 +59,7 @@ create temporary view actual_column_privs as
 
 create temporary table expected_column_privs (role text, tbl text, col text, priv text);
 insert into expected_column_privs values
+  ('anon', 'trip_member_updates', 'id', 'SELECT'),
   ('anon', 'activity', 'id', 'SELECT'), -- lets WAL authorization reach the deny policy
   ('authenticated', 'profiles', 'id',           'INSERT'),  -- migration 20261212020000
   ('authenticated', 'profiles', 'display_name', 'INSERT'),
@@ -118,6 +120,8 @@ select 'authenticated', f from unnest(array[
   'get_trip_invite_code(uuid)',
   'get_invite_membership(text)',
   'join_trip(text,text,uuid,uuid)',
+  'get_former_trip(uuid,uuid)',
+  'get_former_payment_names(uuid)',
   'get_trip_invite(uuid)',
   'recover_invite_join(text,uuid,uuid,text)',
   'rotate_trip_invite(uuid,uuid,uuid,integer)',

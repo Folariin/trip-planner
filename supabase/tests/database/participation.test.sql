@@ -15,7 +15,7 @@ insert into public.items(id,trip_id,created_by,title,updated_at) values
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b2',true);
-select is((select everyone_participates from public.itinerary_items), true, 'Former creator can read Everyone');
+select is((select everyone_participates from public.itinerary_items), null, 'Former creator cannot read current attendance');
 select throws_ok($$select public.set_item_participation('20000000-0000-0000-0000-000000000001',false,auth.uid(),'00000000-0000-0000-0000-0000000000c3')$$,
  '42501',null,'Former creator cannot change another member');
 select throws_ok($$delete from public.item_participants$$,'42501',null,'Former creator cannot bypass the RPC');
@@ -52,6 +52,6 @@ select ok((select updated_at > '2000-01-01T00:00:00Z'::timestamptz from public.i
 select lives_ok($$select public.write_itinerary_item('10000000-0000-0000-0000-000000000001',
  '30000000-0000-0000-0000-000000000002',auth.uid(),'20000000-0000-0000-0000-000000000001',2,null)$$,'Normal deletion succeeds');
 select throws_ok($$select public.set_item_participation('20000000-0000-0000-0000-000000000001',true,auth.uid(),auth.uid())$$,
- 'PT404',null,'Deleted item reports not found');
+ '42501',null,'Missing items are indistinguishable from private items');
 select * from finish();
 rollback;

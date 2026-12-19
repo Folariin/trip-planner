@@ -69,7 +69,7 @@ it("coordinates an organizer and a member, preserves costs, and keeps former mem
   const next = { ...create, requestId: randomUUID() };
   await expect(writeSupabaseItem(organizer.client, next)).resolves.toMatchObject({ ok: true });
   expect((await changeMembership(member.client, tripId)).error).toBeNull();
-  await expect(reads.listItems(tripId)).resolves.toHaveLength(1);
+  await expect(reads.listItems(tripId)).resolves.toEqual([]);
   await expect(writeSupabaseItem(member.client, remove)).resolves.toMatchObject({ ok: false, error: { code: "forbidden" } });
   for (const user of [member, outsider]) {
     await expect(writeSupabaseItem(user.client, { ...next, actorId: user.id })).resolves.toMatchObject({ ok: false, error: { code: "forbidden" } });

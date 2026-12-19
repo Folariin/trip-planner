@@ -5,13 +5,15 @@
  * Screens never import either directly; they use the functions in ../api/server.ts.
  */
 import type { ActivityCursor, ActivityPage } from "../tripActivity";
-import type { CurrentUser, InviteMembership, Item, Trip, TripExpense, TripPreview, TripSettlement, TripSummary } from "./types";
+import type { CurrentUser, FormerTrip, InviteMembership, Item, Trip, TripExpense, TripPreview, TripSettlement, TripSummary } from "./types";
 
 export interface DataReads {
   /** Who's signed in with a saved name; null for a visitor (or an account that hasn't saved a name yet). */
   getCurrentUser(): Promise<CurrentUser | null>;
   listMyTrips(): Promise<TripSummary[]>;
   getTrip(tripId: string): Promise<Trip | null>;
+  getFormerTrip(tripId: string, before?: string): Promise<FormerTrip | null>;
+  getFormerPaymentNames(tripId: string): Promise<Record<string, string>>;
   getTripPreview(inviteCode: string): Promise<TripPreview | null>;
   getInviteMembership(inviteCode: string): Promise<InviteMembership | null>;
   getInvite(tripId: string): Promise<{ code: string; revision: number } | null>;

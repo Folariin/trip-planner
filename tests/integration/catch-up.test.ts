@@ -30,7 +30,7 @@ it("keeps the ledger unchanged across late join, departure and rejoin", async ()
   expect((await guest.client.rpc("join_trip", { p_invite_code: code.data! })).error).toBeNull();
 
   const guestReads = tripReads(guest.client);
-  const getActive = async () => new Set((await guestReads.getTrip(tripId))!.members
+  const getActive = async () => new Set(((await guestReads.getTrip(tripId))?.members ?? [])
     .filter((member) => member.status === "active").map((member) => member.id));
   const items = await guestReads.listItems(tripId);
   const expenses = await guestReads.listExpenses(tripId);
@@ -50,13 +50,11 @@ it("keeps the ledger unchanged across late join, departure and rejoin", async ()
   expect((await changeMembership(guest.client, tripId)).error).toBeNull();
   const historical = await guestReads.listExpenses(tripId);
   const active = await getActive();
-  expect(planCatchUp(historical, guest.id, active)).toEqual(expect.arrayContaining([
-    { kind: "existing", expenseId: existing.data, myShareCents: 325 },
-    { kind: "unavailable", expenseId: expense.data, reason: "former-viewer" },
-  ]));
-  expect(appliesToItem(items[0], active, guest.id, historical)).toBe(true);
+  expect(historical).toEqual([]);
+  expect(active.size).toBe(0);
+  expect(await guestReads.getFormerTrip(tripId)).toMatchObject({ shareCents: 325 });
   expect((await guest.client.rpc("join_trip", { p_invite_code: code.data! })).error).toBeNull();
-  expect(await guestReads.listExpenses(tripId)).toEqual(historical);
+  expect(await guestReads.listExpenses(tripId)).toHaveLength(2);
 
   for (const client of [outsider.client, anonymousVisitor()]) {
     expect(await tripReads(client).getTrip(tripId)).toBeNull();

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AvatarStack } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { TabBar } from "@/components/TabBar";
-import { getTrip } from "@/lib/api/server";
+import { getFormerTrip, getTrip } from "@/lib/api/server";
 import { requireCurrentUser } from "@/lib/api/require";
 import { isDemoMode } from "@/lib/config";
 import { TripLiveUpdates } from "@/components/TripLiveUpdates";
@@ -18,6 +18,7 @@ export default async function TripTabsLayout({
 }) {
   const { tripId } = await params;
   const [trip, me] = await Promise.all([getTrip(tripId), requireCurrentUser()]);
+  if (!trip && await getFormerTrip(tripId)) redirect(`/trips/${tripId}/former`);
   if (!trip) notFound();
   const active = trip.members.filter((m) => m.status === "active");
 

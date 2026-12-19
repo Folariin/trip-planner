@@ -103,8 +103,9 @@ try {
     p_trip_id: main.id, p_actor_id: user.user.id, p_request_id: crypto.randomUUID(), p_revision: membership.data.revision,
   })).error, null);
   await guest.goto(base + "/trips/" + main.id + "/catch-up");
+  await guest.waitForURL("**/former");
   await visible(guest.getByText(/You’ve left this trip/));
-  await visible(guest.getByText(/Your recorded share:.*\$0/));
+  await visible(guest.getByRole("region", { name: "Your recorded balance" }));
   assert.equal(await guest.getByLabel("Select Lodge deposit").count(), 0);
   await guest.goto(main.invite);
   await button(guest, "Rejoin the trip").click();

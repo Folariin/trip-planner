@@ -1,8 +1,8 @@
 import { TripLiveUpdates } from "@/components/TripLiveUpdates";
 import { isDemoMode } from "@/lib/config";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireCurrentUser } from "@/lib/api/require";
-import { getTrip, listExpenses, listItems } from "@/lib/api/server";
+import { getFormerTrip, getTrip, listExpenses, listItems } from "@/lib/api/server";
 import { isConnected } from "@/lib/api/status";
 import { canManageExpense } from "@/lib/api/expense-request";
 import { AddCostForm } from "./AddCostForm";
@@ -18,6 +18,7 @@ export default async function AddCostPage({
   const [trip, items, me, expenses] = await Promise.all([
     getTrip(tripId), listItems(tripId), requireCurrentUser(), expenseId ? listExpenses(tripId) : [],
   ]);
+  if (!trip && await getFormerTrip(tripId)) redirect(`/trips/${tripId}/former`);
   if (!trip) notFound();
   const item = itemId ? items.find((i) => i.id === itemId) ?? null : null;
   const expense = expenses.find((entry) => entry.id === expenseId);
