@@ -147,6 +147,12 @@ try {
   }
   assert.deepEqual([...balances.values()], [769, -536, -233]);
   assert.equal([...balances.values()].reduce((sum, value) => sum + value, 0), 0);
+  for (const [participant, amount] of [[host, "7.69"], [guest, "5.36"], [late, "2.33"]]) {
+    await participant.page.goto(url("money"));
+    const summary = participant.page.getByRole("region", { name: "Your balance" });
+    await show(summary.getByText(new RegExp(amount.replace(".", "\\."))).first());
+    await show(participant.page.getByText("Record payments you already made outside the app. No money moves here."));
+  }
 
   // Recover missed events over a real browser network transition.
   await a.goto(url("activity"));
@@ -165,33 +171,55 @@ try {
     const query = "select coalesce(sum(calls),0) from pg_stat_statements where userid=(select oid from pg_roles where rolname='authenticated')";
     return Number(execFileSync("docker", ["exec", process.env.BETA_DB_CONTAINER, "psql", "-U", "postgres", "-Atc", query], { encoding: "utf8" }));
   };
-  async function audit(page, path, width) {
-    await page.setViewportSize({ width, height: 800 });
-    const before = readCalls();
-    const start = performance.now();
-    const response = await page.goto(path);
-    assert.ok(response?.ok(), `Failed to load ${new URL(path).pathname}`);
-    await page.locator("main").waitFor();
-    const elapsedMs = Math.round(performance.now() - start);
-    const after = readCalls();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    await page.addScriptTag({ path: axe });
-    const violations = await page.evaluate(async () =>
-      (await window.axe.run({ runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }))
-        .violations.map(({ id, nodes }) => ({ id, elements: nodes.length, targets: nodes.slice(0, 4).map(({ target }) => target) })));
-    const route = new URL(path).pathname.replace(trip, ":trip");
-    if (violations.length || overflow > 1) findings.set(route + "@" + width, { violations, overflow });
-    console.log(JSON.stringify({ engine, route, width, elapsedMs, authenticatedStatementDelta: before === null ? null : after - before, overflow }));
+  async function audit(browserContext, path, width, routeLabel) {
+    const page = await browserContext.newPage();
+    try {
+      await page.setViewportSize({ width, height: 800 });
+      const before = readCalls();
+      const start = performance.now();
+      const response = await page.goto(path);
+      assert.ok(response?.ok(), `Failed to load ${new URL(path).pathname}`);
+      await page.locator("main").waitFor();
+      const elapsedMs = Math.round(performance.now() - start);
+      const after = readCalls();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      await page.addScriptTag({ path: axe });
+      const violations = await page.evaluate(async () =>
+        (await window.axe.run({ runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }))
+          .violations.map(({ id, nodes }) => ({ id, elements: nodes.length, targets: nodes.slice(0, 4).map(({ target }) => target) })));
+      const route = routeLabel ?? new URL(path).pathname.replace(trip, ":trip").replace(/^\/join\/[^/]+$/, "/join/:code");
+      if (violations.length || overflow > 1) findings.set(route + "@" + width, { violations, overflow });
+      console.log(JSON.stringify({ engine, route, width, elapsedMs, authenticatedStatementDelta: before === null ? null : after - before, overflow }));
+    } finally {
+      await page.close();
+    }
   }
   if (process.env.HOSTED_SMOKE !== "true") {
     for (const width of [320, 375, 390, 430]) {
       for (const path of [base + "/", base + "/trips/new", url("overview"), url("plan"),
         url("money"), url("people"), url("activity"), url("add-cost"), url("add-cost?expense=" + uneven), url("catch-up")]) {
-        await audit(a, path, width);
+        await audit(contexts[0], path, width);
       }
-      await audit(c, invite, width);
+      await audit(contexts[2], invite, width);
+      const previewContext = await browser.newContext({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+      try {
+        await audit(previewContext, base + "/join/" + rotated, width, "/join/:newCode");
+      } finally {
+        await previewContext.close();
+      }
     }
     console.log("ACCESSIBILITY_AND_OVERFLOW " + JSON.stringify(Object.fromEntries(findings)));
+    await a.goto(url("overview"));
+    await a.keyboard.press("Tab");
+    const back = a.getByRole("link", { name: "Back to my trips" });
+    await back.focus();
+    const focus = await back.evaluate((element) => ({
+      visible: element.matches(":focus-visible"),
+      color: getComputedStyle(element).outlineColor,
+      surface: getComputedStyle(element.closest("header")).backgroundColor,
+    }));
+    assert.equal(focus.visible, true, "Keyboard focus should reach the trip header back link");
+    assert.notEqual(focus.color, focus.surface, "Header focus ring should be distinct from the header");
   }
   if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
     for (const [size, members, items, expenses] of [["small", 3, 8, 4], ["medium", 8, 32, 16], ["large", 15, 96, 48]]) {

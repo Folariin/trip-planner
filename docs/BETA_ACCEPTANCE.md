@@ -7,13 +7,26 @@ PR V exercises a synthetic trip using three independent browser profiles. Run th
 | Area | What the automated check measures | Required before the pilot |
 | --- | --- | --- |
 | Trip and ledger | Browser onboarding, cross-session metadata and Activity refresh, grouped itinerary and estimate setup, participation, equal and custom expenses, correction, exact enrollment retry, payment confirmation and cancellation, handover, departure, rejoin, rotation, zero-sum ledger | Green browser workflow on the release candidate |
-| Privacy | Former route after departure, reload, denied itinerary and Activity reads, preserved debt, revocation of the old link | Repeat against hosted development using synthetic records and independent sessions |
+| Privacy | Former route after departure, reload, denied itinerary and Activity reads, preserved debt, revocation of the old link | Hosted development synthetic smoke passed. [Run 50443310025](https://github.com/Folariin/trip-planner/actions/runs/50443310025) |
 | Mobile and accessibility | Chromium and WebKit at 320, 375, 390 and 430 CSS pixels. axe WCAG 2.2 AA subset and horizontal overflow scan. Findings are logged for triage | Complete the physical device and assistive technology passes below. Resolve blocking failures |
 | Performance | Single-run navigation timings and authenticated-role SQL statement deltas on 3/8/15-member fixtures with 8/32/96 itinerary entries and 4/16/48 expenses, plus older Activity pages | Repeat on hosted development with comparable fixture sizes. Collect device/network context, refresh rates and latency distribution |
 | Realtime | Two active profiles, an offline/online transition, new Activity after reconciliation, and departure from an already-open Plan | Verify background tabs, Auth refresh, reconnecting after departure, and rapid writes on physical devices |
 | Mutation recovery | Targeted suites for the operation contracts, plus exact enrollment retry in the combined trip | Verify recovery with the same identity after reload and with a different identity after storage loss. Treat unresolved writes as pending |
 
 For interpreting measurements, the elapsed time is browser wall time from navigation to the page landmark. The SQL delta is a local Postgres statement counter filtered to the authenticated role. It includes framework prefetch and any concurrent reads from other sessions, and it omits work attributable to other database roles. The samples are cold navigations of a warmed local app and database. Retain the raw run output alongside comparisons. Compare three same-environment repetitions before attributing a speedup to a code change. No performance tuning is bundled here.
+
+Initial Chromium measurement in milliseconds / authenticated statements. My Trips grows from two visible trips to four as the fixtures are added. Collect repeated samples for #114 before considering query changes. [Raw browser run](https://github.com/Folariin/trip-planner/actions/runs/50443249755/job/155644311754)
+
+| Route | Small | Medium | Large |
+| --- | ---: | ---: | ---: |
+| My Trips | 62 / 36 | 69 / 53 | 160 / 73 |
+| Overview | 66 / 16 | 67 / 16 | 150 / 22 |
+| Plan | 80 / 14 | 104 / 14 | 215 / 20 |
+| Money | 70 / 18 | 86 / 18 | 201 / 26 |
+| Activity | 59 / 16 | 64 / 14 | 136 / 38 |
+| Older Activity | — | 295 / 32 | 102 / 24 |
+
+The first Chromium scan showed zero horizontal overflow on the scanned pages. It identified generic avatar groups carrying unsupported labels, a mismatch between visible and announced expense edit labels, and duplicate split-toggle label content. PR V adjusts those labels while preserving the avatar and form layouts. The contrast review also identified the trip header focus ring matching its background. A contrasting ring is used on brand-colored surfaces.
 
 ## Manual device checklist
 
