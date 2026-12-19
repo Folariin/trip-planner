@@ -232,6 +232,18 @@ try {
       const route = routeLabel ?? new URL(path).pathname.replace(trip, ":trip").replace(/^\/join\/[^/]+$/, "/join/:code");
       if (violations.length || overflow > 1) findings.set(route + "@" + width, { violations, overflow });
       console.log(JSON.stringify({ engine, route, width, elapsedMs, authenticatedStatementDelta: before === null ? null : after - before, overflow }));
+      if (path === url("overview") && width === 320) {
+        await page.keyboard.press("Tab");
+        const back = page.getByRole("link", { name: "Back to my trips" });
+        await back.focus();
+        const focus = await back.evaluate((element) => ({
+          visible: element.matches(":focus-visible"),
+          color: getComputedStyle(element).outlineColor,
+          surface: getComputedStyle(element.closest("header")).backgroundColor,
+        }));
+        assert.equal(focus.visible, true, "Keyboard focus should reach the trip header back link");
+        assert.notEqual(focus.color, focus.surface, "Header focus ring should be distinct from the header");
+      }
     } finally {
       await page.close();
     }
@@ -252,17 +264,6 @@ try {
     }
     console.log("ACCESSIBILITY_AND_OVERFLOW " + JSON.stringify(Object.fromEntries(findings)));
     assert.equal(findings.size, 0, "See ACCESSIBILITY_AND_OVERFLOW for affected routes");
-    await a.goto(url("overview"));
-    await a.keyboard.press("Tab");
-    const back = a.getByRole("link", { name: "Back to my trips" });
-    await back.focus();
-    const focus = await back.evaluate((element) => ({
-      visible: element.matches(":focus-visible"),
-      color: getComputedStyle(element).outlineColor,
-      surface: getComputedStyle(element.closest("header")).backgroundColor,
-    }));
-    assert.equal(focus.visible, true, "Keyboard focus should reach the trip header back link");
-    assert.notEqual(focus.color, focus.surface, "Header focus ring should be distinct from the header");
   }
   if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
     for (const [size, members, items, expenses] of [["small", 3, 8, 4], ["medium", 8, 32, 16], ["large", 15, 96, 48]]) {
