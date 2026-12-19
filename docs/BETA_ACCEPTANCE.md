@@ -19,6 +19,8 @@ For interpreting measurements, the elapsed time is browser wall time from naviga
 
 Run on a physical iPhone with Safari and VoiceOver and a physical Android phone with Chrome and TalkBack. Record model, OS, browser, network, font scale, orientation, app commit and result. Use separate profiles for organizer and participant. Run synthetic fixtures with a long name, an unbroken destination, a custom split with a zero-cent share, a large currency amount and empty states.
 
+Use the W3C criteria for reflow, text resizing, focus, contrast and target size when reviewing reported defects. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+
 - Navigate My Trips, creation, invite preview, Overview, Plan, People, Money, Activity, Catch up and the former-member summary by keyboard and by screen reader. Confirm visible focus, logical ordering, discernible control names and understandable landmarks.
 - Open and dismiss name entry, trip and itinerary editing, leave and rotation confirmations, expense and payment dialogs. Confirm focus starts within a modal and returns to the triggering control. Check Escape without losing unsaved input unexpectedly.
 - Read form hints, validation, loading, errors, success announcements and pending-request recovery. Confirm messages describe the result once, including on retries.

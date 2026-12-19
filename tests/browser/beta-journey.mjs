@@ -109,10 +109,15 @@ try {
   }));
   await c.goto(url("plan"));
   await show(c.getByText("Live updates connected", { exact: true }));
+  const laterItem = "Synthetic post-departure itinerary";
   data(await late.db.rpc("write_trip_membership", { ...mutation(late, trip), p_revision: (await roster(late)).revision }));
+  data(await guest.db.rpc("write_itinerary_item", {
+    ...mutation(guest, trip), p_item: { title: laterItem, type: "activity", status: "planned" },
+  }));
   await c.waitForURL("**/former");
   await c.reload();
   await show(c.getByRole("heading", { name: /You owe/ }));
+  assert.equal(await c.getByText(laterItem, { exact: true }).count(), 0);
   assert.equal(c.url(), url("former"));
   assert.deepEqual(data(await late.db.from("items").select("id").eq("trip_id", trip)), []);
   assert.deepEqual(data(await late.db.from("activity").select("id").eq("trip_id", trip)), []);
@@ -124,6 +129,9 @@ try {
   const current = data(await guest.db.rpc("get_trip_invite", { p_trip_id: trip }).single());
   data(await guest.db.rpc("rotate_trip_invite", { ...mutation(guest, trip), p_revision: current.revision }));
   assert.deepEqual(data(await newClient().rpc("get_trip_preview", { p_invite_code: code })), []);
+  const rotated = data(await guest.db.rpc("get_trip_invite_code", { p_trip_id: trip }));
+  assert.notEqual(code, rotated);
+  assert.equal(data(await newClient().rpc("get_trip_preview", { p_invite_code: rotated }))[0].name, revisedName);
   assert.equal((await roster(guest)).role, "organizer");
 
   const balances = new Map([host, guest, late].map(({ id }) => [id, 0]));

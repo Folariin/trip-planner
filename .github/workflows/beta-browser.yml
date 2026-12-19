@@ -40,7 +40,7 @@ jobs:
       - name: Run mobile acceptance
         run: |
           set -euo pipefail
-          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY)=')"
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
           test "$API_URL" = 'http://127.0.0.1:54321'
           export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
@@ -49,13 +49,13 @@ jobs:
           npm run build
           npm run start -- --port 3210 > "$RUNNER_TEMP/app.log" 2>&1 &
           trap 'cat "$RUNNER_TEMP/app.log"' EXIT
-          for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:3210/trips/new >/dev/null; then break; fi
-            sleep 1
-          done
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3210/trips/new >/dev/null
           node tests/browser/beta-journey.mjs
           if [ "$BROWSER_ENGINE" = chromium ]; then
+            export SUPABASE_TEST_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+            result=0
             for test in tests/browser/*.mjs; do
-              if [ "$test" != tests/browser/beta-journey.mjs ]; then node "$test"; fi
+              if [ "$test" != tests/browser/beta-journey.mjs ]; then node "$test" || result=1; fi
             done
+            exit "$result"
           fi
