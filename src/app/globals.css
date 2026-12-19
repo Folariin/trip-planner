@@ -33,6 +33,10 @@ html {
   outline-offset: 2px;
 }
 
+header.bg-brand :focus-visible {
+  outline-color: var(--color-brand-tint);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .animate-rise {
     animation: rise 180ms ease-out;

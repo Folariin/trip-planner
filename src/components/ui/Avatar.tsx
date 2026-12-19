@@ -44,10 +44,11 @@ export function Avatar({
 }
 
 export function AvatarStack({ people, max = 5 }: { people: { id: string; name: string }[]; max?: number }) {
+  if (people.length === 0) return null;
   const shown = people.slice(0, max);
   const extra = people.length - shown.length;
   return (
-    <span className="flex items-center" aria-label={people.map((p) => p.name).join(", ")}>
+    <span className="flex items-center" role="img" aria-label={people.map((p) => p.name).join(", ")}>
       {shown.map((p, i) => (
         <span key={p.id} className={i === 0 ? "" : "-ml-2"}>
           <Avatar id={p.id} name={p.name} size="sm" ring />

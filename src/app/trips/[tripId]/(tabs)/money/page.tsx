@@ -95,7 +95,7 @@ export default async function MoneyPage({ params }: { params: Promise<{ tripId: 
                     </details>
                   )}
                   {canAddCost && canManageExpense(trip, me.id, e) && (
-                    <Link href={`/trips/${trip.id}/add-cost?expense=${e.id}`} aria-label={`Edit ${e.title}`}
+                    <Link href={`/trips/${trip.id}/add-cost?expense=${e.id}`} aria-label={`Edit cost: ${e.title}`}
                       className="inline-flex min-h-10 items-center font-semibold text-brand">Edit cost</Link>
                   )}
                 </div>

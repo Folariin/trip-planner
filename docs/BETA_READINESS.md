@@ -64,3 +64,5 @@ Keep voting, tasks, imported booking previews, capacity warnings, currency conve
 - Record cold and warm navigation time, request count and refresh traffic for small and large trip histories. Compare mobile data and Wi‑Fi. Define acceptable thresholds with a measured baseline before removing the reconciliation fallback.
 - Begin with a synthetic rehearsal, then invite a small consented group to plan a real trip from first invite through settlement. Include a late joiner, an organizer handover, a member leaving with an outstanding share and a recorded correction. Compare the app's totals and settlement history to a hand-checked ledger. Use minimal data in support notes.
 - Review feedback after planning, during the trip and after settling. Log issues without invite codes, private trip contents or unnecessary identities. Exit beta only with the ledger reconciled, no unresolved stop condition and agreement on the next release.
+
+PR V adds a repeatable [beta acceptance runbook](BETA_ACCEPTANCE.md) with browser evidence requirements, device checks and controlled-pilot stop conditions.

@@ -66,3 +66,5 @@ Baseline is main at `d36938e56da22c8632290e57ad80f170e3dc4021`. The [main CI run
 - Activity and live behavior: [activity formatting tests](../src/lib/tripActivity.test.ts), [activity integration](../tests/integration/activity.test.ts), [Realtime integration](../tests/integration/realtime.test.ts), [browser scripts](../tests/browser), [PR P browser run](https://github.com/Folariin/trip-planner/actions/runs/50203799193).
 
 See [Beta readiness](BETA_READINESS.md) for proposed new issues, severity, sequencing and release gates.
+
+The [PR V acceptance runbook](BETA_ACCEPTANCE.md) tracks verification for mobile, accessibility, performance, Realtime and receipt retention. #14, #85 and #97 retain their outstanding product decisions.

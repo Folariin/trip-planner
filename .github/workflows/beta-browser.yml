@@ -1,0 +1,61 @@
+name: Beta browser acceptance
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beta-browser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    name: Beta journey (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      BROWSER_ENGINE: ${{ matrix.engine }}
+      SUPABASE_CLI_VERSION: '3.5.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: npm ci
+      - name: Start disposable Supabase
+        run: supabase start -x studio,postgres-meta,mailpit,storage-api,imgproxy,logflare,vector,supavisor,edge-runtime
+      - name: Install browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-package-lock playwright@1.57.0 axe-core@4.10.3
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps "$BROWSER_ENGINE"
+      - name: Run mobile acceptance
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
+          test "$API_URL" = 'http://127.0.0.1:54321'
+          export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          BETA_DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep '^supabase_db_')"
+          export BETA_DB_CONTAINER
+          npm run build
+          npm run start -- --port 3210 > "$RUNNER_TEMP/app.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/app.log"' EXIT
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3210/trips/new >/dev/null
+          node tests/browser/beta-journey.mjs
+          if [ "$BROWSER_ENGINE" = chromium ]; then
+            export SUPABASE_TEST_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+            result=0
+            for test in tests/browser/*.mjs; do
+              if [ "$test" != tests/browser/beta-journey.mjs ]; then node "$test" || result=1; fi
+            done
+            exit "$result"
+          fi

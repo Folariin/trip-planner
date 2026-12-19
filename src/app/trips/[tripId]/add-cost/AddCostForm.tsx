@@ -302,7 +302,6 @@ export function AddCostForm({
                   key={m.id}
                   type="button"
                   aria-pressed={on}
-                  aria-label={`${name(m.id)}${on ? ", in the split" : ", left out"}`}
                   onClick={() => toggle(m.id)}
                   disabled={needsReview || (!canRemove && !!baseExpense?.shares.some((share) => share.memberId === m.id))}
                   className="flex flex-col items-center gap-1"
