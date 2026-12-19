@@ -2,7 +2,7 @@ name: Verify infrastructure
 
 # Read-only checks of a Supabase project's setup. Changes nothing.
 # Run it from Actions → Verify infrastructure → Run workflow, after changing settings
-# or before starting work that depends on them. It also runs on PRs that change it.
+# or before starting work that depends on them. Select main.
 on:
   workflow_dispatch:
     inputs:
@@ -12,10 +12,6 @@ on:
         options: [production, development]
         default: production
         required: true
-  pull_request:
-    paths:
-      - ".github/workflows/verify-infra.yml"
-      - ".github/scripts/**"
 
 permissions:
   contents: read
@@ -25,19 +21,19 @@ env:
 
 jobs:
   verify:
-    name: Verify ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: Verify ${{ inputs.environment }}
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+    environment: ${{ inputs.environment }}
     env:
-      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+      TARGET_ENV: ${{ inputs.environment }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: supabase/setup-cli@v3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
@@ -46,7 +42,7 @@ jobs:
       - name: Load production settings
         if: env.TARGET_ENV == 'production'
         env:
-          LOAD_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+          LOAD_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           LOAD_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           LOAD_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: bash .github/scripts/load-target-settings.sh

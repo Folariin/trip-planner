@@ -22,6 +22,14 @@ async function sessionOf(client: TestClient): Promise<Session> {
 }
 
 describe("real trip creation and retrieval", () => {
+  it("rejects direct trip insertion even with an authenticated profile", async () => {
+    const { client } = await newUser("Organizer");
+    const name = "Direct insert denied";
+    expect((await anonymousVisitor().from("trips").insert({ name, currency: "EUR" })).error?.code).toBe("42501");
+    expect((await client.from("trips").insert({ name, currency: "EUR" })).error?.code).toBe("42501");
+    await expect(tripReads(client).listMyTrips()).resolves.toEqual([]);
+  });
+
   it("keeps a first-time creator's draft through name entry and reuses the same account", async () => {
     const client = anonymousVisitor();
     const identity = supabaseIdentity(client);

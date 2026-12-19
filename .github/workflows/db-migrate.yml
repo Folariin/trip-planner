@@ -3,13 +3,6 @@ name: Release main and migrate databases
 on:
   push:
     branches: [main]
-  pull_request:
-    paths:
-      - "supabase/migrations/**"
-      - ".github/workflows/db-migrate.yml"
-      - ".github/workflows/db-target.yml"
-      - ".github/scripts/**"
-      - "vercel.json"
   workflow_dispatch:
     inputs:
       environment:
@@ -30,35 +23,33 @@ permissions:
 # Serialize the whole write-and-release sequence, including manual apply and retries.
 # Dry runs are read-only and do not occupy the deployment queue.
 concurrency:
-  group: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && format('db-dry-run-{0}', github.run_id) || 'hosted-database-deployment' }}
+  group: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && format('db-dry-run-{0}', github.run_id) || 'hosted-database-deployment' }}
   queue: max
   cancel-in-progress: false
 
 jobs:
   dry-run:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.dry_run
     uses: ./.github/workflows/db-target.yml
     with:
-      environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
+      environment: ${{ inputs.environment }}
       dry_run: true
     secrets:
-      # Forward repository credentials only for the selected database.
-      SUPABASE_PROJECT_REF: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_PROJECT_REF || '' }}
-      SUPABASE_ACCESS_TOKEN: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_ACCESS_TOKEN || '' }}
-      SUPABASE_DB_PASSWORD: ${{ (github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.SUPABASE_DB_PASSWORD || '' }}
-      SUPABASE_DEV_ACCESS_TOKEN: ${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'development' && secrets.SUPABASE_DEV_ACCESS_TOKEN || '' }}
-      SUPABASE_DEV_DB_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'development' && secrets.SUPABASE_DEV_DB_PASSWORD || '' }}
+      SUPABASE_ACCESS_TOKEN: ${{ inputs.environment == 'production' && secrets.SUPABASE_ACCESS_TOKEN || '' }}
+      SUPABASE_DB_PASSWORD: ${{ inputs.environment == 'production' && secrets.SUPABASE_DB_PASSWORD || '' }}
+      SUPABASE_DEV_ACCESS_TOKEN: ${{ inputs.environment == 'development' && secrets.SUPABASE_DEV_ACCESS_TOKEN || '' }}
+      SUPABASE_DEV_DB_PASSWORD: ${{ inputs.environment == 'development' && secrets.SUPABASE_DEV_DB_PASSWORD || '' }}
 
   ci-gate:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Wait for successful push CI on this commit
+      - name: Wait for successful push CI and browser acceptance on this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/check-release-commit.sh wait-ci
@@ -82,7 +73,6 @@ jobs:
       environment: production
       dry_run: false
     secrets:
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
 
@@ -93,12 +83,12 @@ jobs:
     timeout-minutes: 35
     environment: production-release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
 

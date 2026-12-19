@@ -51,10 +51,9 @@ select ok((
   from (select public.new_invite_code() as code from generate_series(1, 16)) generated
 ), 'The generator produces separate 16-byte hexadecimal codes');
 
-with new_trip as (insert into public.trips (name) values ('Database-generated code') returning id)
-select set_config('test.new_trip', id::text, true) from new_trip;
+select set_config('test.new_trip', public.create_trip(gen_random_uuid(), 'Database-generated code', 'USD')::text, true);
 select matches(public.get_trip_invite_code(current_setting('test.new_trip')::uuid),
-  '^[0-9a-f]{32}$', 'Ordinary inserts use the new database default');
+  '^[0-9a-f]{32}$', 'Guarded creation uses the database default');
 select public.rotate_trip_invite('10000000-0000-0000-0000-000000000001', auth.uid(), gen_random_uuid(), 1);
 select set_config('test.new_code', public.get_trip_invite_code('10000000-0000-0000-0000-000000000001'), true);
 select matches(current_setting('test.new_code'), '^[0-9a-f]{32}$', 'Explicit organizer rotation upgrades the legacy code');

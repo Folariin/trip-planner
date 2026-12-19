@@ -79,8 +79,7 @@ select is((select display_name from public.profiles where id = '00000000-0000-00
   'The new name is saved');
 
 -- ---------------------------------------------------------------- tripmates
-with t as (insert into public.trips (name) values ('Porto') returning id)
-select set_config('test.trip', id::text, true) from t;
+select set_config('test.trip', public.create_trip(gen_random_uuid(), 'Porto', 'USD')::text, true);
 select set_config('test.code', public.get_trip_invite_code(current_setting('test.trip')::uuid), true);
 select public.profiles_test_as('00000000-0000-0000-0000-00000000b0b0');
 select public.join_trip(current_setting('test.code'), E'\tBen\u3000');
