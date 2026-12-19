@@ -33,7 +33,7 @@ html {
   outline-offset: 2px;
 }
 
-.bg-brand :focus-visible {
+header.bg-brand :focus-visible {
   outline-color: var(--color-brand-tint);
 }
 

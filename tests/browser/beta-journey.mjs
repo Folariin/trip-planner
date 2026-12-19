@@ -24,6 +24,11 @@ const show = (element) => element.waitFor({ timeout: 25_000 });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const endpoint = (page, rpc) => page.waitForRequest((request) => request.url().endsWith("/rpc/" + rpc));
 const newClient = () => createClient(api, key, { auth: { persistSession: false } });
+function readCalls() {
+  if (!process.env.BETA_DB_CONTAINER) return null;
+  const query = "select coalesce(sum(calls),0) from pg_stat_statements where userid=(select oid from pg_roles where rolname='authenticated')";
+  return Number(execFileSync("docker", ["exec", process.env.BETA_DB_CONTAINER, "psql", "-U", "postgres", "-Atc", query], { encoding: "utf8" }));
+}
 async function actor(page, request, id) {
   const jwt = (await request.allHeaders()).authorization.split(" ")[1];
   return { page, id, db: createClient(api, key, { accessToken: async () => jwt }) };
@@ -115,8 +120,12 @@ try {
     ...mutation(guest, trip), p_item: { title: laterItem, type: "activity", status: "planned" },
   }));
   await c.waitForURL("**/former");
+  const summaryBefore = readCalls();
+  const summaryStart = performance.now();
   await c.reload();
   await show(c.getByRole("heading", { name: /You owe/ }));
+  console.log("PERFORMANCE " + JSON.stringify({ route: "former", elapsedMs: Math.round(performance.now() - summaryStart),
+    authenticatedStatementDelta: summaryBefore === null ? null : readCalls() - summaryBefore }));
   assert.equal(await c.getByText(laterItem, { exact: true }).count(), 0);
   assert.equal(c.url(), url("former"));
   assert.deepEqual(data(await late.db.from("items").select("id").eq("trip_id", trip)), []);
@@ -164,13 +173,42 @@ try {
   await contexts[0].setOffline(false);
   await show(a.getByText("Offline reconciliation stop", { exact: true }));
 
+  if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
+    const observer = await contexts[0].newPage();
+    try {
+      let dropped = 0;
+      let checks = 0;
+      await observer.routeWebSocket(/\/realtime\/v1\/websocket\?/, (socket) => {
+        const upstream = socket.connectToServer();
+        upstream.onMessage((message) => {
+          const frame = typeof message === "string" ? JSON.parse(message) : null;
+          const event = Array.isArray(frame) ? frame[3] : frame?.event;
+          if (event === "postgres_changes") dropped += 1;
+          else socket.send(message);
+        });
+      });
+      observer.on("request", (request) => {
+        const target = new URL(request.url());
+        if (target.pathname === "/rest/v1/trip_members" && target.searchParams.get("select") === "status") checks += 1;
+      });
+      await observer.goto(url("activity"));
+      await show(observer.getByText("Live updates connected", { exact: true }));
+      await observer.waitForLoadState("networkidle");
+      const start = performance.now();
+      for (const title of ["Missed activity one", "Missed activity two", "Missed activity three"]) {
+        data(await guest.db.rpc("write_itinerary_item", { ...mutation(guest, trip), p_item: { title, type: "activity", status: "planned" } }));
+      }
+      await observer.getByText("Missed activity three", { exact: true }).waitFor({ timeout: 40_000 });
+      assert.ok(dropped >= 3, "The observer should miss all three invalidation events");
+      assert.ok(checks >= 1 && checks <= 3, "Reconciliation should use a bounded number of membership checks");
+      console.log("REALTIME " + JSON.stringify({ dropped, checks, recoveredMs: Math.round(performance.now() - start) }));
+    } finally {
+      await observer.close();
+    }
+  }
+
   const axe = require.resolve("axe-core/axe.min.js");
   const findings = new Map();
-  const readCalls = () => {
-    if (!process.env.BETA_DB_CONTAINER) return null;
-    const query = "select coalesce(sum(calls),0) from pg_stat_statements where userid=(select oid from pg_roles where rolname='authenticated')";
-    return Number(execFileSync("docker", ["exec", process.env.BETA_DB_CONTAINER, "psql", "-U", "postgres", "-Atc", query], { encoding: "utf8" }));
-  };
   async function audit(browserContext, path, width, routeLabel) {
     const page = await browserContext.newPage();
     try {
