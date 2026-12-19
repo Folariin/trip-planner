@@ -247,6 +247,7 @@ try {
       }
     }
     console.log("ACCESSIBILITY_AND_OVERFLOW " + JSON.stringify(Object.fromEntries(findings)));
+    assert.equal(findings.size, 0, "See ACCESSIBILITY_AND_OVERFLOW for affected routes");
     await a.goto(url("overview"));
     await a.keyboard.press("Tab");
     const back = a.getByRole("link", { name: "Back to my trips" });

@@ -83,7 +83,8 @@ try {
   await live(organizer);
   await member.goto(base + `/trips/${trip}/add-cost?expense=${expense}`);
   await member.locator("#cost-title").fill("Deposit corrected");
-  const memberChip = member.getByRole("button", { name: "Trip Organizer", exact: true, pressed: true });
+  const split = member.getByRole("group", { name: /split between/i });
+  const memberChip = split.getByRole("button", { name: "Trip Organizer", exact: true, pressed: true });
   assert.equal(await memberChip.isDisabled(), true);
   let sent;
   await member.route("**/rest/v1/rpc/update_expense", async (route) => {

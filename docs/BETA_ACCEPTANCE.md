@@ -28,6 +28,8 @@ Initial Chromium measurement in milliseconds / authenticated statements. My Trip
 
 The first Chromium scan showed zero horizontal overflow on the scanned pages. It identified generic avatar groups carrying unsupported labels, a mismatch between visible and announced expense edit labels, and duplicate split-toggle label content. PR V adjusts those labels while preserving the avatar and form layouts. The contrast review also identified the trip header focus ring matching its background. A contrasting ring is used on brand-colored surfaces.
 
+The follow-up Chromium and WebKit scans reported zero axe violations and zero horizontal overflow across their scanned states. In Chromium, a connected observer dropped three consecutive Activity invalidation events and reconciled after 29,981 ms, with two membership-status requests including startup. This is a local fallback measurement. It does not establish production performance or WCAG conformance. [Browser evidence](https://github.com/Folariin/trip-planner/actions/runs/50443903982)
+
 ## Manual device checklist
 
 Run on a physical iPhone with Safari and VoiceOver and a physical Android phone with Chrome and TalkBack. Record model, OS, browser, network, font scale, orientation, app commit and result. Use separate profiles for organizer and participant. Run synthetic fixtures with a long name, an unbroken destination, a custom split with a zero-cent share, a large currency amount and empty states.
