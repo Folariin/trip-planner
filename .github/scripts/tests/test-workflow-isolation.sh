@@ -77,38 +77,33 @@ report("(github.event_name == 'push' && vars.HOLD_AUTOMATIC_PRODUCTION != 'true'
 report(all("pull_request" not in job and not re.search(r"always\(\)|failure\(\)|!cancelled\(\)", job)
            for job in (development, production, release)),
        "write and release jobs never override successful dependency requirements or run on PRs")
-report("github.event.pull_request.head.repo.full_name == github.repository" in dry_run and "'production'" in dry_run and "dry_run: true" in dry_run,
-       "same-repository pull requests retain production dry runs")
+verify = (wf_dir / "verify-infra.yml").read_text()
+browser = (wf_dir / "beta-browser.yml").read_text()
+ci = (wf_dir / "ci.yml").read_text()
+report(all("pull_request" not in workflow and "pull_request_target" not in workflow
+           for workflow in (caller, target, verify)),
+       "neither same-repository nor fork pull requests run hosted jobs")
 report("workflow_dispatch" in dry_run and "inputs.dry_run" in dry_run and "inputs.environment" in dry_run
-       and "workflow_dispatch" in development and "inputs.environment == 'production'" in production,
-       "manual dry runs target one database and production applies still verify development first")
-def forwarded(job):
-    return dict(re.findall(r"^      (SUPABASE_\w+): \$\{\{ (.+) \}\}$", job, re.M))
-
-dev_names = ("SUPABASE_DEV_ACCESS_TOKEN", "SUPABASE_DEV_DB_PASSWORD")
-prod_names = ("SUPABASE_PROJECT_REF", "SUPABASE_ACCESS_TOKEN", "SUPABASE_DB_PASSWORD")
-report("secrets: inherit" not in caller
-       and forwarded(development) == {name: f"secrets.{name}" for name in dev_names}
-       and forwarded(production) == {name: f"secrets.{name}" for name in prod_names},
-       "each apply forwards its own repository credentials explicitly")
-dry_run_secrets = {
-    name: f"github.event_name == 'workflow_dispatch' && inputs.environment == 'development' && secrets.{name} || ''"
-    for name in dev_names
-} | {
-    name: f"(github.event_name == 'pull_request' || inputs.environment == 'production') && secrets.{name} || ''"
-    for name in prod_names
-}
-report(forwarded(dry_run) == dry_run_secrets,
-       "dry runs forward development credentials only for manual development and production credentials only for production")
-report("environment: ${{ inputs.environment }}" in target
-       and all(f"      {name}:\n        required: false" in target for name in (*dev_names, *prod_names))
-       and all(any(f"secrets.{name}" in step for _, step in steps(target.splitlines())) for name in (*dev_names, *prod_names)),
-       "the called job supports environment credentials and consumes the named repository fallbacks")
+       and "github.ref == 'refs/heads/main'" in dry_run,
+       "manual dry runs on main target only the selected database")
+report("secrets:" not in caller and "    secrets:" not in target
+       and "environment: ${{ inputs.environment }}" in target
+       and "environment: ${{ inputs.environment }}" in verify
+       and all("secrets: inherit" not in workflow for workflow in (caller, target, verify)),
+       "hosted jobs consume only their bound environment credentials without reusable secret forwarding")
+report("github.ref == 'refs/heads/main'" in target and "github.ref == 'refs/heads/main'" in verify
+       and "github.event_name == 'workflow_dispatch'" in verify,
+       "hosted verification and reusable database jobs reject untrusted refs")
+report(all("pull_request:" in workflow and "supabase start" in workflow
+           and "secrets." not in workflow and "environment:" not in workflow for workflow in (ci, browser)),
+       "both PR origins use disposable stacks without environment credentials")
+report("push:\n    branches: [main]" in browser and "engine: [chromium, webkit]" in browser,
+       "both browser engines run on the exact main push candidate")
 report("hosted-database-deployment" in caller and "queue: max" in caller and "cancel-in-progress: false" in caller
        and caller.index("\nconcurrency:") < caller.index("\njobs:"),
        "one workflow-level write queue covers both databases and app release")
 report("Check history, apply or dry run, and verify" in target and "bash .github/scripts/deploy-migrations.sh" in target
-       and target.index("Require main for hosted writes") < target.index("Link project"),
+       and target.index("Require trusted main for hosted database access") < target.index("Link project"),
        "reusable job guards the write ref and calls the verified deployment sequence")
 report("ref: ${{ github.sha }}" in release and "release-vercel.sh" in release
        and "check-release-commit.sh current" in target

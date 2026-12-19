@@ -40,7 +40,10 @@ const contexts = await Promise.all([320, 375, 390].map((width) => browser.newCon
 
 try {
   const [a, b, c] = await Promise.all(contexts.map((context) => context.newPage()));
-  await a.goto(base + "/trips/new");
+  const newTripPage = await a.goto(base + "/trips/new");
+  assert.equal(newTripPage?.headers()["content-security-policy"], "frame-ancestors 'none'");
+  assert.equal(newTripPage?.headers()["x-frame-options"], "DENY");
+  assert.equal(newTripPage?.headers()["x-content-type-options"], "nosniff");
   await a.locator("#trip-name").fill(process.env.HOSTED_SMOKE === "true" ? "Synthetic beta rehearsal " + process.env.GITHUB_RUN_ID : "Beta rehearsal");
   await a.locator("#trip-currency").selectOption("CAD");
   await button(a, "Create trip").click();
@@ -55,7 +58,8 @@ try {
   const code = data(await host.db.rpc("get_trip_invite_code", { p_trip_id: trip }));
   const invite = base + "/join/" + code;
   async function join(page, name) {
-    await page.goto(invite);
+    const invitePage = await page.goto(invite);
+    assert.equal(invitePage?.headers()["referrer-policy"], "no-referrer");
     await page.getByLabel("Your name", { exact: true }).fill(name);
     const joining = endpoint(page, "join_trip");
     await button(page, "Join the trip").click();

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(22);
 
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-0000000000a1'),
@@ -20,23 +20,28 @@ select throws_ok(
   'PT412', null, 'Trip creation requires a profile');
 select throws_ok(
   $$insert into public.trips (name) values ('Porto')$$,
-  'PT412', null, 'Direct inserts require a profile too');
+  '42501', null, 'Authenticated callers without profiles cannot insert directly');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
 select throws_ok(
-  $$insert into public.trips (name) values (E'\u200B\t\u2060')$$,
+  $$insert into public.trips (name, currency) values ('Porto', 'EUR')$$,
+  '42501', null, 'Even an authenticated user with a profile must use create_trip');
+select ok(not has_any_column_privilege('authenticated', 'public.trips', 'INSERT'),
+  'No direct trip INSERT column remains granted to authenticated');
+select throws_ok(
+  $$select public.create_trip(gen_random_uuid(), E'\u200B\t\u2060', 'EUR')$$,
   '23514', null, 'Invisible names are rejected');
 select throws_ok(
-  $$insert into public.trips (name) values (repeat('🚆', 101))$$,
+  $$select public.create_trip(gen_random_uuid(), repeat('🚆', 101), 'EUR')$$,
   '23514', null, 'Trip names have a 100-code-point limit');
 select throws_ok(
-  $$insert into public.trips (name, currency) values ('Porto', 'JPY')$$,
+  $$select public.create_trip(gen_random_uuid(), 'Porto', 'JPY')$$,
   '23514', null, 'Only supported currencies can be stored');
 select throws_ok(
   $$select public.create_trip('10000000-0000-0000-0000-000000000001', 'Porto', 'EUR ')$$,
   '23514', null, 'RPC rejects padded currency codes before coercion');
 select throws_ok(
-  $$insert into public.trips (name, start_date, end_date) values ('Porto', '2027-02-02', '2027-02-01')$$,
+  $$select public.create_trip(gen_random_uuid(), 'Porto', 'EUR', p_start_date => '2027-02-02', p_end_date => '2027-02-01')$$,
   '23514', null, 'Date ordering is enforced by the database');
 
 select throws_ok(
@@ -64,16 +69,14 @@ select throws_ok(
   $$update private.trip_creation_requests set fingerprint = '\x00'$$,
   '42501', null, 'Members cannot rewrite the private fingerprint');
 select throws_ok(
-  $$insert into public.trips (name, destination) values ('Porto', repeat('🚆', 121))$$,
-  '23514', null, 'Destination length uses Unicode code points and is enforced on direct inserts');
-with trip as (
-  insert into public.trips (name, destination) values ('Porto', E'\u200B\tPorto\u2060') returning destination
-)
-select is((select destination from trip), 'Porto', 'The database trims destination edge whitespace');
-with trip as (
-  insert into public.trips (name, destination) values ('Porto', E'\u200B\t\u2060') returning destination
-)
-select is((select destination from trip), null, 'Blank destinations are stored as null');
+  $$select public.create_trip(gen_random_uuid(), 'Porto', 'EUR', repeat('🚆', 121))$$,
+  '23514', null, 'Destination length uses Unicode code points and is enforced through the create RPC');
+select public.create_trip('10000000-0000-0000-0000-000000000003', 'Porto', 'EUR', E'\u200B\tPorto\u2060');
+select is((select destination from public.trips where id = '10000000-0000-0000-0000-000000000003'),
+  'Porto', 'The database trims destination edge whitespace');
+select public.create_trip('10000000-0000-0000-0000-000000000004', 'Porto', 'EUR', E'\u200B\t\u2060');
+select is((select destination from public.trips where id = '10000000-0000-0000-0000-000000000004'),
+  null, 'Blank destinations are stored as null');
 select is(
   (select count(*)::integer from pg_catalog.pg_constraint
    where conrelid = 'public.trips'::regclass and convalidated

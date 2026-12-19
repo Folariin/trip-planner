@@ -22,6 +22,10 @@ case "$2" in
     [[ "$4" == *"$GITHUB_SHA"* && "$4" == *head_branch* && "$4" == *status* ]]
     echo "$CI_RESULT"
     ;;
+  "repos/fixture/repo/actions/workflows/beta-browser.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1")
+    [[ "$4" == *"$GITHUB_SHA"* && "$4" == *head_branch* && "$4" == *status* ]]
+    echo "$BROWSER_RESULT"
+    ;;
   *) exit 4 ;;
 esac
 MOCK
@@ -58,6 +62,7 @@ chmod +x bin/gh bin/npx bin/curl
 
 check() {
   export SCENARIO="$1" CI_RESULT="$2"
+  export BROWSER_RESULT="${5:-success}"
   local expected_status="$3" expected_history="$4" status=0
   printf '%s\n' "$GITHUB_SHA" > "$MAIN_FILE"
   : > "$HISTORY"
@@ -70,12 +75,14 @@ check() {
 check success success 0 $'deploy\npromote'
 check failed-ci failure 1 ''
 check missing-ci waiting 1 ''
+check failed-browser success 1 '' failure
+check missing-browser success 1 '' waiting
 check stale success 1 ''
 check failed-build success 1 deploy
 check new-commit success 1 deploy
 check pending-promotion success 1 deploy
 
-export CI_RESULT=success
+export CI_RESULT=success BROWSER_RESULT=success
 printf '%s\n' "$GITHUB_SHA" > "$MAIN_FILE"
 bash "$scripts/check-release-commit.sh" wait-ci
 if GITHUB_REF=refs/heads/topic bash "$scripts/check-release-commit.sh" wait-ci; then exit 1; fi

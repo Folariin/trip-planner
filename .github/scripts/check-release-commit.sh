@@ -18,7 +18,7 @@ require_current() {
 check_ci() {
   # Query the specific workflow on main push, with the exact commit. PR checks
   # use a different event and can validate a different merge result.
-  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" \
+  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1" \
     --jq ".workflow_runs[0] | if .head_sha != \"$GITHUB_SHA\" or .event != \"push\" or .head_branch != \"main\" then \"waiting\" elif .status == \"completed\" then .conclusion else \"waiting\" end"
 }
 
@@ -27,20 +27,23 @@ case "${1:-}" in
   wait-ci|verified)
     for ((attempt = 0; attempt < 110; attempt++)); do
       require_current
-      conclusion=$(check_ci)
-      case "$conclusion" in
-        success) exit 0 ;;
-        waiting)
-          if [[ "$1" == verified ]]; then break; fi
-          sleep 15
-          ;;
-        *)
-          echo "::error::CI for $GITHUB_SHA did not pass ($conclusion)."
-          exit 1
-          ;;
-      esac
+      ready=true
+      for workflow in ci.yml beta-browser.yml; do
+        conclusion=$(check_ci "$workflow")
+        case "$conclusion" in
+          success) ;;
+          waiting) ready=false ;;
+          *)
+            echo "::error::$workflow for $GITHUB_SHA did not pass ($conclusion)."
+            exit 1
+            ;;
+        esac
+      done
+      if [[ "$ready" == true ]]; then exit 0; fi
+      if [[ "$1" == verified ]]; then break; fi
+      sleep 15
     done
-    echo "::error::No successful main push CI available for $GITHUB_SHA."
+    echo "::error::Exact main push CI and browser acceptance are required for $GITHUB_SHA."
     exit 1
     ;;
   *) echo '::error::Invalid release check mode.'; exit 1 ;;
