@@ -86,11 +86,23 @@ report(all("pull_request" not in workflow and "pull_request_target" not in workf
 report("workflow_dispatch" in dry_run and "inputs.dry_run" in dry_run and "inputs.environment" in dry_run
        and "github.ref == 'refs/heads/main'" in dry_run,
        "manual dry runs on main target only the selected database")
-report("secrets:" not in caller and "    secrets:" not in target
-       and "environment: ${{ inputs.environment }}" in target
+def forwarded(job):
+    return dict(re.findall(r"^      (SUPABASE_\w+): \$\{\{ (.+) \}\}$", job, re.M))
+
+dev_names = ("SUPABASE_DEV_ACCESS_TOKEN", "SUPABASE_DEV_DB_PASSWORD")
+prod_names = ("SUPABASE_ACCESS_TOKEN", "SUPABASE_DB_PASSWORD")
+report("environment: ${{ inputs.environment }}" in target
        and "environment: ${{ inputs.environment }}" in verify
        and all("secrets: inherit" not in workflow for workflow in (caller, target, verify)),
-       "hosted jobs consume only their bound environment credentials without reusable secret forwarding")
+       "hosted jobs name their protected environments and never inherit all secrets")
+report(forwarded(development) == {name: f"secrets.{name}" for name in dev_names}
+       and forwarded(production) == {name: f"secrets.{name}" for name in prod_names}
+       and forwarded(dry_run) == {
+           name: f"inputs.environment == '{env}' && secrets.{name} || ''"
+           for env, names in (("development", dev_names), ("production", prod_names)) for name in names
+       }
+       and all(f"      {name}:\n        required: false" in target for name in (*dev_names, *prod_names)),
+       "trusted callers map only the names required to resolve each environment's secrets")
 report("github.ref == 'refs/heads/main'" in target and "github.ref == 'refs/heads/main'" in verify
        and "github.event_name == 'workflow_dispatch'" in verify,
        "hosted verification and reusable database jobs reject untrusted refs")

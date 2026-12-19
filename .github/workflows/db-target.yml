@@ -9,6 +9,15 @@ on:
       dry_run:
         type: boolean
         required: true
+    secrets:
+      SUPABASE_ACCESS_TOKEN:
+        required: false
+      SUPABASE_DB_PASSWORD:
+        required: false
+      SUPABASE_DEV_ACCESS_TOKEN:
+        required: false
+      SUPABASE_DEV_DB_PASSWORD:
+        required: false
 
 permissions:
   contents: read
