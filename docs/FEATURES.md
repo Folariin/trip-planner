@@ -104,3 +104,5 @@ Features are grouped by milestone. See [dev tasks](DEV_TASKS.md) and [beta readi
 | AI-generated itineraries | Not needed for the core problem |
 | Native mobile app | A responsive web app is enough |
 | Public trip guides or social features | Not the problem we're solving |
+
+See the [beta acceptance runbook](BETA_ACCEPTANCE.md) for device and controlled-pilot checks, including the handling of externally completed payments.

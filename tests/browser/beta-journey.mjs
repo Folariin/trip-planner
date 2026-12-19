@@ -36,7 +36,7 @@ const contexts = await Promise.all([320, 375, 390].map((width) => browser.newCon
 try {
   const [a, b, c] = await Promise.all(contexts.map((context) => context.newPage()));
   await a.goto(base + "/trips/new");
-  await a.locator("#trip-name").fill("Beta rehearsal");
+  await a.locator("#trip-name").fill(process.env.HOSTED_SMOKE === "true" ? "Synthetic beta rehearsal " + process.env.GITHUB_RUN_ID : "Beta rehearsal");
   await a.locator("#trip-currency").selectOption("CAD");
   await button(a, "Create trip").click();
   await a.getByLabel("Your name", { exact: true }).fill("Ada Organizer");
@@ -60,9 +60,10 @@ try {
   }
   const guest = await join(b, "Ben Traveler With A Long Display Name");
   await button(a, "Edit trip").click();
-  await a.getByLabel("Trip name", { exact: true }).fill("Beta rehearsal revised");
+  const revisedName = "Beta rehearsal revised" + (process.env.HOSTED_SMOKE === "true" ? " " + process.env.GITHUB_RUN_ID : "");
+  await a.getByLabel("Trip name", { exact: true }).fill(revisedName);
   await button(a, "Save trip details").click();
-  await show(b.getByRole("heading", { name: "Beta rehearsal revised" }));
+  await show(b.getByRole("heading", { name: revisedName }));
 
   const item = data(await host.db.rpc("write_itinerary_item", {
     ...mutation(host, trip), p_expected_currency: "CAD",
@@ -183,6 +184,54 @@ try {
       await audit(c, invite, width);
     }
     console.log("ACCESSIBILITY_AND_OVERFLOW " + JSON.stringify(Object.fromEntries(findings)));
+  }
+  if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
+    for (const [size, members, items, expenses] of [["small", 3, 8, 4], ["medium", 8, 32, 16], ["large", 15, 96, 48]]) {
+      const fixture = randomUUID();
+      data(await host.db.rpc("create_trip", {
+        p_trip_id: fixture, p_name: "Performance fixture " + size, p_currency: "CAD", p_expected_creator: host.id,
+      }));
+      const fixtureCode = data(await host.db.rpc("get_trip_invite_code", { p_trip_id: fixture }));
+      const ids = [host.id];
+      for (let index = 1; index < members; index += 1) {
+        const db = newClient();
+        const { user } = data(await db.auth.signInAnonymously());
+        data(await db.rpc("join_trip", {
+          p_invite_code: fixtureCode, p_expected_user: user.id, p_request_id: randomUUID(), p_display_name: "Synthetic traveler " + index,
+        }));
+        ids.push(user.id);
+      }
+      for (let index = 0; index < items; index += 1) {
+        const itemId = data(await host.db.rpc("write_itinerary_item", {
+          ...mutation(host, fixture), p_expected_currency: "CAD",
+          p_item: { title: "Synthetic activity " + index, type: "activity", estimatedCents: 2501, status: "planned" },
+        }));
+        if (index < expenses) data(await host.db.rpc("create_expense", {
+          ...mutation(host, fixture), p_expected_currency: "CAD", p_title: "Synthetic cost " + index,
+          p_amount_cents: 1001, p_paid_by: host.id, p_member_ids: ids, p_item_id: itemId,
+        }));
+      }
+      const fixturePath = base + "/trips/" + fixture;
+      const paths = { home: base + "/", overview: fixturePath + "/overview", plan: fixturePath + "/plan",
+        money: fixturePath + "/money", activity: fixturePath + "/activity" };
+      for (const [route, path] of Object.entries(paths)) {
+        const before = readCalls();
+        const start = performance.now();
+        assert.ok((await a.goto(path))?.ok());
+        await show(a.locator("h1"));
+        console.log("PERFORMANCE " + JSON.stringify({ size, members, items, expenses, route,
+          elapsedMs: Math.round(performance.now() - start), authenticatedStatementDelta: before === null ? null : readCalls() - before }));
+      }
+      const older = a.getByRole("link", { name: "Older activity" });
+      if (size !== "small") {
+        const before = readCalls();
+        const start = performance.now();
+        await older.click();
+        await show(a.getByRole("link", { name: "Back to newest activity" }));
+        console.log("PERFORMANCE " + JSON.stringify({ size, route: "activity-older", elapsedMs: Math.round(performance.now() - start),
+          authenticatedStatementDelta: before === null ? null : readCalls() - before }));
+      }
+    }
   }
   console.log("PASS three independent profiles, full ledger journey, former privacy, rejoin, rotation and missed-event recovery");
 } finally {

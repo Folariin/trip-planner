@@ -19,3 +19,5 @@ This is the post-M4 baseline at main `d36938e56da22c8632290e57ad80f170e3dc4021`.
 | Recovery | Actor- and trip-bound exact retry for supported mutations, including expense, settlement, enrollment and membership | Closing the original tab, losing browser storage or losing identity can make recovery unavailable. Check recorded history before submitting again |
 
 The [backlog audit](BACKLOG_AUDIT.md) records acceptance gaps and supporting tests. The [beta roadmap](BETA_READINESS.md) defines release gates, physical phone checks and real-trip validation.
+
+See the [beta acceptance evidence and runbook](BETA_ACCEPTANCE.md) for the current verification gates.
