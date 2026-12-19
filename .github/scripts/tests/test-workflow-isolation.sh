@@ -94,7 +94,9 @@ report("secrets:" not in caller and "    secrets:" not in target
 report("github.ref == 'refs/heads/main'" in target and "github.ref == 'refs/heads/main'" in verify
        and "github.event_name == 'workflow_dispatch'" in verify,
        "hosted verification and reusable database jobs reject untrusted refs")
-report(all("pull_request:" in workflow and "supabase start" in workflow
+report("supabase start" in (wf_dir.parent / "scripts" / "start-verified-local-db.sh").read_text()
+       and "start-verified-local-db.sh" in ci and "supabase start" in browser
+       and all("pull_request:" in workflow
            and "secrets." not in workflow and "environment:" not in workflow for workflow in (ci, browser)),
        "both PR origins use disposable stacks without environment credentials")
 report("push:\n    branches: [main]" in browser and "engine: [chromium, webkit]" in browser,
