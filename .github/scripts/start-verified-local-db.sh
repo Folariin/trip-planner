@@ -14,7 +14,8 @@ restore_migrations() {
 }
 trap restore_migrations EXIT
 for migration in supabase/migrations/*.sql; do
-  if [[ "${migration##*/}" > 20261224000000 ]]; then
+  filename=${migration##*/}
+  if [[ "${filename%%_*}" -ge 20261224000000 ]]; then
     mv -- "$migration" "$staged/"
   fi
 done
