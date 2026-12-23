@@ -168,27 +168,35 @@ try {
   }
 
   // Use the actual trip navigation on the existing Money page while reconciliation
-  // is in flight. Hold only the Money refresh, never the Activity navigation.
+  // is in flight. Hold the membership check that precedes a route refresh.
+  await a.bringToFront();
   await show(a.getByText("Live updates connected", { exact: true }));
-  const moneyRefresh = (request) => new URL(request.url()).pathname === new URL(url("money")).pathname
-    && request.headers().rsc === "1";
+  const membershipCheck = (request) => {
+    const target = new URL(request.url());
+    return request.method() === "GET" && target.pathname === "/rest/v1/trip_members"
+      && target.searchParams.get("select") === "status"
+      && target.searchParams.get("trip_id") === "eq." + trip
+      && target.searchParams.get("user_id") === "eq." + host.id;
+  };
   let releaseRefresh;
   const refreshPending = new Promise((resolve) => { releaseRefresh = resolve; });
-  const holdMoneyRefresh = async (route) => {
-    if (moneyRefresh(route.request())) await refreshPending;
+  await a.route("**/rest/v1/trip_members?*", async (route) => {
+    if (membershipCheck(route.request())) await refreshPending;
     await route.continue();
-  };
-  await a.route("**/money**", holdMoneyRefresh);
+  });
   try {
-    const requested = a.waitForRequest(moneyRefresh);
+    const requested = a.waitForRequest(membershipCheck);
     await a.evaluate(() => window.dispatchEvent(new Event("focus")));
     await requested;
     const activityLink = a.getByRole("navigation", { name: "Trip sections" }).getByRole("link", { name: "Activity", exact: true });
     await activityLink.click();
     await a.waitForURL(url("activity"));
+    const checked = a.waitForResponse((response) => membershipCheck(response.request()));
+    releaseRefresh();
+    assert.ok((await checked).ok(), "The in-flight membership check should complete after navigating");
   } finally {
     releaseRefresh();
-    await a.unroute("**/money**", holdMoneyRefresh);
+    await a.unrouteAll({ behavior: "wait" });
   }
   await a.waitForURL(url("activity"));
   await show(a.getByRole("list", { name: "Recorded activity" }));
