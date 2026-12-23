@@ -167,15 +167,49 @@ try {
     await show(participant.page.getByText("Record payments you already made outside the app. No money moves here."));
   }
 
-  // Recover missed events over a real browser network transition.
-  await a.goto(url("activity"));
+  // Use the actual trip navigation on the existing Money page while reconciliation
+  // is in flight. Hold only the Money refresh, never the Activity navigation.
   await show(a.getByText("Live updates connected", { exact: true }));
-  await contexts[0].setOffline(true);
-  data(await guest.db.rpc("write_itinerary_item", {
-    ...mutation(guest, trip), p_item: { title: "Offline reconciliation stop", type: "activity", status: "planned" },
-  }));
-  await contexts[0].setOffline(false);
-  await show(a.getByText("Offline reconciliation stop", { exact: true }));
+  const moneyRefresh = (request) => new URL(request.url()).pathname === new URL(url("money")).pathname
+    && request.headers().rsc === "1";
+  let releaseRefresh;
+  const refreshPending = new Promise((resolve) => { releaseRefresh = resolve; });
+  const holdMoneyRefresh = async (route) => {
+    if (moneyRefresh(route.request())) await refreshPending;
+    await route.continue();
+  };
+  await a.route("**/money**", holdMoneyRefresh);
+  try {
+    const requested = a.waitForRequest(moneyRefresh);
+    await a.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await requested;
+    const activityLink = a.getByRole("navigation", { name: "Trip sections" }).getByRole("link", { name: "Activity", exact: true });
+    await activityLink.click();
+    await a.waitForURL(url("activity"));
+  } finally {
+    releaseRefresh();
+    await a.unroute("**/money**", holdMoneyRefresh);
+  }
+  await a.waitForURL(url("activity"));
+  await show(a.getByRole("list", { name: "Recorded activity" }));
+
+  // Recover missed events on a fresh page with the original organizer's session.
+  const reconnect = await contexts[0].newPage();
+  try {
+    await reconnect.goto(url("activity"));
+    await show(reconnect.getByText("Live updates connected", { exact: true }));
+    await contexts[0].setOffline(true);
+    try {
+      data(await guest.db.rpc("write_itinerary_item", {
+        ...mutation(guest, trip), p_item: { title: "Offline reconciliation stop", type: "activity", status: "planned" },
+      }));
+    } finally {
+      await contexts[0].setOffline(false);
+    }
+    await show(reconnect.getByText("Offline reconciliation stop", { exact: true }));
+  } finally {
+    await reconnect.close();
+  }
 
   if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
     const observer = await contexts[0].newPage();
