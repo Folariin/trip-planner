@@ -26,8 +26,7 @@ set local role authenticated;
 
 -- ---------------------------------------------------------------- trips and joining
 select public.test_as('00000000-0000-0000-0000-0000000000a1');
-with t as (insert into public.trips (name) values ('Lisbon') returning id)
-select set_config('test.trip', id::text, true) from t;
+select set_config('test.trip', public.create_trip(gen_random_uuid(), 'Lisbon', 'USD')::text, true);
 select is(
   (select role::text from public.trip_members where trip_id = test_get('trip')),
   'organizer', 'The creator becomes the organizer');

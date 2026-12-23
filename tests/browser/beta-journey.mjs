@@ -40,7 +40,10 @@ const contexts = await Promise.all([320, 375, 390].map((width) => browser.newCon
 
 try {
   const [a, b, c] = await Promise.all(contexts.map((context) => context.newPage()));
-  await a.goto(base + "/trips/new");
+  const newTripPage = await a.goto(base + "/trips/new");
+  assert.equal(newTripPage?.headers()["content-security-policy"], "frame-ancestors 'none'");
+  assert.equal(newTripPage?.headers()["x-frame-options"], "DENY");
+  assert.equal(newTripPage?.headers()["x-content-type-options"], "nosniff");
   await a.locator("#trip-name").fill(process.env.HOSTED_SMOKE === "true" ? "Synthetic beta rehearsal " + process.env.GITHUB_RUN_ID : "Beta rehearsal");
   await a.locator("#trip-currency").selectOption("CAD");
   await button(a, "Create trip").click();
@@ -55,7 +58,8 @@ try {
   const code = data(await host.db.rpc("get_trip_invite_code", { p_trip_id: trip }));
   const invite = base + "/join/" + code;
   async function join(page, name) {
-    await page.goto(invite);
+    const invitePage = await page.goto(invite);
+    assert.equal(invitePage?.headers()["referrer-policy"], "no-referrer");
     await page.getByLabel("Your name", { exact: true }).fill(name);
     const joining = endpoint(page, "join_trip");
     await button(page, "Join the trip").click();
@@ -228,6 +232,18 @@ try {
       const route = routeLabel ?? new URL(path).pathname.replace(trip, ":trip").replace(/^\/join\/[^/]+$/, "/join/:code");
       if (violations.length || overflow > 1) findings.set(route + "@" + width, { violations, overflow });
       console.log(JSON.stringify({ engine, route, width, elapsedMs, authenticatedStatementDelta: before === null ? null : after - before, overflow }));
+      if (path === url("overview") && width === 320) {
+        await page.keyboard.press("Tab");
+        const back = page.getByRole("link", { name: "Back to my trips" });
+        await back.focus();
+        const focus = await back.evaluate((element) => ({
+          visible: element.matches(":focus-visible"),
+          color: getComputedStyle(element).outlineColor,
+          surface: getComputedStyle(element.closest("header")).backgroundColor,
+        }));
+        assert.equal(focus.visible, true, "Keyboard focus should reach the trip header back link");
+        assert.notEqual(focus.color, focus.surface, "Header focus ring should be distinct from the header");
+      }
     } finally {
       await page.close();
     }
@@ -248,17 +264,6 @@ try {
     }
     console.log("ACCESSIBILITY_AND_OVERFLOW " + JSON.stringify(Object.fromEntries(findings)));
     assert.equal(findings.size, 0, "See ACCESSIBILITY_AND_OVERFLOW for affected routes");
-    await a.goto(url("overview"));
-    await a.keyboard.press("Tab");
-    const back = a.getByRole("link", { name: "Back to my trips" });
-    await back.focus();
-    const focus = await back.evaluate((element) => ({
-      visible: element.matches(":focus-visible"),
-      color: getComputedStyle(element).outlineColor,
-      surface: getComputedStyle(element.closest("header")).backgroundColor,
-    }));
-    assert.equal(focus.visible, true, "Keyboard focus should reach the trip header back link");
-    assert.notEqual(focus.color, focus.surface, "Header focus ring should be distinct from the header");
   }
   if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
     for (const [size, members, items, expenses] of [["small", 3, 8, 4], ["medium", 8, 32, 16], ["large", 15, 96, 48]]) {

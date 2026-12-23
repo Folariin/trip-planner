@@ -71,11 +71,6 @@ from unnest(array['id', 'name', 'destination', 'start_date', 'end_date', 'curren
                   'created_by', 'created_at', 'updated_at', 'revision']) column_name
 cross join unnest(array['SELECT']) privilege;
 
-insert into expected_column_privs
-select 'authenticated', 'trips', column_name, privilege
-from unnest(array['name', 'destination', 'start_date', 'end_date', 'currency']) column_name
-cross join unnest(array['INSERT']) privilege;
-
 select is(
   (select string_agg(format('%s %s %s.%s', role, priv, tbl, col), ', ' order by tbl, col, priv)
    from (select * from expected_column_privs except select * from actual_column_privs) missing),
