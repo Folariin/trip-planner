@@ -160,8 +160,12 @@ try {
   }
   assert.deepEqual([...balances.values()], [769, -536, -233]);
   assert.equal([...balances.values()].reduce((sum, value) => sum + value, 0), 0);
+  await c.getByRole("link", { name: "Continue to Plan", exact: true }).click();
+  await c.waitForURL(url("plan"));
   for (const [participant, amount] of [[host, "7.69"], [guest, "5.36"], [late, "2.33"]]) {
-    await participant.page.goto(url("money"));
+    await participant.page.getByRole("navigation", { name: "Trip sections" })
+      .getByRole("link", { name: "Money", exact: true }).click();
+    await participant.page.waitForURL(url("money"));
     const summary = participant.page.getByRole("region", { name: "Your balance" });
     await show(summary.getByText(new RegExp(amount.replace(".", "\\."))).first());
     await show(participant.page.getByText("Record payments you already made outside the app. No money moves here."));
