@@ -160,22 +160,68 @@ try {
   }
   assert.deepEqual([...balances.values()], [769, -536, -233]);
   assert.equal([...balances.values()].reduce((sum, value) => sum + value, 0), 0);
+  await c.getByRole("link", { name: "Continue to Plan", exact: true }).click();
+  await c.waitForURL(url("plan"));
   for (const [participant, amount] of [[host, "7.69"], [guest, "5.36"], [late, "2.33"]]) {
-    await participant.page.goto(url("money"));
+    await participant.page.getByRole("navigation", { name: "Trip sections" })
+      .getByRole("link", { name: "Money", exact: true }).click();
+    await participant.page.waitForURL(url("money"));
     const summary = participant.page.getByRole("region", { name: "Your balance" });
     await show(summary.getByText(new RegExp(amount.replace(".", "\\."))).first());
     await show(participant.page.getByText("Record payments you already made outside the app. No money moves here."));
   }
 
-  // Recover missed events over a real browser network transition.
-  await a.goto(url("activity"));
+  // Use the actual trip navigation on the existing Money page while reconciliation
+  // is in flight. Hold the membership check that precedes a route refresh.
+  await a.bringToFront();
   await show(a.getByText("Live updates connected", { exact: true }));
-  await contexts[0].setOffline(true);
-  data(await guest.db.rpc("write_itinerary_item", {
-    ...mutation(guest, trip), p_item: { title: "Offline reconciliation stop", type: "activity", status: "planned" },
-  }));
-  await contexts[0].setOffline(false);
-  await show(a.getByText("Offline reconciliation stop", { exact: true }));
+  const membershipCheck = (request) => {
+    const target = new URL(request.url());
+    return request.method() === "GET" && target.pathname === "/rest/v1/trip_members"
+      && target.searchParams.get("select") === "status"
+      && target.searchParams.get("trip_id") === "eq." + trip
+      && target.searchParams.get("user_id") === "eq." + host.id;
+  };
+  let releaseRefresh;
+  const refreshPending = new Promise((resolve) => { releaseRefresh = resolve; });
+  await a.route("**/rest/v1/trip_members?*", async (route) => {
+    if (membershipCheck(route.request())) await refreshPending;
+    await route.continue();
+  });
+  try {
+    const requested = a.waitForRequest(membershipCheck);
+    await a.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await requested;
+    const activityLink = a.getByRole("navigation", { name: "Trip sections" }).getByRole("link", { name: "Activity", exact: true });
+    await activityLink.click();
+    await a.waitForURL(url("activity"));
+    const checked = a.waitForResponse((response) => membershipCheck(response.request()));
+    releaseRefresh();
+    assert.ok((await checked).ok(), "The in-flight membership check should complete after navigating");
+  } finally {
+    releaseRefresh();
+    await a.unrouteAll({ behavior: "wait" });
+  }
+  await a.waitForURL(url("activity"));
+  await show(a.getByRole("list", { name: "Recorded activity" }));
+
+  // Recover missed events on a fresh page with the original organizer's session.
+  const reconnect = await contexts[0].newPage();
+  try {
+    await reconnect.goto(url("activity"));
+    await show(reconnect.getByText("Live updates connected", { exact: true }));
+    await contexts[0].setOffline(true);
+    try {
+      data(await guest.db.rpc("write_itinerary_item", {
+        ...mutation(guest, trip), p_item: { title: "Offline reconciliation stop", type: "activity", status: "planned" },
+      }));
+    } finally {
+      await contexts[0].setOffline(false);
+    }
+    await show(reconnect.getByText("Offline reconciliation stop", { exact: true }));
+  } finally {
+    await reconnect.close();
+  }
 
   if (engine === "chromium" && process.env.HOSTED_SMOKE !== "true") {
     const observer = await contexts[0].newPage();
