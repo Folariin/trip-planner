@@ -130,7 +130,7 @@ select 'authenticated', f from unnest(array[
   'set_item_participation(uuid,boolean,uuid,uuid)'
 ]) f;
 
-insert into expected_function_privs values ('anon', 'get_trip_preview(text)');
+insert into expected_function_privs values ('anon', 'get_trip_preview(text)'), ('anon', 'check_database_health()');
 
 select is(
   (select string_agg(format('%s → %s', role, fn), ', ' order by fn)

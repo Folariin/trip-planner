@@ -261,6 +261,9 @@ isOneToOne: false
 "cancel_settlement":
 { Args: { "p_settlement_id": string }; Returns: undefined
                            },
+"check_database_health":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "confirm_settlement":
 { Args: { "p_settlement_id": string }; Returns: undefined
                            },

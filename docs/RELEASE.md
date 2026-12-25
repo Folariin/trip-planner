@@ -50,3 +50,5 @@ The first Vercel job was cancelled during upload. Its staged build finished, whi
 The production smoke check verified frame denial, MIME-sniffing protection, invitation referrer privacy, HSTS, anonymous Auth, guarded trip creation, authenticated direct INSERT rejection, Realtime readiness, and saved-trip access through My Trips and People. Two named synthetic trips were created during the two browser passes. Returning-trip verification timed out on the first pass and passed on the second. [W1 verification](https://github.com/Folariin/trip-planner/pull/162)
 
 Recovery readiness was established for this cutover with an encrypted manual logical backup and a localhost-only restore, including a successful W1 rehearsal. Ongoing recovery targets, retention and alert delivery remain tracked. Keep `HOLD_AUTOMATIC_PRODUCTION=true` until the owner separately approves normal automatic releases. [Recovery evidence and follow-up](https://github.com/Folariin/trip-planner/issues/155)
+
+For production monitoring, emergency write containment, backup retention and post-incident verification, see [Production operations](OPERATIONS.md).

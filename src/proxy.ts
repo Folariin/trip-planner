@@ -14,6 +14,8 @@ import { refreshSession } from "@/lib/supabase/proxy";
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Readiness owns its status and must never be rewritten to the setup page.
+  if (pathname === "/api/health") return NextResponse.next();
   const status = appDataStatus(featureForPath(pathname));
 
   if (status.state !== "ready") {
