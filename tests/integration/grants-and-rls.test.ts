@@ -21,6 +21,12 @@ describe("anonymous visitors (no session)", () => {
     expect(error?.code).toBe(PERMISSION_DENIED);
   });
 
+  it("can check database readiness without a session or trip data", async () => {
+    const { data, error } = await visitor.rpc("check_database_health");
+    expect(error).toBeNull();
+    expect(data).toBe(true);
+  });
+
   it("can't create a trip", async () => {
     const { error } = await visitor.from("trips").insert({ name: "Nope" });
     expect(error?.code).toBe(PERMISSION_DENIED);
