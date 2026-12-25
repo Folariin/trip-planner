@@ -138,3 +138,18 @@ baseline warrant retesting.
 5. Record sanitized evidence, confirm release gates and both migration histories,
    then retire the synthetic fixtures. Closeout remains pending until the
    hosted privacy matrix, alert delivery and cleanup are complete.
+
+## Maintenance ownership and production hold
+
+The repository owner is responsible for weekly manual backups during active use
+and reviewing GitHub Actions alerts. Review a missed backup or failed alert as
+an operational issue. Keep `HOLD_AUTOMATIC_PRODUCTION=true` until the owner
+authorizes a change. A maintenance release still requires exact-main checks,
+verified development, protected production migration approval, and separate
+Vercel promotion approval. Release documentation can merge under the hold
+without a production redeployment.
+
+Use the [v1.0 release notes](RELEASE_NOTES_1.0.md) for the shipped baseline and
+physical-device acceptance. Future work stays in the backlog. A live write
+freeze is an incident response control and requires a separately approved
+maintenance window for any rehearsal.

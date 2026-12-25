@@ -1,12 +1,14 @@
 # Trip Planner
 
-A shared space for group trips. One person creates a trip, shares a link, and everyone who joins can see and edit the plan: where you're staying, what you're doing, what it costs, and who owes whom.
+A shared space for group trips. Create a trip, invite friends, and plan where to stay, what to do, what it costs, and who owes whom. Active members can edit the shared plan.
 
-The main idea: **when someone joins late, they shouldn't need a recap.** They open the link, see everything, and they can review and explicitly join eligible existing costs.
+The main idea: **when someone joins late, they shouldn't need a recap.** They open the link, catch up on the current plan and review eligible existing costs before choosing whether to join them.
 
-## Features (first version)
+[Open Trip Planner](https://trip-planner-seven-nu.vercel.app) · [v1.0 release notes](docs/RELEASE_NOTES_1.0.md) · [Operations runbook](docs/OPERATIONS.md)
 
-- Create a trip and invite friends with a link: no account needed to join
+## Features
+
+- Create a trip and invite friends with a link using a browser-bound account
 - Shared day-by-day plan; each item is **proposed**, **planned** or **booked**
 - Say which activities you're in, separately from who pays
 - Estimated costs before anyone pays, and a trip budget: estimated total, spent so far, your share
@@ -20,7 +22,16 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the full list and what's planned la
 
 ## Status
 
-The deployed app supports the shared-trip lifecycle through M4, including itinerary, cost recording and correction, settlement records, catch-up, departure and Activity. Active members can edit trip details from People. Active organizers can reset invitation links. Guarded trip deletion and account recovery are outstanding. Use explicit `NEXT_PUBLIC_DATA_SOURCE=demo` for sample trips. See [deployed capabilities](docs/PREVIEW_STATUS.md) and [beta readiness](docs/BETA_READINESS.md).
+The production app supports trip planning, expense corrections, settlement records, catch-up, departure and Activity. v1.0 feature development is complete and the project is moving to maintenance. Physical-device acceptance and release packaging are tracked in the [v1.0 checklist](docs/RELEASE_NOTES_1.0.md#physical-device-acceptance).
+
+## What to know
+
+- Your account stays with the browser that created it. Account recovery and linking are deferred. Keep your browser data if you need to return to a trip.
+- Anyone with a current invitation link can preview limited trip information and join. An organizer can rotate the link. Former members keep access to their own financial records and eligible settlement actions.
+- The app records payments made elsewhere. Use the trip's single currency and settle outside the app.
+- Trip deletion is unavailable in the app. Use sample data with explicit `NEXT_PUBLIC_DATA_SOURCE=demo` when presenting the project.
+
+See [known limitations](docs/RELEASE_NOTES_1.0.md#known-limitations) and [the issue backlog](https://github.com/Folariin/trip-planner/issues).
 
 ## Tech stack
 
